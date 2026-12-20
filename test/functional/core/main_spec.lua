@@ -176,9 +176,9 @@ describe('command-line option', function()
 
   it('nvim -v, :version', function()
     matches('Run ":verbose version"', fn.execute(':version'))
-    matches('fall%-back for %$VIM: .*Run :checkhealth', fn.execute(':verbose version'))
+    matches('Vim versions: .*Run :checkhealth', fn.execute(':verbose version'))
     matches('Run "nvim %-V1 %-v"', n.spawn_wait('-v').stdout)
-    matches('fall%-back for %$VIM: .*Run :checkhealth', n.spawn_wait('-V1', '-v').stdout)
+    matches('Vim versions: .*Run :checkhealth', n.spawn_wait('-V1', '-v').stdout)
   end)
 end)
 
