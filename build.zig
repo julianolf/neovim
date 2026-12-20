@@ -741,6 +741,8 @@ pub fn build(b: *std.Build) !void {
         .source_dir = b.path("runtime/"),
         .install_dir = .prefix,
         .install_subdir = "share/nvim/runtime/",
+        // build files and desktop integration, not part of the runtime
+        .exclude_extensions = &.{ ".zig", "CMakeLists.txt", ".rc", ".png", ".xml", ".desktop" },
     });
     b.installDirectory(.{
         .source_dir = gen_runtime.getDirectory(),
