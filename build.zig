@@ -702,6 +702,13 @@ pub fn build(b: *std.Build) !void {
         .install_dir = .prefix,
         .install_subdir = "runtime/",
     });
+    // the generated doc/tags needs the help files next to it
+    const test_runtime_docs = b.addInstallDirectory(.{
+        .source_dir = b.path("runtime/doc"),
+        .install_dir = .prefix,
+        .install_subdir = "runtime/doc",
+    });
+    test_runtime_install.step.dependOn(&test_runtime_docs.step);
     test_deps.dependOn(&test_runtime_install.step);
 
     const nvim_dev = b.step("nvim_dev", "build the editor for development");
