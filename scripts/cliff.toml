@@ -54,7 +54,6 @@ commit_parsers = [
     { message = "^fix", group = "<!-- 2 -->FIXES"},
     { message = "^perf", group = "<!-- 3 -->PERFORMANCE"},
     { message = "^build", group = "<!-- 4 -->BUILD"},
-    { message = "^vim-patch", group = "<!-- 5 -->VIM PATCHES"},
     { message = "^refactor", group = "<!-- 6 -->REFACTOR" },
     { message = "^ci", group = "<!-- 8 -->CI" },
     { message = "^test", group = "<!-- 9 -->TESTING" },

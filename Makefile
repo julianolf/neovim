@@ -133,21 +133,6 @@ build/.ran-deps-cmake::
 	$(MKDIR) build
 	$(TOUCH) "$@"
 
-# TODO: cmake 3.2+ add_custom_target() has a USES_TERMINAL flag.
-oldtest: | nvim
-	$(SINGLE_MAKE) -C test/old/testdir clean
-ifeq ($(strip $(TEST_FILE)),)
-	$(SINGLE_MAKE) -C test/old/testdir NVIM_PRG=$(NVIM_PRG) $(MAKEOVERRIDES)
-else
-	@# Handle TEST_FILE=test_foo{,.res,.vim}.
-	$(SINGLE_MAKE) -C test/old/testdir NVIM_PRG=$(NVIM_PRG) SCRIPTS= $(MAKEOVERRIDES) $(patsubst %.vim,%,$(patsubst %.res,%,$(TEST_FILE)))
-endif
-
-# Build oldtest by specifying the relative .vim filename.
-.PHONY: phony_force
-test/old/testdir/%.vim: phony_force nvim
-	$(SINGLE_MAKE) -C test/old/testdir NVIM_PRG=$(NVIM_PRG) SCRIPTS= $(MAKEOVERRIDES) $(patsubst test/old/testdir/%.vim,%,$@)
-
 functionaltest-lua: | nvim
 	$(CMAKE) --build build --target functionaltest
 
@@ -177,7 +162,6 @@ clean:
 ifneq ($(wildcard build),)
 	$(CMAKE) --build build --target clean
 endif
-	$(MAKE) -C test/old/testdir clean
 
 distclean:
 	$(call rmdir, $(DEPS_BUILD_DIR))

@@ -153,16 +153,12 @@ jobs:
             { runner: macos-26, os: macos, flavor: arm, cc: clang, flags: -D CMAKE_FIND_FRAMEWORK=NEVER, deps_flags: -D CMAKE_FIND_FRAMEWORK=NEVER },
             { runner: ubuntu-24.04, os: ubuntu, flavor: puc-lua, cc: gcc, deps_flags: -D USE_BUNDLED_LUAJIT=OFF -D USE_BUNDLED_LUA=ON, flags: -D PREFER_LUA=ON },
           ]
-        test: [unittest, functionaltest, oldtest]
+        test: [unittest, functionaltest]
         exclude:
           - test: unittest
             build: { flavor: tsan }
           - test: unittest
             build: { flavor: puc-lua }
-          - test: oldtest
-            build: { flavor: tsan }
-          - test: oldtest
-            build: { runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.build.runner }}
     timeout-minutes: 30
     env:
@@ -216,11 +212,6 @@ jobs:
           TEST_JOBS: ${{ (matrix.build.os == 'macos' || matrix.build.flavor == 'tsan') && 2 || 3 }}
           TEST_TIMEOUT: 600 # Per test-group.
         run: cmake --build build --target functionaltest
-
-      - if: ${{ matrix.test == 'oldtest' }}
-        name: oldtest
-        timeout-minutes: 20
-        run: make -C test/old/testdir NVIM_PRG=$(realpath build)/bin/nvim
 
       - name: Install
         run: |
@@ -283,7 +274,6 @@ jobs:
       - run: zig build $OPTS nvim_bin && ./zig-out/bin/nvim --version
       - run: zig build $OPTS unittest
       - run: zig build $OPTS functionaltest
-      - run: zig build $OPTS oldtest
       # `zig build` uses a lua script for doctags in order to support cross-compiling
       # compare with the builtin generator that they match
       - run: cd runtime; ../zig-out/bin/nvim -u NONE -i NONE -e --headless -c "helptags ++t doc" -c quit
@@ -314,7 +304,6 @@ jobs:
       - run: zig build $OPTS test_nlua0
       - run: zig build $OPTS nvim_bin && ./zig-out/bin/nvim --version
       - run: zig build $OPTS functionaltest
-      - run: zig build $OPTS oldtest
 
   zig-build-windows:
     runs-on: windows-2025

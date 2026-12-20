@@ -87,7 +87,6 @@ local new_layout = {
   ['dev_test.txt'] = true,
   ['dev_theme.txt'] = true,
   ['dev_tools.txt'] = true,
-  ['dev_vimpatch.txt'] = true,
   ['diagnostic.txt'] = true,
   ['digraph.txt'] = true,
   ['faq.txt'] = true,

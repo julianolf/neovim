@@ -1,4 +1,4 @@
-" Also used by: test/functional/testnvim.lua
+" Computes the load factor for test/functional/testnvim.lua.
 
 function! s:load_factor() abort
   let timeout = 200

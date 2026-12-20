@@ -42,16 +42,6 @@ pub fn test_steps(b: *std.Build, nvim_bin: *std.Build.Step.Compile, depend_on: *
     const functionaltest_step = b.step("functionaltest", "run functional tests");
     functionaltest_step.dependOn(&functional_tests.step);
 
-    const old_tests = b.addRunArtifact(nvim_bin);
-    old_tests.addArg("-l");
-    old_tests.addFileArg(b.path("./test/old/runner.lua"));
-    old_tests.addDirectoryArg(b.graph.path(.install_prefix, ""));
-    old_tests.addPassthruArgs();
-
-    const oldtest_step = b.step("oldtest", "run old tests");
-    oldtest_step.dependOn(&old_tests.step);
-    oldtest_step.dependOn(depend_on);
-
     if (unit_paths) |paths| {
         const unit_tests = try testStep(b, "unit", nvim_bin, config_dir, paths);
         unit_tests.step.dependOn(depend_on);

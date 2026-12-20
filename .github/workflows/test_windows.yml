@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [functional, old]
+        test: [functional]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -67,21 +67,3 @@ jobs:
           # make the next one stall 15s and die: "fatal error - add_item (...) failed, errno 1".
           Start-Process -WindowStyle Hidden (Get-Command sleep.exe).Source infinity
           cmake --build build --target functionaltest
-
-      - if: ${{ matrix.test == 'old' }}
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
-        with:
-          update: true
-          install: >-
-            diffutils
-            unzip
-          pacboy: >-
-            make:p gcc:p
-          release: false
-
-      - if: ${{ matrix.test == 'old' }}
-        name: oldtest
-        shell: msys2 {0}
-        run: |
-          cd test/old/testdir
-          mingw32-make VERBOSE=1

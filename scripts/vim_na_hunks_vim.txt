@@ -1,3 +1,0 @@
-^func RunVimInTerminal(
-^func Test_features_sorted(
-^func Test_python3_vim_bindeval(

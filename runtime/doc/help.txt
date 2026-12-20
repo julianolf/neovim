@@ -131,7 +131,6 @@ Developing nvim
 - |dev-test|		Writing and running tests
 - |dev-theme|		Design guidelines (colorschemes etc.)
 - |dev-tools|		Tools and techniques for developing Nvim
-- |dev-vimpatch|	Merging patches from Vim
 
 Standard plugins ~
 

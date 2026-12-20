@@ -470,7 +470,7 @@ describe('display', function()
 
     command('silent undo')
     screen:expect(s1)
-    command('source test/old/testdir/samples/matchparen.vim')
+    command('source test/functional/fixtures/samples/matchparen.vim')
     feed('ct(')
     screen:expect([[
       foo                   │foo                   |

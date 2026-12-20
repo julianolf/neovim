@@ -229,7 +229,6 @@ end
 -- 2. `filename` for literal full path or basename lookup;
 -- 3. `pattern` for matching filenames or paths against Lua patterns,
 --     optimized for fast lookup.
--- See `:h dev-vimpatch-filetype` for guidance when porting Vim filetype patches.
 
 ---@diagnostic disable: unused-local
 ---@type vim.filetype.mapping

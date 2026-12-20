@@ -13,11 +13,6 @@ If you want to help but don't know where to start, here are some
 low-risk/isolated tasks:
 
 - Try a [complexity:low] issue.
-- [Merge a Vim patch] (requires strong familiarity with Vim)
-  - NOTE: read the above link before sending improvements to "runtime files" (anything in `runtime/`).
-    - *Vimscript* files are (mostly) maintained by [Vim], not Nvim.
-    - *Lua* files are maintained by *Nvim*.
-    - Nvim's [filetype detection](https://github.com/neovim/neovim/blob/master/runtime/lua/vim/filetype.lua) behavior matches Vim, so changes to filetype detection should be submitted to [Vim] first.
 
 Reporting problems
 ------------------
@@ -136,7 +131,7 @@ the VCS/git logs more valuable (try `make lintcommit`). The structure of a commi
 
 - Commit message **subject** (you can **ignore this for "fixup" commits** or any commits you expect to be squashed):
     - Prefix with a [_type_](https://github.com/commitizen/conventional-commit-types/blob/master/index.json):
-        - `build ci docs feat fix perf refactor revert test vim-patch`
+        - `build ci docs feat fix perf refactor revert test`
     - Append an optional `(scope)` such as `(lsp)`, `(treesitter)`, `(float)`, …
     - Use the _imperative voice_: "Fix bug" rather than "Fixed bug" or "Fixes bug."
     - Keep it short (under 72 characters).
@@ -364,9 +359,7 @@ as context, use the `-W` argument as well.
 [1820]: https://github.com/neovim/neovim/pull/1820
 [ASan]: http://clang.llvm.org/docs/AddressSanitizer.html
 [GitHub Actions]: https://github.com/neovim/neovim/actions
-[Vim]: https://github.com/vim/vim
 [clangd]: https://clangd.llvm.org
-[Merge a Vim patch]: https://neovim.io/doc/user/dev_vimpatch.html
 [complexity:low]: https://github.com/neovim/neovim/issues?q=is%3Aopen+is%3Aissue+label%3Acomplexity%3Alow
 [conventional_commits]: https://www.conventionalcommits.org
 [dev-doc-guide]: https://neovim.io/doc/user/dev.html#dev-doc

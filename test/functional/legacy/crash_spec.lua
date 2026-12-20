@@ -22,7 +22,7 @@ it('no crash when ending Visual mode while editing buffer closes window', functi
 end)
 
 it('no crash when ending Visual mode closes the window being closed', function()
-  command('source test/old/testdir/crash/poc_modechanged.vim')
+  command('source test/functional/fixtures/crash/poc_modechanged.vim')
   assert_alive()
 end)
 
@@ -35,12 +35,12 @@ it('no crash when ending Visual mode closes the window to switch to', function()
 end)
 
 it('no crash when truncating overlong message', function()
-  pcall(command, 'source test/old/testdir/crash/vim_msg_trunc_poc')
+  pcall(command, 'source test/functional/fixtures/crash/vim_msg_trunc_poc')
   assert_alive()
 end)
 
 it('no crash with very long option error message', function()
-  pcall(command, 'source test/old/testdir/crash/poc_did_set_langmap')
+  pcall(command, 'source test/functional/fixtures/crash/poc_did_set_langmap')
   assert_alive()
 end)
 
@@ -72,7 +72,7 @@ end)
 
 -- oldtest: Test_crash_bufwrite()
 it('no crash when converting buffer with incomplete multibyte chars', function()
-  command('edit ++bin test/old/testdir/samples/buffer-test.txt')
+  command('edit ++bin test/functional/fixtures/samples/buffer-test.txt')
   finally(function()
     os.remove('Xoutput')
   end)

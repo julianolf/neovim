@@ -25,8 +25,8 @@ Improvements are tracked in: https://github.com/neovim/neovim/issues/34592
 ==============================================================================
 Test framework
 
-Tests are broadly divided into unit tests (`test/unit/`), functional tests
-(`test/functional/`) and old tests (`test/old/testdir/`).
+Tests are divided into unit tests (`test/unit/`) and functional tests
+(`test/functional/`).
 
 - Unit testing is achieved by compiling the tests as a shared library which is
   loaded and called by [LuaJit FFI](https://luajit.org/ext_ffi.html).
@@ -63,7 +63,6 @@ Test Layout
 - `/test/benchmark` : benchmarks
 - `/test/functional` : functional tests
 - `/test/unit` : unit tests
-- `/test/old/testdir` : old tests (from Vim)
 - `/test/config` : contains `*.in` files which are transformed into `*.lua`
   files using `configure_file` CMake command: this is for accessing CMake
   variables in Lua tests.
@@ -86,7 +85,7 @@ Running tests                                                   *dev-run-test*
 
 EXECUTING TESTS
 
-To run all tests (except "old" tests): >
+To run all tests: >
     make test
 
 To run only _unit_ tests: >
@@ -97,18 +96,6 @@ To run only _functional_ tests: >
 
 Tests run in parallel "test groups" (top-level dirs, see see `TEST_JOBS`),
 unless `TEST_FILE` is defined. Output lines are prefixed with the group name.
-
-
-LEGACY TESTS
-
-To run all legacy Vim tests: >
-    make oldtest
-
-To run a _single_ legacy test file you can use either: >
-    # Specify only the test file name, not the full path.
-    make oldtest TEST_FILE=test_syntax.vim
-or: >
-    make test/old/testdir/test_syntax.vim
 
 
 DEBUGGING TESTS

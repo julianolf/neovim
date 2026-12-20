@@ -11,7 +11,6 @@ local fn = n.fn
 local poke_eventloop = n.poke_eventloop
 
 local fixtures = vim.fs.joinpath(t.paths.test_source_path, 'test/functional/fixtures/zip')
-local old_samples = vim.fs.joinpath(t.paths.test_source_path, 'test/old/testdir/samples')
 
 local function lines()
   return api.nvim_buf_get_lines(0, 0, -1, false)
@@ -71,7 +70,7 @@ describe('nvim.zip', function()
     end)
 
     it('defers to zipPlugin.vim loaded before startup plugins', function()
-      local archive = stage(old_samples, 'test.zip', 'legacy.zip')
+      local archive = stage(fixtures, 'test.zip', 'legacy.zip')
       n.clear({ args = { '--clean', '--cmd', 'packadd old-zip' } })
 
       edit(archive)
@@ -82,7 +81,7 @@ describe('nvim.zip', function()
     end)
 
     it('yields to zipPlugin.vim loaded after startup', function()
-      local archive = stage(old_samples, 'test.zip', 'legacy.zip')
+      local archive = stage(fixtures, 'test.zip', 'legacy.zip')
       clear_zip()
       exec_lua([[vim.cmd.packadd('old-zip')]])
 
@@ -358,7 +357,7 @@ describe('nvim.zip', function()
   describe('backend arguments', function()
     it('reads entry selectors literally', function()
       t.skip(t.is_os('win'), 'N/A: archive contains backslashes in entry paths')
-      local archive = stage(old_samples, 'testa.zip', 'special.zip')
+      local archive = stage(fixtures, 'testa.zip', 'special.zip')
       clear_zip()
 
       local cases = {
@@ -388,7 +387,7 @@ describe('nvim.zip', function()
     end)
 
     it('keeps a leading dash in a path from becoming a backend option', function()
-      local archive = stage(old_samples, 'poc.zip')
+      local archive = stage(fixtures, 'poc.zip')
       clear_zip()
 
       edit(archive)
@@ -402,7 +401,7 @@ describe('nvim.zip', function()
       t.skip(t.is_os('win'), 'N/A: Windows filenames cannot contain these characters')
       local archive = stage(fixtures, 'browser.zip', 'archive::[*?].zip')
       -- Would be matched instead of the archive above if the name were globbed.
-      stage(old_samples, 'test.zip', 'archivex.zip')
+      stage(fixtures, 'test.zip', 'archivex.zip')
       clear_zip()
 
       edit(archive)
@@ -553,7 +552,7 @@ describe('nvim.zip', function()
     end)
 
     it('extracts suspicious entries without escaping the current directory', function()
-      open_in_cwd(old_samples, 'evil.zip')
+      open_in_cwd(fixtures, 'evil.zip')
 
       eq({
         '../../../../etc/ax-pwn',

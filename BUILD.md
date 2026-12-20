@@ -567,7 +567,6 @@ Note that the C++ compiler is explicitly set so that it can be found when the de
   - `zig build functionaltest` to run all functionaltests
   - `zig build functionaltest -- test/functional/autocmd/bufenter_spec.lua` to run the tests in one file
   - `zig build unittest` to run all unittests
-  - `zig build oldtest` to run all oldtests
 
 #### Using system dependencies
 

@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [functionaltest, oldtest]
+        test: [functionaltest]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

@@ -13,8 +13,7 @@ local M = {}
 
 local _trace = false
 
-local allowed_types =
-  { 'build', 'ci', 'docs', 'feat', 'fix', 'perf', 'refactor', 'revert', 'test', 'vim-patch' }
+local allowed_types = { 'build', 'ci', 'docs', 'feat', 'fix', 'perf', 'refactor', 'revert', 'test' }
 
 -- Vim regex patterns matching AI "advertisements".
 -- AGENTS.md: disclose AI with an `AI-assisted` trailer, don't mention the model/service.
@@ -72,12 +71,6 @@ end
 -- message explaining why it is invalid.
 local function validate_commit(commit_message)
   local commit_split = vim.split(commit_message, ':', { plain = true })
-  -- Return nil if the type is vim-patch since most of the normal rules don't
-  -- apply.
-  if commit_split[1] == 'vim-patch' then
-    return nil
-  end
-
   -- Skip release commits.
   if commit_message:match('^NVIM v%d+%.%d+%.%d+') then
     return nil
@@ -270,8 +263,7 @@ function M._test()
     ['ci(window): message with scope'] = true,
     ['ci!: message with breaking change'] = true,
     ['ci(tui)!: message with scope and breaking change'] = true,
-    ['vim-patch:8.2.3374: Pyret files are not recognized (#15642)'] = true,
-    ['vim-patch:8.1.1195,8.2.{3417,3419}'] = true,
+    ['vim-patch:8.2.3374: Pyret files are not recognized (#15642)'] = false,
     ['NVIM v0.12.0'] = true,
     ['revert: "ci: use continue-on-error instead of "|| true""'] = true,
     ['fixup'] = false,

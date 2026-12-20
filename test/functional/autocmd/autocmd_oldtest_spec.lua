@@ -58,8 +58,8 @@ describe('oldtests', function()
     }
     exec([[
       set noshowcmd noruler scrolloff=0
-      source test/old/testdir/samples/matchparen.vim
-      edit test/old/testdir/samples/box.txt
+      source test/functional/fixtures/samples/matchparen.vim
+      edit test/functional/fixtures/samples/box.txt
     ]])
     feed('249GV<C-End>d')
     screen:expect([[

@@ -1094,10 +1094,10 @@ end
 
 local load_factor = 1
 -- Out of tree (e.g. external project vendors the test harness), there is no load.vim.
-if t.is_ci() and uv.fs_stat('test/old/testdir/load.vim') then
+if t.is_ci() and uv.fs_stat('test/functional/fixtures/load.vim') then
   -- Compute load factor only once (but outside of any tests).
   M.clear()
-  M.request('nvim_command', 'source test/old/testdir/load.vim')
+  M.request('nvim_command', 'source test/functional/fixtures/load.vim')
   load_factor = M.request('nvim_eval', 'g:test_load_factor')
 end
 
