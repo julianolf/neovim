@@ -63,9 +63,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    env:
-      CC: clang
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -83,14 +81,10 @@ jobs:
           wget --directory-prefix="$BIN_DIR" https://github.com/ribru17/ts_query_ls/releases/latest/download/ts_query_ls-aarch64-unknown-linux-gnu.tar.gz
           (cd "$BIN_DIR"; tar -xzvf ts_query_ls-aarch64-unknown-linux-gnu.tar.gz)
 
-      - name: Build third-party deps
+      - name: Install emmylua_check
         run: |
-          cmake -S cmake.deps -B .deps -G Ninja
-          cmake --build .deps
-
-      - uses: $/.github/actions/cache-save
-
-      - run: cmake -B build -G Ninja -D CI_LINT=ON
+          wget --directory-prefix="$BIN_DIR" https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_check-linux-aarch64-glibc.2.17.tar.gz
+          (cd "$BIN_DIR"; tar -xzvf emmylua_check-linux-aarch64-glibc.2.17.tar.gz)
 
       - if: "!cancelled()"
         name: Determine if run should be aborted
@@ -101,19 +95,19 @@ jobs:
 
       - if: success() || failure() && steps.abort_job.outputs.status == 'success'
         name: stylua
-        run: cmake --build build --target lintlua-stylua
+        run: zig build lintlua
 
       - if: success() || failure() && steps.abort_job.outputs.status == 'success'
         name: emmylua
-        run: cmake --build build --target emmylua-check
+        run: zig build emmylua-check
 
       - if: success() || failure() && steps.abort_job.outputs.status == 'success'
         name: lintsh
-        run: cmake --build build --target lintsh
+        run: zig build lintsh
 
       - if: success() || failure() && steps.abort_job.outputs.status == 'success'
         name: lintquery
-        run: cmake --build build --target lintquery
+        run: zig build lintquery
 
   clang-analyzer:
     runs-on: ubuntu-24.04-arm
