@@ -69,8 +69,6 @@ pub fn build_nlua0(
     const run_step = b.step("nlua0", "Run nlua0 build tool");
     run_step.dependOn(&run_cmd.step);
 
-    b.installArtifact(nlua0_exe); // DEBUG
-
     const run_exe_unit_tests = b.addRunArtifact(exe_unit_tests);
 
     const test_step = b.step("test_nlua0", "Run unit tests for nlua0");
