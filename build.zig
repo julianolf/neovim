@@ -6,6 +6,7 @@ const gen = @import("src/gen/gen_steps.zig");
 const runtime = @import("runtime/gen_runtime.zig");
 const tests = @import("test/run_tests.zig");
 const lint = @import("src/lint.zig");
+const doc = @import("src/doc.zig");
 
 const version = struct {
     const major = 0;
@@ -472,7 +473,7 @@ pub fn build(b: *std.Build) !void {
         try unittest_include_path.append(b.allocator, dep.artifact("ghostty-vt-static").getEmittedIncludeTree());
     }
 
-    const gen_headers, const funcs_data = try gen.nvim_gen_sources(
+    const gen_headers, const funcs_data, const eval_funcs_metadata = try gen.nvim_gen_sources(
         b,
         nlua0,
         &nvim_sources,
@@ -862,7 +863,9 @@ pub fn build(b: *std.Build) !void {
         ci_build,
         unittest_include_path.items,
         &flags,
+        parser_deps,
     );
+    doc.addSteps(b, nvim_exe_install, parser_deps, eval_funcs_metadata, gen_runtime);
 }
 
 pub fn test_fixture(

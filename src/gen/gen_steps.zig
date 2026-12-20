@@ -12,7 +12,7 @@ pub fn nvim_gen_sources(
     versiondef_git: LazyPath,
     version_lua: LazyPath,
     precompile: bool,
-) !struct { *std.Build.Step.WriteFile, LazyPath } {
+) !struct { *std.Build.Step.WriteFile, LazyPath, LazyPath } {
     const gen_headers = b.addWriteFiles();
 
     for (nvim_sources.items) |s| {
@@ -170,7 +170,7 @@ pub fn nvim_gen_sources(
         break :eval_step funcs_data;
     };
 
-    return .{ gen_headers, funcs_data };
+    return .{ gen_headers, funcs_data, eval_funcs_metadata };
 }
 
 fn gen_header(

@@ -27,6 +27,7 @@ pub fn addSteps(
     ci_build: bool,
     include_path: []std.Build.LazyPath,
     flags: []const []const u8,
+    parsers: *std.Build.Step,
 ) !void {
     const lintc = b.step("lintc", "Lint C source");
     var lint_sources = try lintSources(b, nvim_sources, nvim_headers);
@@ -37,7 +38,137 @@ pub fn addSteps(
     lintc.dependOn(lintc_clint);
     const lintc_clang_tidy = try addLintcClangtidyStep(b, nvim_exe_install, target, lint_sources, include_path, flags);
     lintc.dependOn(lintc_clang_tidy);
-    try addFormatcStep(b, lint_sources);
+    const formatc = try addFormatcStep(b, lint_sources);
+
+    const lintlua = b.step("lintlua", "Check formatting of Lua source with stylua");
+    stylua(b, lintlua, true);
+    const lintsh = b.step("lintsh", "Lint shell scripts with shellcheck");
+    try shellcheck(b, lintsh);
+    const lintquery = b.step("lintquery", "Check tree-sitter queries with ts_query_ls");
+    tsQueryLs(b, lintquery, parsers, true);
+
+    const emmylua = b.step("emmylua-check", "Type-check the Lua runtime with emmylua_check");
+    const emmylua_run = sideEffects(b.addSystemCommand(&.{ "emmylua_check", "runtime", "--config", ".emmyrc.json", "--warnings-as-errors" }), b);
+    emmylua.dependOn(&emmylua_run.step);
+
+    const lintcommit = b.step("lintcommit", "Check commit messages since main");
+    lintcommit.dependOn(&nvimLua(b, nvim_exe_install, parsers, &.{ "--clean", "-l", "scripts/lintcommit.lua", "main" }).step);
+    const linterrcodes = b.step("linterrcodes", "Check error codes in source and docs");
+    linterrcodes.dependOn(&nvimLua(b, nvim_exe_install, parsers, &.{ "--clean", "-l", "scripts/linterrcodes.lua" }).step);
+    const lintdoc = b.step("lintdoc", "Validate help files");
+    lintdoc.dependOn(&nvimGen(b, nvim_exe_install, parsers, &.{"scripts/lintdoc.lua"}).step);
+    const lintdocurls = b.step("lintdocurls", "Validate help files and their URLs");
+    lintdocurls.dependOn(&nvimGen(b, nvim_exe_install, parsers, &.{ "scripts/lintdoc.lua", "true" }).step);
+
+    const lint_all = b.step("lint", "Run lintc, lintlua, lintsh and lintquery");
+    lint_all.dependOn(lintc);
+    lint_all.dependOn(lintlua);
+    lint_all.dependOn(lintsh);
+    lint_all.dependOn(lintquery);
+
+    const formatlua = b.step("formatlua", "Format Lua source with stylua");
+    stylua(b, formatlua, false);
+    const formatquery = b.step("formatquery", "Format tree-sitter queries with ts_query_ls");
+    tsQueryLs(b, formatquery, parsers, false);
+
+    const format = b.step("format", "Run formatc, formatlua and formatquery");
+    format.dependOn(formatc);
+    format.dependOn(formatlua);
+    format.dependOn(formatquery);
+}
+
+/// Mark a run step as always running in the source tree (it reads or writes source files that
+/// zig does not track as inputs).
+pub fn sideEffects(run: *std.Build.Step.Run, b: *std.Build) *std.Build.Step.Run {
+    run.has_side_effects = true;
+    run.setCwd(b.path("."));
+    return run;
+}
+
+/// Runs the installed nvim (it finds the bundled parsers next to it) with `args`.
+pub fn nvimLua(
+    b: *std.Build,
+    nvim_exe_install: *std.Build.Step.InstallArtifact,
+    parsers: *std.Build.Step,
+    args: []const []const u8,
+) *std.Build.Step.Run {
+    const run = std.Build.Step.Run.create(b, b.fmt("run nvim {s}", .{args[args.len - 1]}));
+    run.addDirectoryArg2(b.graph.path(.install_bin, ""), .{ .suffix = b.fmt("/{s}", .{nvim_exe_install.artifact.out_filename}) });
+    run.step.dependOn(&nvim_exe_install.step);
+    run.step.dependOn(parsers);
+    run.addArgs(args);
+    const runtime = b.root.join(b.graph.arena, "runtime") catch @panic("OOM");
+    run.setEnvironmentVariable("VIMRUNTIME", runtime.toString(b.graph.arena) catch @panic("OOM"));
+    return sideEffects(run, b);
+}
+
+/// Runs a generator script like `nvim -u NONE -l src/gen/preload.lua <root> {args}`.
+pub fn nvimGen(
+    b: *std.Build,
+    nvim_exe_install: *std.Build.Step.InstallArtifact,
+    parsers: *std.Build.Step,
+    args: []const []const u8,
+) *std.Build.Step.Run {
+    const root = b.root.toString(b.graph.arena) catch @panic("OOM");
+    const all = std.mem.concat(b.graph.arena, []const u8, &.{ &.{ "-u", "NONE", "-l", "src/gen/preload.lua", root }, args }) catch @panic("OOM");
+    return nvimLua(b, nvim_exe_install, parsers, all);
+}
+
+const stylua_dirs = [_][]const u8{ "runtime", "scripts", "src", "test", "contrib" };
+// Ignored in .styluaignore, formatted with .stylua2.toml instead.
+const stylua2_files = [_][]const u8{
+    "test/functional/ui/decorations_spec.lua",
+    "test/functional/ui/float_spec.lua",
+    "test/functional/ui/multigrid_spec.lua",
+};
+
+fn stylua(b: *std.Build, step: *std.Build.Step, check: bool) void {
+    const run = sideEffects(b.addSystemCommand(&.{ "stylua", "--respect-ignores" }), b);
+    if (check) run.addArgs(&.{ "--color=always", "--check" });
+    run.addArgs(&stylua_dirs);
+    step.dependOn(&run.step);
+
+    const run2 = sideEffects(b.addSystemCommand(&.{ "stylua", "--config-path", ".stylua2.toml" }), b);
+    if (check) run2.addArgs(&.{ "--color=always", "--check" });
+    run2.addArgs(&stylua2_files);
+    step.dependOn(&run2.step);
+}
+
+fn shellcheck(b: *std.Build, step: *std.Build.Step) !void {
+    const run = sideEffects(b.addSystemCommand(&.{ "shellcheck", "-x", "-a" }), b);
+    const io = b.graph.io;
+    for ([_][]const u8{ "scripts", "runtime/scripts" }) |dir_name| {
+        // Reconfigure when a script is added or removed.
+        b.dependOnDirectoryMetadata(b.path(dir_name));
+        var dir = try b.root.openDir(io, dir_name, .{ .iterate = true });
+        defer dir.close(io);
+        var files: std.ArrayList([]const u8) = .empty;
+        var iter = dir.iterate();
+        while (try iter.next(io)) |entry| {
+            if (entry.kind == .file and entry.name[0] != '.' and std.mem.endsWith(u8, entry.name, ".sh")) {
+                try files.append(b.allocator, b.fmt("{s}/{s}", .{ dir_name, entry.name }));
+            }
+        }
+        std.mem.sort([]const u8, files.items, {}, struct {
+            fn lessThan(_: void, x: []const u8, y: []const u8) bool {
+                return std.mem.lessThan(u8, x, y);
+            }
+        }.lessThan);
+        run.addArgs(files.items);
+    }
+    step.dependOn(&run.step);
+}
+
+fn tsQueryLs(b: *std.Build, step: *std.Build.Step, parsers: *std.Build.Step, check: bool) void {
+    const format = sideEffects(b.addSystemCommand(&.{ "ts_query_ls", "format", "runtime/queries" }), b);
+    if (check) format.addArg("--check");
+    step.dependOn(&format.step);
+    if (!check) return;
+
+    const compile = sideEffects(b.addSystemCommand(&.{ "ts_query_ls", "check", "runtime/queries", "--config" }), b);
+    compile.addDecoratedDirectoryArg("{\"parser_install_directories\": [\"", b.graph.path(.install_lib, "nvim/parser"), "\"]}");
+    compile.step.dependOn(parsers);
+    step.dependOn(&compile.step);
 }
 
 fn addLintcUncrustifyStep(
@@ -144,7 +275,7 @@ fn addLintcClintStep(
 fn addFormatcStep(
     b: *std.Build,
     lint_sources: std.ArrayList([]const u8),
-) !void {
+) !*std.Build.Step {
     const formatc = b.step("formatc", "Format C source with uncrustify");
     const uncrustify = b.dependency("uncrustify", .{
         .target = b.graph.host,
@@ -163,4 +294,5 @@ fn addFormatcStep(
         update.addCopyFileToSource(output, file);
     }
     formatc.dependOn(&update.step);
+    return formatc;
 }
