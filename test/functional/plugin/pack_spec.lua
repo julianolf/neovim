@@ -76,6 +76,10 @@ local function git_cmd(cmd, repo_name)
     'user.email=marvim@neovim.io',
     '-c',
     'init.defaultBranch=main',
+    '-c',
+    'commit.gpgSign=false',
+    '-c',
+    'tag.gpgSign=false',
   }
 
   cmd = vim.list_extend(git_cmd_prefix, cmd)
