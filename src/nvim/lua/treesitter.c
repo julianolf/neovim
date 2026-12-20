@@ -77,6 +77,15 @@ static TSWasmStore *ts_wasmstore;
 static int tslua_has_language(lua_State *L)
 {
   const char *lang_name = luaL_checkstring(L, 1);
+#ifdef __EMSCRIPTEN__
+  // Parsers are compiled in, there are no parser files to search for.
+  if (!map_has(cstr_t, &langs, lang_name)) {
+    const TSLanguage *static_lang = nvim_ts_get_parser(lang_name);
+    if (static_lang != NULL) {
+      pmap_put(cstr_t)(&langs, xstrdup(lang_name), (TSLanguage *)static_lang);
+    }
+  }
+#endif
   lua_pushboolean(L, map_has(cstr_t, &langs, lang_name));
   return 1;
 }
