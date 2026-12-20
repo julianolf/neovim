@@ -1,16 +1,18 @@
-// Runs nvim.wasm under Node.js and performs some basic checks in Lua.
+// Runs nvim.wasm under Node.js and performs some basic checks in Lua, or runs the given Lua script.
 //
-// Usage: node test/wasm/basic.js build-wasm/nvim.js
+// Usage: node test/wasm/basic.js build-wasm/nvim.js [script.lua]
 
+const fs = require('fs');
 const path = require('path');
 
-const lua = `
+const basicLua = `
   local buf = vim.api.nvim_create_buf(false, true)
   -- TODO: libghostty pages need memory.grow: https://github.com/neovim/neovim/issues/43229
   -- vim.api.nvim_open_term(buf, {})
   -- assert(vim.bo[buf].buftype == 'terminal')
   print('ok')
 `;
+const lua = process.argv[3] ? fs.readFileSync(process.argv[3], 'utf8') : basicLua;
 
 async function main() {
   const nvimJs = path.resolve(process.argv[2]);

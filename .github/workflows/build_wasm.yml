@@ -65,3 +65,4 @@ jobs:
         run: |
           source ./.emsdk/emsdk_env.sh
           node test/wasm/basic.js build-wasm/nvim.js
+          node test/wasm/basic.js build-wasm/nvim.js test/wasm/treesitter.lua
