@@ -1093,10 +1093,10 @@ describe('treesitter parser API', function()
   it('clips nested injections #34098', function()
     insert([=[
       ```lua
-      vim.cmd([[
-      set noswapfile
-      set noswapfile
-      set noswapfile
+      ffi.cdef([[
+      int noswapfile;
+      int noswapfile;
+      int noswapfile;
       ]])
       ```
     ]=])
@@ -1105,15 +1105,15 @@ describe('treesitter parser API', function()
       local parser = vim.treesitter.get_parser(0, 'markdown')
       parser:parse(true)
 
-      return parser._children.lua._children.vim:included_regions()
+      return parser._children.lua._children.c:included_regions()
     end)
 
     local expected = {
       {
-        { 1, 10, 17, 2, 0, 18 },
-        { 2, 0, 18, 3, 0, 33 },
-        { 3, 0, 33, 4, 0, 48 },
-        { 4, 0, 48, 5, 0, 63 },
+        { 1, 11, 18, 2, 0, 19 },
+        { 2, 0, 19, 3, 0, 35 },
+        { 3, 0, 35, 4, 0, 51 },
+        { 4, 0, 51, 5, 0, 67 },
       },
     }
     eq(expected, result)
@@ -1426,10 +1426,10 @@ describe('treesitter parser API', function()
 
   it('handles ranges when source is a multiline string (#20419)', function()
     local source = [==[
-      vim.cmd[[
-        set number
-        set cmdheight=2
-        set lastsatus=2
+      ffi.cdef[[
+        int numbr;
+        int cmdheigh=2;
+        int lastsatu=2;
       ]]
 
       set query = [[;; query
@@ -1455,9 +1455,9 @@ describe('treesitter parser API', function()
     end)
 
     eq({
-      lua = { 0, 6, 6, 16, 4, 438 },
-      query = { 6, 20, 113, 15, 6, 431 },
-      vim = { 1, 0, 16, 4, 6, 89 },
+      c = { 1, 8, 25, 4, 6, 90 },
+      lua = { 0, 6, 6, 16, 4, 439 },
+      query = { 6, 20, 114, 15, 6, 432 },
     }, r)
 
     -- The above ranges are provided directly from treesitter, however query directives may mutate

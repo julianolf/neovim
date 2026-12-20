@@ -302,7 +302,7 @@ describe('treesitter incremental-selection with injections', function()
         [[
       (comment
         content: (_) @injection.content
-        (#set! injection.language "vim")
+        (#set! injection.language "lua")
         (#offset! @injection.content 0 1 0 -3))
       (comment
         content: (_) @injection.content
@@ -313,8 +313,8 @@ describe('treesitter incremental-selection with injections', function()
       vim.cmd.enew()
     end)
 
-    -- What the above query does is create the injections as follows (v=vim, c=c):
-    --             vvvv
+    -- What the above query does is create the injections as follows (l=lua, c=c):
+    --             llll
     --              cccccc
     --          -- edit();
 

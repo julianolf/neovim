@@ -19,7 +19,6 @@ local repos = {
   'tree-sitter-grammars/tree-sitter-c',
   'tree-sitter-grammars/tree-sitter-diff',
   'tree-sitter-grammars/tree-sitter-lua',
-  'tree-sitter-grammars/tree-sitter-vim',
   'neovim/tree-sitter-vimdoc',
   'tree-sitter-grammars/tree-sitter-query',
   'tree-sitter-grammars/tree-sitter-markdown',

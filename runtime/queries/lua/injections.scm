@@ -15,14 +15,6 @@
   name: (_) @_vimcmd_identifier
   arguments: (arguments
     (string
-      content: _ @injection.content)))
-  (#set! injection.language "vim")
-  (#any-of? @_vimcmd_identifier "vim.cmd" "vim.api.nvim_command" "vim.api.nvim_exec2"))
-
-((function_call
-  name: (_) @_vimcmd_identifier
-  arguments: (arguments
-    (string
       content: _ @injection.content) .))
   (#set! injection.language "query")
   (#any-of? @_vimcmd_identifier "vim.treesitter.query.set" "vim.treesitter.query.parse"))
@@ -50,23 +42,6 @@
       content: (string_content) @injection.content)))
   (#eq? @_function "exec_lua")
   (#set! injection.language "lua"))
-
-; vim.api.nvim_create_autocmd("FileType", { command = "injected here" })
-(function_call
-  name: (_) @_vimcmd_identifier
-  arguments: (arguments
-    .
-    (_)
-    .
-    (table_constructor
-      (field
-        name: (identifier) @_command
-        value: (string
-          content: (_) @injection.content))) .)
-  ; limit so only 2-argument functions gets matched before pred handle
-  (#eq? @_vimcmd_identifier "vim.api.nvim_create_autocmd")
-  (#eq? @_command "command")
-  (#set! injection.language "vim"))
 
 (function_call
   name: (_) @_user_cmd

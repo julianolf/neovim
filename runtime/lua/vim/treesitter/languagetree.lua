@@ -1,7 +1,7 @@
 --- @brief A [LanguageTree]() contains a tree of parsers: the root treesitter parser for {lang} and
 --- any "injected" language parsers, which themselves may inject other languages, recursively.
---- For example a Lua buffer containing some Vimscript commands needs multiple parsers to fully
---- understand its contents.
+--- For example a Lua buffer containing C declarations in `ffi.cdef()` calls needs multiple parsers
+--- to fully understand its contents.
 ---
 --- To create a LanguageTree (parser object) for a given buffer and language, use:
 ---

@@ -27,7 +27,6 @@ Nvim includes these parsers:
 - Diff
 - Lua
 - Markdown
-- Vimscript
 - Vimdoc
 - Treesitter query files |ft-query-plugin|
 
@@ -572,9 +571,7 @@ Examples include:
       literals
     • Ruby, which can contain snippets of code inside of heredoc literals,
       where the heredoc delimiter often indicates the language
-    • Lua, which can contain snippets of Vimscript inside |vim.cmd()| calls.
-    • Vimscript, which can contain snippets of Lua inside |:lua-heredoc|
-      blocks.
+    • Lua, which can contain C declarations inside `ffi.cdef()` calls.
 
 All of these examples can be modeled in terms of a parent syntax tree and one
 or more injected syntax trees, which reside inside of certain nodes in the
@@ -1314,8 +1311,8 @@ Lua module: vim.treesitter.languagetree              *treesitter-languagetree*
 
 A *LanguageTree* contains a tree of parsers: the root treesitter parser for
 {lang} and any "injected" language parsers, which themselves may inject other
-languages, recursively. For example a Lua buffer containing some Vimscript
-commands needs multiple parsers to fully understand its contents.
+languages, recursively. For example a Lua buffer containing C declarations in
+`ffi.cdef()` calls needs multiple parsers to fully understand its contents.
 
 To create a LanguageTree (parser object) for a given buffer and language, use: >lua
     local parser = vim.treesitter.get_parser(bufnr, lang)

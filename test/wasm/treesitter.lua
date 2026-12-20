@@ -9,7 +9,6 @@ for _, lang in ipairs({
   'markdown',
   'markdown_inline',
   'query',
-  'vim',
   'vimdoc',
 }) do
   assert(vim.treesitter.language.add(lang), 'cannot load parser: ' .. lang)

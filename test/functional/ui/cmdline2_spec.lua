@@ -15,7 +15,7 @@ describe('cmdline2', function()
     screen:add_extra_attr_ids({
       [100] = { foreground = Screen.colors.Magenta1, bold = true },
       [101] = { background = Screen.colors.Yellow, foreground = Screen.colors.Grey0 },
-      [102] = { background = Screen.colors.Cyan1, foreground = Screen.colors.SlateBlue },
+      [102] = { background = Screen.colors.Cyan1 },
     })
     exec_lua(function()
       require('vim._core.ui2').enable({})
@@ -29,7 +29,7 @@ describe('cmdline2', function()
       {5: [No Name] }{24: [No Name] }{2:                              }{24:X}|
                                                            |
       {1:~                                                    }|*11
-      {16::}{15:set} {16:ch}{15:=}0^                                            |
+      :set ch=0^                                            |
     ]])
     feed('<CR>')
     exec('tabnext')
@@ -37,7 +37,7 @@ describe('cmdline2', function()
       {24: [No Name] }{5: [No Name] }{2:                              }{24:X}|
       ^                                                     |
       {1:~                                                    }|*11
-      {16::}{15:set} {16:ch}{15:=}0                                            |
+      :set ch=0                                            |
     ]])
     exec('tabnext')
     screen:expect([[
@@ -64,33 +64,33 @@ describe('cmdline2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*11
-      {16::}{15:if} {26:1}                                                |
-      {16::}  ^                                                  |
+      :if 1                                                |
+      :  ^                                                  |
     ]])
     feed('echo "foo"')
     screen:expect([[
                                                            |
       {1:~                                                    }|*11
-      {16::}{15:if} {26:1}                                                |
-      {16::}  {15:echo} {26:"foo"}^                                        |
+      :if 1                                                |
+      :  echo "foo"^                                        |
     ]])
     feed('<CR>')
     screen:expect([[
                                                            |
       {1:~                                                    }|*9
-      {16::}{15:if} {26:1}                                                |
-      {16::}  {15:echo} {26:"foo"}                                        |
+      :if 1                                                |
+      :  echo "foo"                                        |
       foo                                                  |
-      {16::}  ^                                                  |
+      :  ^                                                  |
     ]])
     feed([[echo input("foo\nbar:")<CR>]])
     screen:expect([[
                                                            |
       {1:~                                                    }|*7
-      {16::}{15:if} {26:1}                                                |
-      {16::}  {15:echo} {26:"foo"}                                        |
+      :if 1                                                |
+      :  echo "foo"                                        |
       foo                                                  |
-      {16::}  {15:echo} {25:input}{16:(}{26:"foo\nbar:"}{16:)}                           |
+      :  echo input("foo\nbar:")                           |
       foo                                                  |
       bar:^                                                 |
     ]])
@@ -98,10 +98,10 @@ describe('cmdline2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*7
-      {16::}{15:if} {26:1}                                                |
-      {16::}  {15:echo} {26:"foo"}                                        |
+      :if 1                                                |
+      :  echo "foo"                                        |
       foo                                                  |
-      {16::}  {15:echo} {25:input}{16:(}{26:"foo\nbar:"}{16:)}                           |
+      :  echo input("foo\nbar:")                           |
       foo                                                  |
       bar:baz^                                              |
     ]])
@@ -109,27 +109,27 @@ describe('cmdline2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*5
-      {16::}{15:if} {26:1}                                                |
-      {16::}  {15:echo} {26:"foo"}                                        |
+      :if 1                                                |
+      :  echo "foo"                                        |
       foo                                                  |
-      {16::}  {15:echo} {25:input}{16:(}{26:"foo\nbar:"}{16:)}                           |
+      :  echo input("foo\nbar:")                           |
       foo                                                  |
       bar:baz                                              |
       baz                                                  |
-      {16::}  ^                                                  |
+      :  ^                                                  |
     ]])
     feed('endif')
     screen:expect([[
                                                            |
       {1:~                                                    }|*5
-      {16::}{15:if} {26:1}                                                |
-      {16::}  {15:echo} {26:"foo"}                                        |
+      :if 1                                                |
+      :  echo "foo"                                        |
       foo                                                  |
-      {16::}  {15:echo} {25:input}{16:(}{26:"foo\nbar:"}{16:)}                           |
+      :  echo input("foo\nbar:")                           |
       foo                                                  |
       bar:baz                                              |
       baz                                                  |
-      {16::}  {15:endif}^                                             |
+      :  endif^                                             |
     ]])
     feed('<CR>')
     screen:expect([[
@@ -162,7 +162,7 @@ describe('cmdline2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*12
-      {16::}{15:call} {25:foo}{16:()}^                                          |
+      :call foo()^                                          |
     ]])
   end)
 
@@ -178,7 +178,7 @@ describe('cmdline2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*12
-      {16::}{15:find} ^                                               |
+      :find ^                                               |
     ]])
     t.eq("E1514: 'findfunc' did not return a List type", n.eval('v:errmsg'))
   end)
@@ -189,13 +189,13 @@ describe('cmdline2', function()
     screen:expect([[
       {10:f}oo                                                  |
       {1:~                                                    }|*12
-      {16::}{15:s}{16:/f^ }                                                |
+      :s/f^                                                 |
     ]])
     feed('<Esc>:foo')
     screen:expect([[
       foo                                                  |
       {1:~                                                    }|*12
-      {16::}{15:foo}^                                                 |
+      :foo^                                                 |
     ]])
     exec('echo')
     screen:expect_unchanged(true)
@@ -234,7 +234,7 @@ describe('cmdline2', function()
       {1:~                                                    }|*10
       {1:~    }{12: Foo()          }{1:                                }|
       {1:~    }{4: Fooo()         }{1:                                }|
-      {16::}{15:call} {25:Foo}{16:()}^                                          |
+      :call Foo()^                                          |
     ]])
     feed('<Esc>')
     exec('set cmdheight=1 wildmode=list:full,full wildoptions-=pum')
@@ -246,7 +246,7 @@ describe('cmdline2', function()
       Foo()   Fooo()                                       |
                                                            |
       {101:Foo()}{3:  Fooo()                                        }|
-      {16::}{15:call} {25:Foo}{16:()}^                                          |
+      :call Foo()^                                          |
     ]])
     feed('<BS><BS>')
     exec('set wildoptions+=pum laststatus=2')
@@ -256,7 +256,7 @@ describe('cmdline2', function()
       {3:                                                     }|
       Foo()   Fooo()                                       |
                                                            |
-      {16::}{15:call} Foo^                                            |
+      :call Foo^                                            |
     ]])
     feed('<C-Z>')
     screen:expect([[
@@ -265,7 +265,7 @@ describe('cmdline2', function()
       {3:                                                     }|
       Foo(){12: Foo()          }                                |
            {4: Fooo()         }                                |
-      {16::}{15:call} {25:Foo}{16:()}^                                          |
+      :call Foo()^                                          |
     ]])
   end)
 
@@ -276,7 +276,7 @@ describe('cmdline2', function()
     screen:expect([[
       {10:foo}                                                  |
       {1:~                                                    }|*12
-      {16::}%{15:s}{16:/foo^ }                                             |
+      :%s/foo^                                              |
     ]])
     exec_lua(function()
       _G.events = {}
@@ -290,7 +290,7 @@ describe('cmdline2', function()
     screen:expect([[
       {10:fo}o                                                  |
       {1:~                                                    }|*12
-      {16::}%{15:s}{16:/fo^ }                                              |
+      :%s/fo^                                               |
     ]])
     t.eq({ CmdlineChanged = 1, CursorMovedC = 1 }, exec_lua('return _G.events'))
   end)
@@ -303,7 +303,7 @@ describe('cmdline2', function()
       {1:~                                                    }|*9
       {3:                                                     }|
       Switching to backtracking RE engine for pattern: .\{ |*2
-      {16::}%{15:s}{16:/.\{//}^ }                                          |
+      :%s/.\{//}^                                           |
     ]])
   end)
 
@@ -312,7 +312,7 @@ describe('cmdline2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*12
-      {16::}^                                                    |
+      :^                                                    |
     ]])
 
     feed('<BS>')
@@ -329,19 +329,19 @@ describe('cmdline2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*12
-      {16::}{15:call} {25:foo}{102:(}{25:bar}{16:()}{102:)}^                                     |
+      :call foo{102:(}bar(){102:)}^                                     |
     ]])
     feed('<Left>')
     screen:expect([[
                                                            |
       {1:~                                                    }|*12
-      {16::}{15:call} {25:foo}{16:(}{25:bar}{102:()}{16:^)}                                     |
+      :call foo(bar{102:()}^)                                     |
     ]])
     feed('<Right><BS><BS>')
     screen:expect([[
                                                            |
       {1:~                                                    }|*12
-      {16::}{15:call} {25:foo}{16:(}{25:bar}{16:(}^                                       |
+      :call foo(bar(^                                       |
     ]])
   end)
 

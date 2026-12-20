@@ -248,7 +248,7 @@ describe('messages2', function()
       x                                                    |
       {1:~                                                    }|*11
       {3:[Pager]                            1,1            Top}|
-      {16::}^                                                    |
+      :^                                                    |
     ]])
     feed('<Esc><Esc>')
     -- Can enter pager from cmdwin (use cmdwin.open() since "q" is consumed by the pager on_key
@@ -273,7 +273,7 @@ describe('messages2', function()
       {1::}                                                    |
       {1:~                                                    }|*5
       {3:[Pager]                            1,1            Top}|
-      {16::}{15:messages}                                            |
+      :messages                                            |
     ]])
     -- Closing the pager returns to the cmdwin, unchanged (it was never closed).
     feed('q')
@@ -285,7 +285,7 @@ describe('messages2', function()
       {1::}^                                                    |
       {1:~                                                    }|*5
       {3:[Command Line]                     2,0-1          All}|
-      {16::}{15:messages}                                            |
+      :messages                                            |
     ]])
     -- Configured maximum height.
     command('quit | lua require("vim._core.ui2").enable({msg = {pager = {height = 2 } } })')
@@ -297,7 +297,7 @@ describe('messages2', function()
       ^foo                                                  |
       foo                                                  |
       {3:[Pager]                            1,1            Top}|
-      {16::}{15:messages}                                            |
+      :messages                                            |
     ]])
   end)
 
@@ -315,14 +315,14 @@ describe('messages2', function()
     screen:expect([[
       foo                                                  |*12
       ^bar                                                  |
-      {16::}{15:echo} {26:"bar"}                                          |
+      :echo "bar"                                          |
     ]])
     -- pager height is updated after a resize.
     screen:try_resize(53, 16)
     screen:expect([[
       ^foo                                                  |
       foo                                                  |*14
-      {16::}{15:echo} {26:"bar"}                                          |
+      :echo "bar"                                          |
     ]])
     screen:try_resize(53, 14)
     -- From the cmdwin tabpage, an (unfocused) pager is shown above the cmdwin again. Also when
@@ -335,7 +335,7 @@ describe('messages2', function()
       {1::}^                                                    |
       {1:~                                                    }|*6
       {3:[Command Line]                                       }|
-      {16::}{15:echo} {26:"bar"}                                          |
+      :echo "bar"                                          |
     ]])
     exec_lua(function()
       vim.wo[vim.api.nvim_tabpage_get_win(vim.api.nvim_list_tabpages()[2])].fillchars = 'eob: '
@@ -346,7 +346,7 @@ describe('messages2', function()
     screen:expect([[
       ^foo                                                  |
       foo                                                  |*12
-      {16::}{15:echo} {26:"bar"}                                          |
+      :echo "bar"                                          |
     ]])
     -- Above the remaining cmdwin window after closing the original one.
     feed('q')
@@ -357,7 +357,7 @@ describe('messages2', function()
       {1::}                                                    |
       {1:~                                                    }|*5
       {2:[Command Line]                                       }|
-      {16::}{15:echo} {26:"bar"}                                          |
+      :echo "bar"                                          |
     ]])
   end)
 
@@ -490,7 +490,7 @@ describe('messages2', function()
                                                            |
       {1:~                                                    }|*10
       {1:~                                                 }{4:foo}|
-      {16::}^                                                    |
+      :^                                                    |
     ]])
     -- Highlighter disabled when message is moved to cmdline #34884
     feed([[echo "bar\n"->repeat(&lines)<CR>]])
@@ -525,7 +525,7 @@ describe('messages2', function()
                                                            |
       {1:~                                                    }|*11
       hello                                                |
-      {16::}{15:call} {25:confirm}{16:(}{26:"Ok?"}{16:)}^                                 |
+      :call confirm("Ok?")^                                 |
     ]])
     feed('<CR>')
     screen:expect([[
@@ -639,14 +639,14 @@ describe('messages2', function()
       {3:                                                     }|
       foo                                                  |*6
       foo{6: [+8]}                                             |
-      {16::}{15:call} {25:setline}{16:(}{26:1}{16:,} {26:"foo"}{16:)}^                              |
+      :call setline(1, "foo")^                              |
     ]])
     -- No message closes expanded cmdline and keeps the entered command.
     feed('<CR>')
     screen:expect([[
       ^foo                                                  |
       {1:~                                                    }|*12
-      {16::}{15:call} {25:setline}{16:(}{26:1}{16:,} {26:"foo"}{16:)}                              |
+      :call setline(1, "foo")                              |
     ]])
     -- If command emits another message it is opened in the pager without focusing
     -- it, to closely mimic useful UI1 behavior. #41061
@@ -659,7 +659,7 @@ describe('messages2', function()
       foo                                                  |
       bar                                                  |
       baz                                                  |
-      {16::}{15:echo} {26:"baz"}                                          |
+      :echo "baz"                                          |
     ]])
     -- Moving the mouse does not dismiss the pager.
     api.nvim_input_mouse('move', '', '', 0, 0, 3)
@@ -673,7 +673,7 @@ describe('messages2', function()
       bar                                                  |
       baz                                                  |
       typed append                                         |
-      {16::}{15:echo} {26:"typed append"}                                 |
+      :echo "typed append"                                 |
     ]])
     -- Any other typed key dismisses the pager.
     feed('n')
@@ -694,7 +694,7 @@ describe('messages2', function()
         3u a   "[Dialog]"                     line 0       |
         4u a   "[Msg]"                        line 0       |
         5u a   "[Pager]"                      line 0       |
-      {16::}{15:b} ^                                                  |
+      :b ^                                                  |
     ]])
   end)
 
@@ -710,7 +710,7 @@ describe('messages2', function()
       foo                                                  |
       bar                                                  |
       baz                                                  |
-      {16::}{15:echo} {26:"baz"}                                          |
+      :echo "baz"                                          |
     ]])
     t.eq(win, api.nvim_get_current_win())
     -- "g<" enters the pager (showing the previous command output).
@@ -745,7 +745,7 @@ describe('messages2', function()
     screen:expect([[
       ^                                                     |
       {1:~                                                    }|*12
-      {16::}{15:echo} {26:"baz"}                                          |
+      :echo "baz"                                          |
     ]])
     -- A typed command that emits no message keeps the pager; the next key dismisses it.
     command('echo "foo\nbar"')
@@ -758,13 +758,13 @@ describe('messages2', function()
       foo                                                  |
       bar                                                  |
       baz                                                  |
-      {16::}{15:let} {25:g:x} {15:=} {26:1}                                         |
+      :let g:x = 1                                         |
     ]])
     feed('j')
     screen:expect([[
       ^                                                     |
       {1:~                                                    }|*12
-      {16::}{15:let} {25:g:x} {15:=} {26:1}                                         |
+      :let g:x = 1                                         |
     ]])
   end)
 
@@ -1216,7 +1216,7 @@ describe('messages2', function()
       {9:stack traceback:}                                     |
       {9:        [C]: in function 'error'}                     |
       {9:        [string ":lua"]:1: in main chunk}             |
-      {16::}{15:echo} {26:"bar"}^                                          |
+      :echo "bar"^                                          |
     ]])
     feed('<CR>')
     screen:expect([[
@@ -1233,7 +1233,7 @@ describe('messages2', function()
       {1:~            }{9:stack traceback:}{4:                        }|
       {1:~            }{9:        [C]: in function 'error'}{4:        }|
       {1:~            }{9:        [string ":lua"]:1: in main chunk}|
-      {16::}{15:call} {25:confirm}{16:(}{26:"foo\nbar"}{16:)}^                            |
+      :call confirm("foo\nbar")^                            |
     ]])
     feed('<CR>')
     screen:expect([[
@@ -1427,7 +1427,7 @@ describe('messages2', function()
     screen:expect([[
                                                            |
       {1:~                                                    }|*12
-      {16::}^                                                    |
+      :^                                                    |
     ]])
     feed('f')
     screen:expect([[
@@ -1435,7 +1435,7 @@ describe('messages2', function()
       {1:~                                                    }|*9
       {3:                                                     }|
                                                            |*2
-      {16::}{15:f}^                                                   |
+      :f^                                                   |
     ]])
   end)
 
