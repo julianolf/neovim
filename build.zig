@@ -627,6 +627,8 @@ pub fn build(b: *std.Build) !void {
     const nvim_exe_step = b.step("nvim_bin", "only the binary (not a fully working install!)");
     const nvim_exe_install = b.addInstallArtifact(nvim_exe, .{ .dest_dir = if (is_wasm) .{ .override = .{ .custom = "wasm" } } else .default });
     const gen_runtime = try runtime.nvim_gen_runtime(b, nlua0, funcs_data);
+    // build files and desktop integration, not part of the runtime
+    const runtime_exclude: []const []const u8 = &.{ ".zig", "CMakeLists.txt", ".rc", ".png", ".xml", ".desktop" };
 
     if (is_wasm) {
         const s = emscripten_sysroot orelse @panic("-Demscripten-sysroot required for wasm target");
@@ -649,6 +651,7 @@ pub fn build(b: *std.Build) !void {
             .source_dir = b.path("runtime"),
             .install_dir = .prefix,
             .install_subdir = merged_subdir,
+            .exclude_extensions = runtime_exclude,
         });
         const install_gen_runtime = b.addInstallDirectory(.{
             .source_dir = gen_runtime.getDirectory(),
@@ -741,8 +744,7 @@ pub fn build(b: *std.Build) !void {
         .source_dir = b.path("runtime/"),
         .install_dir = .prefix,
         .install_subdir = "share/nvim/runtime/",
-        // build files and desktop integration, not part of the runtime
-        .exclude_extensions = &.{ ".zig", "CMakeLists.txt", ".rc", ".png", ".xml", ".desktop" },
+        .exclude_extensions = runtime_exclude,
     });
     b.installDirectory(.{
         .source_dir = gen_runtime.getDirectory(),
