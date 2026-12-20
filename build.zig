@@ -749,6 +749,10 @@ pub fn build(b: *std.Build) !void {
         .install_dir = .prefix,
         .install_subdir = "share/nvim/runtime/",
     });
+    if (!is_darwin) {
+        b.installFile("runtime/org.neovim.nvim.desktop", "share/applications/org.neovim.nvim.desktop");
+    }
+    b.installFile("runtime/nvim.png", "share/icons/hicolor/128x128/apps/nvim.png");
 
     test_deps.dependOn(test_fixture(b, "shell-test", false, false, null, target, optimize, &flags));
     test_deps.dependOn(test_fixture(b, "tty-test", true, sys_opts.uv, libuv, target, optimize, &flags));
