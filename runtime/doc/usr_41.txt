@@ -1125,10 +1125,6 @@ Various:					*various-functions*
 	wordcount()		get byte/word/char count of buffer
 
 	luaeval()		evaluate |Lua| expression
-	py3eval()		evaluate |Python| expression
-	pyeval()		evaluate |Python| expression
-	pyxeval()		evaluate |python_x| expression
-	rubyeval()		evaluate |Ruby| expression
 
 	debugbreak()		interrupt a program being debugged
 

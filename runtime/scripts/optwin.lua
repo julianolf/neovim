@@ -452,7 +452,6 @@ local options_list = {
     { 'buflisted', N_ 'whether the buffer shows up in the buffer list' },
     { 'debug', N_ 'set to "msg" to see all error messages' },
     { 'signcolumn', N_ 'whether to show the signcolumn' },
-    { 'pyxversion', N_ 'whether to use Python 2 or 3' },
     { 'inccommand', N_ 'live preview of substitution' },
     { 'busy', N_ 'buffer is busy' },
     { 'termpastefilter', N_ 'characters removed when pasting into terminal window' },

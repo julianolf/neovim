@@ -52,5 +52,3 @@ vim.uri_from_fname = vim.uri.from_fname
 vim.uri_to_bufnr = vim.uri.to_buf
 --- @deprecated
 vim.uri_to_fname = vim.uri.to_fname
-
-vim.provider = require('vim.provider')

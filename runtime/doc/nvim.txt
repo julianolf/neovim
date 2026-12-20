@@ -70,7 +70,7 @@ Transitioning from Vim                                         *nvim-from-vim*
 
     :restart
 
-See |provider-python| and |provider-clipboard| for additional software you
+See |provider-clipboard| for additional software you
 might need to use some features.
 
 Your Vim configuration might not be entirely Nvim-compatible (see

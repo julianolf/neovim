@@ -739,9 +739,7 @@ end)
 describe('autoload/msgpack.vim in an eastern timezone', function()
   setup(function()
     clear({
-      -- msgpack#strptime() prefers a Python implementation and only falls back to the
-      -- Vimscript one, which is the one under test, when no provider answers.
-      args = { '-u', 'NORC', '--cmd', 'let g:loaded_python3_provider = 0' },
+      args = { '-u', 'NORC' },
       -- POSIX TZ signs are inverted: GMT-14 is UTC+14, the easternmost offset.
       env = { TZ = 'GMT-14' },
     })

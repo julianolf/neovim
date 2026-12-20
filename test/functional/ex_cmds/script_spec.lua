@@ -11,7 +11,6 @@ local exec_capture = n.exec_capture
 local api = n.api
 local clear = n.clear
 local dedent = t.dedent
-local missing_provider = n.missing_provider
 
 before_each(clear)
 
@@ -87,10 +86,6 @@ describe('script_get-based command', function()
 
   -- Built-in scripts
   test_garbage_exec('lua', true)
-
-  -- Provider-based scripts
-  test_garbage_exec('ruby', not missing_provider('ruby'))
-  test_garbage_exec('python3', not missing_provider('python'))
 
   -- Missing scripts
   test_garbage_exec('python', false)

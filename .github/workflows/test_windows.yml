@@ -51,17 +51,6 @@ jobs:
           # Ensure that the "win32" feature is set.
           & build\bin\nvim -u NONE --headless -c 'exe !has(\"win32\").\"cq\"'
 
-          python -m pip install pynvim
-          # Sanity check
-          python -c "import pynvim; print(str(pynvim))"
-
-          node --version
-          npm.cmd --version
-
-          npm.cmd install -g neovim
-          Get-Command -CommandType Application neovim-node-host.cmd
-          npm.cmd link neovim
-
           # For nvim.zip (runner images no longer ship it).
           choco install unzip --no-progress -y
           Get-Command -CommandType Application unzip.exe

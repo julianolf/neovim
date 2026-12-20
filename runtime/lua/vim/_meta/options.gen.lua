@@ -5185,16 +5185,6 @@ vim.o.pw = vim.o.pumwidth
 vim.go.pumwidth = vim.o.pumwidth
 vim.go.pw = vim.go.pumwidth
 
---- Specifies the python version used for pyx* functions and commands
---- `python_x`.  As only Python 3 is supported, this always has the value
---- `3`. Setting any other value is an error.
----
---- @type integer
-vim.o.pyxversion = 3
-vim.o.pyx = vim.o.pyxversion
-vim.go.pyxversion = vim.o.pyxversion
-vim.go.pyx = vim.go.pyxversion
-
 --- This option specifies a function to be used to get the text to display
 --- in the quickfix and location list windows.  This can be used to
 --- customize the information displayed in the quickfix or location window
@@ -5458,7 +5448,6 @@ vim.go.ruf = vim.go.rulerformat
 ---   parser/	`treesitter` syntax parsers
 ---   plugin/	plugin scripts `write-plugin`
 ---   queries/	`treesitter` queries
----   rplugin/	`remote-plugin` scripts
 ---   spell/	spell checking files `spell`
 ---   syntax/	syntax files `mysyntaxfile`
 ---   tutor/	tutorial files `:Tutor`

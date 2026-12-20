@@ -47,10 +47,6 @@ setlocal formatoptions-=t formatoptions+=croql
 setlocal include=^\\s*\\<\\(load\\>\\\|require\\>\\\|autoload\\s*:\\=[\"']\\=\\h\\w*[\"']\\=,\\)
 setlocal suffixesadd=.rb
 
-if exists("&ofu") && has("ruby")
-  setlocal omnifunc=rubycomplete#Complete
-endif
-
 " TODO:
 "setlocal define=^\\s*def
 
@@ -159,7 +155,6 @@ endif
 
 let b:undo_ftplugin = "setl inc= sua= path= tags= fo< com< cms< kp="
       \."| unlet! b:browsefilter b:match_ignorecase b:match_words b:match_skip"
-      \."| if exists('&ofu') && has('ruby') | setl ofu< | endif"
 
 if get(g:, 'ruby_recommended_style',
       \ get(g:, 'filetype_recommended_style', 1))

@@ -40,12 +40,6 @@ setlocal suffixesadd=.py
 setlocal comments=b:#,fb:-
 setlocal commentstring=#\ %s
 
-if has('python3')
-  setlocal omnifunc=python3complete#Complete
-elseif has('python')
-  setlocal omnifunc=pythoncomplete#Complete
-endif
-
 set wildignore+=*.pyc
 
 let b:next_toplevel='\v%$\|^(class\|def\|async def)>'

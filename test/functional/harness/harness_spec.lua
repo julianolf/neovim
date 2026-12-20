@@ -102,7 +102,6 @@ local function run_harness(suite_dir, extra_args, runner_args)
       XDG_CONFIG_HOME = env_root .. '/config',
       XDG_DATA_HOME = env_root .. '/share',
       XDG_STATE_HOME = env_root .. '/state',
-      NVIM_RPLUGIN_MANIFEST = env_root .. '/rplugin_manifest',
       NVIM_LOG_FILE = env_root .. '/nvim.log',
       TMPDIR = env_root .. '/tmp',
       SHELL = os.getenv('SHELL') or 'sh',

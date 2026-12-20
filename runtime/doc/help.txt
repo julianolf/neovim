@@ -78,7 +78,6 @@ API (extensibility/scripting/plugins)
 - |channel|		Nvim asynchronous IO
 - |vimscript|		Vimscript reference
 - |vimscript-functions|	Vimscript functions
-- |remote-plugin|	Nvim remote plugins
 - |health|		Health checking
 
 ------------------------------------------------------------------------------
@@ -115,10 +114,7 @@ Multilingual support
 ------------------------------------------------------------------------------
 Interop
 
-- |provider|		Builtin remote plugin hosts
-- |if_perl|		Perl interface
-- |if_pyth|		Python interface
-- |if_ruby|		Ruby interface
+- |provider|		Clipboard provider
 
 ------------------------------------------------------------------------------
 Versions

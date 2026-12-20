@@ -1498,10 +1498,6 @@ func Test_cmdline_complete_various()
   endif
   set makeprg&
 
-  " completion for the :py3 commands
-  call feedkeys(":py3\<C-A>\<C-B>\"\<CR>", 'xt')
-  call assert_equal('"py3 py3do py3file', @:)
-
   " redir @" is not the start of a comment. So complete after that
   call feedkeys(":redir @\" | cwin\t\<C-B>\"\<CR>", 'xt')
   call assert_equal('"redir @" | cwindow', @:)
@@ -1564,9 +1560,6 @@ func Test_cmdline_complete_various()
     call feedkeys(":e \\*\<Tab>\<C-B>\"\<CR>", 'xt')
     call assert_equal('"e \*', @:)
   endif
-
-  call feedkeys(":py3f\<Tab>\<C-B>\"\<CR>", 'xt')
-  call assert_equal('"py3file', @:)
 endfunc
 
 " Test that expanding a pattern doesn't interfere with cmdline completion.

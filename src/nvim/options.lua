@@ -7061,21 +7061,6 @@ local options = {
       varname = 'p_pw',
     },
     {
-      abbreviation = 'pyx',
-      defaults = 3,
-      desc = [=[
-        Specifies the python version used for pyx* functions and commands
-        |python_x|.  As only Python 3 is supported, this always has the value
-        `3`. Setting any other value is an error.
-      ]=],
-      full_name = 'pyxversion',
-      scope = { 'global' },
-      secure = true,
-      short_desc = N_('selects default python version to use'),
-      type = 'number',
-      varname = 'p_pyx',
-    },
-    {
       abbreviation = 'qftf',
       defaults = '',
       desc = [=[
@@ -7453,7 +7438,6 @@ local options = {
           parser/	|treesitter| syntax parsers
           plugin/	plugin scripts |write-plugin|
           queries/	|treesitter| queries
-          rplugin/	|remote-plugin| scripts
           spell/	spell checking files |spell|
           syntax/	syntax files |mysyntaxfile|
           tutor/	tutorial files |:Tutor|

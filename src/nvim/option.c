@@ -3181,13 +3181,6 @@ static const char *validate_num_option(OptIndex opt_idx, OptInt *newval, win_T *
       return e_invarg;
     }
     break;
-  case kOptPyxversion:
-    if (value == 0) {
-      *newval = 3;
-    } else if (value != 3) {
-      return e_invarg;
-    }
-    break;
   case kOptRegexpengine:
     if (value < 0 || value > 2) {
       return e_invarg;

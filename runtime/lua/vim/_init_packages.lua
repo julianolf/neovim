@@ -57,7 +57,6 @@ vim._submodules = {
   glob = true,
   inspect = true,
   iter = true,
-  provider = true,
   re = true,
   text = true,
   tty = true,

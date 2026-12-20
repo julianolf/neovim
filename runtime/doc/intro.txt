@@ -612,15 +612,4 @@ interface). For example, the Nvim node-client is an API client:
     https://github.com/neovim/node-client
 
 
-Host ~
-A plugin "host" is both a client (of the Nvim API) and a server (of an
-external platform, e.g. python). It is a remote plugin that hosts other
-plugins.
-
-
-Remote plugin ~
-Arbitrary code registered via |:UpdateRemotePlugins|, that runs in a separate
-process and communicates with Nvim via the |api|.
-
-
  vim:tw=78:ts=8:et:sw=4:ft=help:norl:

@@ -5040,14 +5040,6 @@ A jump table for the options with a short description can be found at |Q_op|.
 	cursor column + 'pumwidth' exceeds screen width, the popup menu is
 	nudged to fit on the screen.
 
-						*'pyxversion'* *'pyx'*
-'pyxversion' 'pyx'	number	(default 3)
-			global
-			Disallowed in |modeline|. |no-modeline-option|
-	Specifies the python version used for pyx* functions and commands
-	|python_x|.  As only Python 3 is supported, this always has the value
-	`3`. Setting any other value is an error.
-
 					*'quickfixtextfunc'* *'qftf'*
 'quickfixtextfunc' 'qftf'	string	(default "")
 			global
@@ -5295,7 +5287,6 @@ A jump table for the options with a short description can be found at |Q_op|.
 	  parser/	|treesitter| syntax parsers
 	  plugin/	plugin scripts |write-plugin|
 	  queries/	|treesitter| queries
-	  rplugin/	|remote-plugin| scripts
 	  spell/	spell checking files |spell|
 	  syntax/	syntax files |mysyntaxfile|
 	  tutor/	tutorial files |:Tutor|

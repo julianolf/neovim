@@ -4255,20 +4255,20 @@ describe('API', function()
       eq({}, api.nvim_get_runtime_file('bork.borkbork', true))
       eq(1, #api.nvim_get_runtime_file('autoload/msgpack.vim', false))
       eq(1, #api.nvim_get_runtime_file('autoload/msgpack.vim', true))
-      local val = api.nvim_get_runtime_file('autoload/remote/*.vim', true)
+      local val = api.nvim_get_runtime_file('queries/diff/*.scm', true)
       eq(2, #val)
-      if endswith(val[1], 'define.vim') then
-        ok(endswith(val[1], 'autoload/remote/define.vim'))
-        ok(endswith(val[2], 'autoload/remote/host.vim'))
+      if endswith(val[1], 'folds.scm') then
+        ok(endswith(val[1], 'queries/diff/folds.scm'))
+        ok(endswith(val[2], 'queries/diff/highlights.scm'))
       else
-        ok(endswith(val[1], 'autoload/remote/host.vim'))
-        ok(endswith(val[2], 'autoload/remote/define.vim'))
+        ok(endswith(val[1], 'queries/diff/highlights.scm'))
+        ok(endswith(val[2], 'queries/diff/folds.scm'))
       end
-      val = api.nvim_get_runtime_file('autoload/remote/*.vim', false)
+      val = api.nvim_get_runtime_file('queries/diff/*.scm', false)
       eq(1, #val)
       ok(
-        endswith(val[1], 'autoload/remote/define.vim')
-          or endswith(val[1], 'autoload/remote/host.vim')
+        endswith(val[1], 'queries/diff/folds.scm')
+          or endswith(val[1], 'queries/diff/highlights.scm')
       )
 
       val = api.nvim_get_runtime_file('lua', true)

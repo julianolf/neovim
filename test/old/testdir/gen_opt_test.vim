@@ -393,7 +393,7 @@ let test_values = {
       "\ 'perldll': [[], []],
       "\ 'pythondll': [[], []],
       "\ 'pythonthreedll': [[], []],
-      \ 'pyxversion': [[], []],
+      "\ 'pyxversion': [[], []],
       "\ 'rubydll': [[], []],
       "\ 'tcldll': [[], []],
       \ 'term': [[], []],

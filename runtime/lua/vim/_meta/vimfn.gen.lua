@@ -4451,8 +4451,6 @@ function vim.fn.globpath(path, expr, nosuf, list, allinks) end
 ---   linux    Linux system.
 ---   mac    MacOS system.
 ---   nvim    This is Nvim.
----   python3    Legacy Vim |python3| interface. |has-python|
----   pythonx    Legacy Vim |python_x| interface. |has-pythonx|
 ---   sun    SunOS system.
 ---   *termux*  Termux, an |android| terminal app and packaging environment.
 ---   ttyin    input is a terminal (tty).
@@ -6814,24 +6812,6 @@ vim.fn['or'] = function(expr, expr1) end
 --- @return string
 function vim.fn.pathshorten(path, len) end
 
---- Evaluate |perl| expression {expr} and return its result
---- converted to Vim data structures.
---- Numbers and strings are returned as they are (strings are
---- copied though).
---- Lists are represented as Vim |List| type.
---- Dictionaries are represented as Vim |Dictionary| type,
---- non-string keys result in error.
----
---- Note: If you want an array or hash, {expr} must return a
---- reference to it.
---- Example: >vim
----   echo perleval('[1 .. 4]')
---- <  [1, 2, 3, 4]
----
---- @param expr any
---- @return any
-function vim.fn.perleval(expr) end
-
 --- Lua: Prefer |math.pow()|.
 ---
 --- Return the power of {x} to the exponent {y} as a |Float|.
@@ -7330,40 +7310,6 @@ function vim.fn.pum_getpos() end
 --- @return any
 function vim.fn.pumvisible() end
 
---- Evaluate Python expression {expr} and return its result
---- converted to Vim data structures.
---- Numbers and strings are returned as they are (strings are
---- copied though, Unicode strings are additionally converted to
---- UTF-8).
---- Lists are represented as Vim |List| type.
---- Dictionaries are represented as Vim |Dictionary| type with
---- keys converted to strings.
----
---- @param expr any
---- @return any
-function vim.fn.py3eval(expr) end
-
---- Evaluate Python expression {expr} and return its result
---- converted to Vim data structures.
---- Numbers and strings are returned as they are (strings are
---- copied though).
---- Lists are represented as Vim |List| type.
---- Dictionaries are represented as Vim |Dictionary| type,
---- non-string keys result in error.
----
---- @param expr any
---- @return any
-function vim.fn.pyeval(expr) end
-
---- Evaluate Python expression {expr} and return its result
---- converted to Vim data structures.
---- Uses Python 2 or 3, see |python_x| and 'pyxversion'.
---- See also: |pyeval()|, |py3eval()|
----
---- @param expr any
---- @return any
-function vim.fn.pyxeval(expr) end
-
 --- Lua: Prefer |math.random()|.
 ---
 --- Return a pseudo-random Number generated with an xoshiro128**
@@ -7790,19 +7736,6 @@ function vim.fn.rpcstart(prog, argv) end
 --- @param ... any
 --- @return any
 function vim.fn.rpcstop(...) end
-
---- Evaluate Ruby expression {expr} and return its result
---- converted to Vim data structures.
---- Numbers, floats and strings are returned as they are (strings
---- are copied though).
---- Arrays are represented as Vim |List| type.
---- Hashes are represented as Vim |Dictionary| type.
---- Other objects are represented as strings resulted from their
---- "Object#to_s" method.
----
---- @param expr any
---- @return any
-function vim.fn.rubyeval(expr) end
 
 --- Like |screenchar()|, but return the attribute.  This is a rather
 --- arbitrary number that can only be used to compare to the

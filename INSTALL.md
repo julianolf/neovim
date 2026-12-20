@@ -84,13 +84,6 @@ You can use this powershell script to install the MSI from the [releases page](h
 
 ### Optional steps
 
-- For Python plugins you need the `pynvim` module. Installation via uv
-  (https://docs.astral.sh/uv/) is recommended; the `--upgrade` switch ensures
-  installation of the latest version:
-    ```bash
-    uv tool install --upgrade pynvim
-    ```
-    - Run `:checkhealth` and read `:help provider-python` for more details.
 - **init.vim ("vimrc"):** If you already have Vim installed you can copy `%userprofile%/_vimrc` to `%userprofile%/AppData/Local/nvim/init.vim` to use your Vim config with Neovim.
 
 
@@ -183,12 +176,6 @@ sudo pacman -S neovim
 Alternatively, Neovim can be also installed using the PKGBUILD [`neovim-git`](https://aur.archlinux.org/packages/neovim-git), available on the [AUR](https://wiki.archlinux.org/index.php/Arch_User_Repository).
 
 Alternatively, Neovim Nightly builds can be also installed using the PKGBUILD [`neovim-nightly-bin`](https://aur.archlinux.org/packages/neovim-nightly-bin), available on the [AUR](https://wiki.archlinux.org/index.php/Arch_User_Repository).
-
-The Python module is available from the community repository:
-```bash
-sudo pacman -S python-pynvim
-```
-Ruby modules (currently only supported in `neovim-git`) are available from the AUR as [`ruby-neovim`](https://aur.archlinux.org/packages/ruby-neovim).
 
 ### CentOS 8 / RHEL 8
 
@@ -291,11 +278,6 @@ nix profile install nixpkgs#neovim
 
 ```bash
 urpmi neovim
-```
-
-To install the Python modules:
-```bash
-urpmi python3-pynvim
 ```
 
 ### makedeb Package Repository (MPR)
@@ -437,11 +419,6 @@ pkg install neovim
 or [from the ports tree](https://www.freshports.org/editors/neovim/):
 ```bash
 cd /usr/ports/editors/neovim/ && make install clean
-```
-
-To install the pynvim Python modules using [`pkg(8)`](https://www.freebsd.org/cgi/man.cgi?query=pkg&sektion=8&n=1) run:
-```bash
-pkg install py36-pynvim
 ```
 
 ### OpenBSD

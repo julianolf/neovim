@@ -192,16 +192,12 @@ describe('nlua_expand_pat', function()
     end)
     it('does not suggest "#" items', function()
       exec_lua [[
-        -- ensure remote#host#... functions exist
-        vim.cmd [=[
-          runtime! autoload/remote/host.vim
-        ]=]
-        -- make a dummy call to ensure vim.fn contains an entry: remote#host#...
-        vim.fn['remote#host#IsRunning']('python3')
+        -- make a dummy call to ensure vim.fn contains an entry: provider#clipboard#...
+        vim.fn['provider#clipboard#Executable']()
       ]]
-      local actual = get_completions('vim.fn.remo')
+      local actual = get_completions('vim.fn.prov')
       local expected = {
-        { 'remove' }, -- there should be no completion "remote#host#..."
+        {}, -- there should be no completion "provider#clipboard#..."
         #'vim.fn.',
       }
       eq(expected, actual)

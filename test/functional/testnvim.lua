@@ -659,7 +659,6 @@ function M._new_argv(...)
         'MSAN_OPTIONS',
         'NVIM_TEST',
         'NVIM_LOG_FILE',
-        'NVIM_RPLUGIN_MANIFEST',
         'PATH',
         'TMPDIR',
         'TSAN_OPTIONS',
@@ -1091,23 +1090,6 @@ function M.new_pipename()
   -- will be an error instead of a hang.
   os.remove(pipename)
   return pipename
-end
-
---- @param provider string
---- @return string|boolean?
-function M.missing_provider(provider)
-  if provider == 'ruby' or provider == 'perl' then
-    --- @type string?
-    local e = M.exec_lua("return {require('vim.provider." .. provider .. "').detect()}")[2]
-    return e ~= '' and e or false
-  elseif provider == 'node' then
-    --- @type string?
-    local e = M.fn['provider#node#Detect']()[2]
-    return e ~= '' and e or false
-  elseif provider == 'python' then
-    return M.exec_lua([[return {require('vim.provider.python').detect_by_module('neovim')}]])[2]
-  end
-  assert(false, 'Unknown provider: ' .. provider)
 end
 
 local load_factor = 1

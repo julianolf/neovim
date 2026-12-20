@@ -76,7 +76,6 @@ end
 --- @param xdg_dir string
 --- @return string? run_dir Socket dir, to delete after the tests.
 local function init_xdg_dir(xdg_dir)
-  vim.env.NVIM_RPLUGIN_MANIFEST = xdg_dir .. '/Xtest_rplugin_manifest'
   vim.env.XDG_CONFIG_HOME = xdg_dir .. '/config'
   vim.env.XDG_DATA_HOME = xdg_dir .. '/share'
   vim.env.XDG_STATE_HOME = xdg_dir .. '/state'
