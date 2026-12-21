@@ -66,7 +66,7 @@ describe('executable()', function()
   end)
 
   it('sibling to nvim binary', function()
-    -- Some executable in build/bin/, *not* in $PATH nor CWD.
+    -- Some executable in the bin/ dir of nvim, *not* in $PATH nor CWD.
     local sibling_exe = 'printargs-test'
     -- Windows: siblings are in Nvim's "pseudo-$PATH".
     local expected = is_os('win') and 1 or 0

@@ -457,10 +457,6 @@ function M.is_arch(s)
   return s == architecture
 end
 
-function M.is_zig_build()
-  return M.paths.is_zig_build
-end
-
 local tmpname_id = 0
 local tmpdir = os.getenv('TMPDIR') or os.getenv('TEMP')
 local tmpdir_is_local = not not (tmpdir and tmpdir:find('Xtest'))
@@ -512,7 +508,7 @@ function M.check_cores(app, force) -- luacheck: ignore
   if true then
     return
   end
-  app = app or 'build/bin/nvim' -- luacheck: ignore
+  app = app or 'zig-out/bin/nvim' -- luacheck: ignore
   --- @type string, string?, string[]
   local initial_path, re, exc_re
   local gdb_db_cmd =

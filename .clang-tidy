@@ -58,7 +58,7 @@ Checks: >
   -bugprone-inc-dec-in-conditions,
   -bugprone-reserved-identifier, We use underscore prefix to indicate private names (e.g. "_shada_mark"),
   -bugprone-swapped-arguments,
-  -clang-analyzer-*, Already covered by the cmake target "clang-analyzer",
+  -clang-analyzer-*, Already covered by the "clang-analyzer" build step,
   -cppcoreguidelines-avoid-non-const-global-variables,
   -cppcoreguidelines-init-variables,
   -llvm-header-guard, We use #pragma once,

@@ -88,7 +88,7 @@ pub fn nvim_gen_sources(
             gen_step.addArg(b.fmt("vim.{s}", .{n}));
         }
 
-        // Dynamically add all Lua _core/ modules (like CMakeLists.txt does)
+        // Dynamically add all Lua _core/ modules
         const io = b.graph.io;
         // Reconfigure when a module is added or removed.
         b.dependOnDirectoryMetadata(b.path("runtime/lua/vim/_core"));

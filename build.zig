@@ -315,7 +315,7 @@ pub fn build(b: *std.Build) !void {
     }
 
     const versiondef_step = b.addConfigHeader(.{
-        .style = .{ .cmake = b.path("cmake.config/versiondef.h.in") },
+        .style = .{ .cmake = b.path("src/config/versiondef.h.in") },
     }, .{
         .NVIM_VERSION_MAJOR = version.major,
         .NVIM_VERSION_MINOR = version.minor,
@@ -329,7 +329,7 @@ pub fn build(b: *std.Build) !void {
 
     const ptrwidth = t.ptrBitWidth() / 8;
     const sysconfig_step = b.addConfigHeader(.{
-        .style = .{ .cmake = b.path("cmake.config/config.h.in") },
+        .style = .{ .cmake = b.path("src/config/config.h.in") },
     }, .{
         .SIZEOF_INT = t.cTypeByteSize(.int),
         .SIZEOF_INTMAX_T = t.cTypeByteSize(.longlong), // TODO
@@ -621,7 +621,6 @@ pub fn build(b: *std.Build) !void {
 
     const flags = [_][]const u8{
         "-std=gnu99",
-        "-DZIG_BUILD",
         "-D_GNU_SOURCE",
         "-DGHOSTTY_STATIC",
         if (support_unittests) "-DUNIT_TESTING" else "",
@@ -662,7 +661,7 @@ pub fn build(b: *std.Build) !void {
     const nvim_exe_install = b.addInstallArtifact(nvim_exe, .{ .dest_dir = if (is_wasm) .{ .override = .{ .custom = "wasm" } } else .default });
     const gen_runtime = try runtime.nvim_gen_runtime(b, nlua0, funcs_data);
     // build files and desktop integration, not part of the runtime
-    const runtime_exclude: []const []const u8 = &.{ ".zig", "CMakeLists.txt", ".rc", ".png", ".xml", ".desktop" };
+    const runtime_exclude: []const []const u8 = &.{ ".zig", ".rc", ".png", ".xml", ".desktop" };
 
     if (is_wasm) {
         const s = emscripten_sysroot orelse @panic("-Demscripten-sysroot required for wasm target");
@@ -1038,12 +1037,10 @@ fn replace_backslashes(b: *std.Build, input: []const u8) ![]const u8 {
 pub fn test_config(b: *std.Build) ![]u8 {
     const src_path = try b.root.toString(b.graph.arena);
 
-    // we don't use test/config/paths.lua.in because it contains cmake specific logic
     return b.fmt(
         \\local M = {{}}
         \\
         \\M.apple_sysroot = ""
-        \\M.is_zig_build = true
         \\M.test_build_dir = _G.nvim_build_dir -- command line arg
         \\M.test_source_path = "{[src_path]s}"
         \\M.test_lua_prg = ""

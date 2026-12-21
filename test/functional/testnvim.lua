@@ -1057,8 +1057,8 @@ function M.pathroot()
   return is_os('win') and (M.nvim_dir:sub(1, 2) .. pathsep) or '/'
 end
 
---- Gets the full `…/build/bin/{name}` path of a test program produced by
---- `test/functional/fixtures/CMakeLists.txt`.
+--- Gets the full `…/bin/{name}` path of a test program built from
+--- `test/functional/fixtures/` (see `test_fixture()` in build.zig).
 ---
 --- @param name (string) Name of the test program.
 function M.testprg(name)
@@ -1168,7 +1168,7 @@ return function()
         _G._nvim_test_id = _G._nvim_test_id .. 'x'
       end
       check_logs()
-      check_cores('build/bin/nvim')
+      check_cores('zig-out/bin/nvim')
       if session then
         local msg = session:next_message(0)
         if msg then

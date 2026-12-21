@@ -579,14 +579,14 @@ describe('vim.fs', function()
     end)
 
     it('works with a single marker', function()
-      eq_paths(test_source_path, exec_lua([[return vim.fs.root(0, 'CMakePresets.json')]]))
+      eq_paths(test_source_path, exec_lua([[return vim.fs.root(0, 'build.zig.zon')]]))
     end)
 
     it('works with multiple markers', function()
       local bufnr = api.nvim_get_current_buf()
       eq_paths(
         vim.fs.joinpath(test_source_path, 'test/functional/fixtures'),
-        exec_lua([[return vim.fs.root(..., {'CMakeLists.txt', 'CMakePresets.json'})]], bufnr)
+        exec_lua([[return vim.fs.root(..., {'shell-test.c', 'build.zig.zon'})]], bufnr)
       )
     end)
 
@@ -595,14 +595,14 @@ describe('vim.fs', function()
       eq_paths(
         vim.fs.joinpath(test_source_path, 'test/functional'),
         exec_lua(
-          [[return vim.fs.root(..., { 'example_spec.lua', {'CMakeLists.txt', 'CMakePresets.json'}, '.luarc.json'})]],
+          [[return vim.fs.root(..., { 'example_spec.lua', {'shell-test.c', 'build.zig.zon'}, '.luarc.json'})]],
           bufnr
         )
       )
       eq_paths(
         vim.fs.joinpath(test_source_path, 'test/functional/fixtures'),
         exec_lua(
-          [[return vim.fs.root(..., { {'CMakeLists.txt', 'CMakePresets.json'}, 'example_spec.lua', '.luarc.json'})]],
+          [[return vim.fs.root(..., { {'shell-test.c', 'build.zig.zon'}, 'example_spec.lua', '.luarc.json'})]],
           bufnr
         )
       )
@@ -631,16 +631,16 @@ describe('vim.fs', function()
     end)
 
     it('works with a filename argument', function()
-      eq(test_source_path, exec_lua([[return vim.fs.root(..., 'CMakePresets.json')]], nvim_prog))
+      eq(test_source_path, exec_lua([[return vim.fs.root(..., 'build.zig.zon')]], nvim_prog))
       eq_paths(
         test_source_path,
-        exec_lua([[return vim.fs.root(vim.uri.from_fname(...), 'CMakePresets.json')]], nvim_prog)
+        exec_lua([[return vim.fs.root(vim.uri.from_fname(...), 'build.zig.zon')]], nvim_prog)
       )
       -- Scheme is case-insensitive.
       eq_paths(
         test_source_path,
         exec_lua(
-          [[return vim.fs.root(vim.uri.from_fname(...):gsub('^file:', 'FILE:'), 'CMakePresets.json')]],
+          [[return vim.fs.root(vim.uri.from_fname(...):gsub('^file:', 'FILE:'), 'build.zig.zon')]],
           nvim_prog
         )
       )
@@ -649,14 +649,14 @@ describe('vim.fs', function()
     it('works with a relative path', function()
       eq_paths(
         test_source_path,
-        exec_lua([[return vim.fs.root(..., 'CMakePresets.json')]], vim.fs.basename(nvim_prog))
+        exec_lua([[return vim.fs.root(..., 'build.zig.zon')]], vim.fs.basename(nvim_prog))
       )
     end)
 
     it('returns CWD (absolute path) for unnamed buffers', function()
       assert(n.fn.isabsolutepath(test_source_path) == 1)
       command('new')
-      eq_paths(test_source_path, exec_lua([[return vim.fs.root(0, 'CMakePresets.json')]]))
+      eq_paths(test_source_path, exec_lua([[return vim.fs.root(0, 'build.zig.zon')]]))
     end)
 
     it("returns CWD (absolute path) for buffers with non-empty 'buftype'", function()
@@ -664,15 +664,12 @@ describe('vim.fs', function()
       command('new')
       command('set buftype=nofile')
       command('file lua://')
-      eq_paths(test_source_path, exec_lua([[return vim.fs.root(0, 'CMakePresets.json')]]))
+      eq_paths(test_source_path, exec_lua([[return vim.fs.root(0, 'build.zig.zon')]]))
     end)
 
     it('returns CWD (absolute path) for a URL', function()
       assert(n.fn.isabsolutepath(test_source_path) == 1)
-      eq_paths(
-        test_source_path,
-        exec_lua([[return vim.fs.root('foo://bogus', 'CMakePresets.json')]])
-      )
+      eq_paths(test_source_path, exec_lua([[return vim.fs.root('foo://bogus', 'build.zig.zon')]]))
     end)
   end)
 

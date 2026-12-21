@@ -922,9 +922,7 @@ describe('nvim.dir', function()
     { command = 'tabnew', windows = 1, tabs = 2 },
   }) do
     it(('":browse %s"'):format(case.command), function()
-      if t.is_zig_build() then
-        return pending('broken with build.zig: TMPDIR relative cwd')
-      end
+      pending('broken: TMPDIR relative cwd')
       make_fixture()
       n.clear({ args = { '--clean' } })
       local cwd = fn.getcwd()
