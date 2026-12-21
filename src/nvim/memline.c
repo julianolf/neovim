@@ -277,10 +277,6 @@ static const char e_line_count_wrong_in_block_nr[]
 static const char e_warning_pointer_block_corrupted[]
   = N_("E1364: Warning: Pointer block corrupted");
 
-#if __has_feature(address_sanitizer)
-# define ML_GET_ALLOC_LINES
-#endif
-
 /// Open a new memline for "buf".
 ///
 /// @return  FAIL for failure, OK otherwise.
@@ -1988,33 +1984,14 @@ errorret:
   }
   if (will_change) {
     buf->b_ml.ml_flags |= (ML_LOCKED_DIRTY | ML_LOCKED_POS);
-#ifdef ML_GET_ALLOC_LINES
-    if (buf->b_ml.ml_flags & ML_ALLOCATED) {
-      // can't make the change in the data block
-      buf->b_ml.ml_flags |= ML_LINE_DIRTY;
-    }
-#endif
     ml_add_deleted_len_buf(buf, buf->b_ml.ml_line_ptr, -1);
   }
 
-#ifdef ML_GET_ALLOC_LINES
-  if ((buf->b_ml.ml_flags & (ML_LINE_DIRTY | ML_ALLOCATED)) == 0) {
-    // make sure the text is in allocated memory
-    buf->b_ml.ml_line_ptr = xmemdup(buf->b_ml.ml_line_ptr,
-                                    (size_t)buf->b_ml.ml_line_textlen);
-    buf->b_ml.ml_flags |= ML_ALLOCATED;
-    if (will_change) {
-      // can't make the change in the data block
-      buf->b_ml.ml_flags |= ML_LINE_DIRTY;
-    }
-  }
-#endif
   return buf->b_ml.ml_line_ptr;
 }
 
 /// Check if a line that was just obtained by a call to ml_get
 /// is in allocated memory.
-/// This ignores ML_ALLOCATED to get the same behavior as without ML_GET_ALLOC_LINES.
 int ml_line_alloced(void)
 {
   return curbuf->b_ml.ml_flags & ML_LINE_DIRTY;

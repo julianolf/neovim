@@ -206,36 +206,6 @@ endif()
 # Cmake options
 #-------------------------------------------------------------------------------
 
-if(ENABLE_ASAN_UBSAN)
-  message(STATUS "Enabling address sanitizer and undefined behavior sanitizer for nvim.")
-  if(NOT MSVC)
-    if(CI_BUILD)
-      # Try to recover from all sanitize issues so we get reports about all failures
-      target_compile_options(nvim_bin PRIVATE -fsanitize-recover=all)
-    else()
-      target_compile_options(nvim_bin PRIVATE -fno-sanitize-recover=all)
-    endif()
-    target_compile_options(nvim_bin PRIVATE
-      -fno-omit-frame-pointer
-      -fno-optimize-sibling-calls
-      -fsanitize=undefined)
-  endif()
-
-  target_compile_options(nvim_bin PRIVATE -fsanitize=address)
-  target_link_libraries(nvim_bin PRIVATE -fsanitize=address -fsanitize=undefined)
-  target_compile_definitions(nvim_bin PRIVATE ENABLE_ASAN_UBSAN)
-endif()
-
-if(ENABLE_MSAN)
-  message(STATUS "Enabling memory sanitizer for nvim.")
-  target_compile_options(nvim_bin PRIVATE
-    -fsanitize=memory
-    -fsanitize-memory-track-origins
-    -fno-omit-frame-pointer
-    -fno-optimize-sibling-calls)
-  target_link_libraries(nvim_bin PRIVATE -fsanitize=memory -fsanitize-memory-track-origins)
-endif()
-
 if(ENABLE_TSAN)
   message(STATUS "Enabling thread sanitizer for nvim.")
   target_compile_options(nvim_bin PRIVATE -fsanitize=thread -fPIE)
@@ -481,13 +451,12 @@ list(APPEND LINT_NVIM_SOURCES
 # Log level (NVIM_LOG_DEBUG in log.h)
 if(CI_BUILD)
   # Don't debug log on CI, it gets too verbose in the main build log.
-  # TODO(bfredl): debug log level also exposes some errors with EXITFREE in ASAN build.
 else()
   # Minimize logging for release-type builds.
   target_compile_definitions(nvim_bin PRIVATE $<$<CONFIG:Debug>:NVIM_LOG_DEBUG>)
 endif()
 
-if(ENABLE_ASAN_UBSAN OR ENABLE_MSAN OR ENABLE_TSAN)
+if(ENABLE_TSAN)
   target_compile_definitions(main_lib INTERFACE EXITFREE)
 endif()
 

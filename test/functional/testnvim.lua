@@ -652,11 +652,9 @@ function M._new_argv(...)
       end
       -- Set these from the environment unless the caller defined them.
       for _, k in ipairs({
-        'ASAN_OPTIONS',
         'GCOV_ERROR_FILE',
         'HOME',
         'LD_LIBRARY_PATH',
-        'MSAN_OPTIONS',
         'NVIM_TEST',
         'NVIM_LOG_FILE',
         'PATH',

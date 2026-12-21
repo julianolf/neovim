@@ -7,7 +7,6 @@ end
 M.apple_sysroot = "${CMAKE_OSX_SYSROOT}"
 
 M.translations_enabled = "${ENABLE_TRANSLATIONS}" == "ON"
-M.is_asan = "${ENABLE_ASAN_UBSAN}" == "ON"
 M.is_zig_build = false
 M.test_build_dir = "${CMAKE_BINARY_DIR}"
 M.test_source_path = "${CMAKE_SOURCE_DIR}"

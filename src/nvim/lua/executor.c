@@ -260,11 +260,6 @@ static void nlua_push_eap(lua_State *lstate, exarg_T *eap, const cmdmod_T *cmod)
   }
 }
 
-#if __has_feature(address_sanitizer)
-static bool nlua_track_refs = false;
-# define NLUA_TRACK_REFS
-#endif
-
 typedef enum luv_err_type {
   kCallback,
   kThread,
@@ -1000,12 +995,6 @@ static bool nlua_state_init(lua_State *const lstate) FUNC_ATTR_NONNULL_ALL
 /// Initializes global Lua interpreter, or exits Nvim on failure.
 void nlua_init(char **argv, int argc, int lua_arg0)
 {
-#ifdef NLUA_TRACK_REFS
-  if (!os_env_exists("NVIM_LUA_NOTRACK", true)) {
-    nlua_track_refs = true;
-  }
-#endif
-
   lua_State *lstate = luaL_newstate();
   if (lstate == NULL) {
     fprintf(stderr, _("E970: Failed to initialize Lua interpreter\n"));
@@ -1095,18 +1084,6 @@ static void nlua_common_free_all_mem(lua_State *lstate)
   nlua_ref_state_t *ref_state = nlua_get_ref_state(lstate);
   nlua_unref(lstate, ref_state, ref_state->nil_ref);
   nlua_unref(lstate, ref_state, ref_state->empty_dict_ref);
-
-#ifdef NLUA_TRACK_REFS
-  if (ref_state->ref_count) {
-    fprintf(stderr, "%d lua references were leaked!", ref_state->ref_count);
-  }
-
-  if (nlua_track_refs) {
-    // in case there are leaked luarefs, leak the associated memory
-    // to get LeakSanitizer stacktraces on exit
-    map_destroy(int, &ref_state->ref_markers);
-  }
-#endif
 
   lua_close(lstate);
 }
@@ -1505,19 +1482,10 @@ LuaRef nlua_ref(lua_State *lstate, nlua_ref_state_t *ref_state, int index)
   LuaRef ref = luaL_ref(lstate, LUA_REGISTRYINDEX);
   if (ref > 0) {
     ref_state->ref_count++;
-#ifdef NLUA_TRACK_REFS
-    if (nlua_track_refs) {
-      // dummy allocation to make LeakSanitizer track our luarefs
-      pmap_put(int)(&ref_state->ref_markers, ref, xmalloc(3));
-    }
-#endif
   }
   return ref;
 }
 
-// TODO(lewis6991): Currently cannot be run in __gc metamethods as they are
-// invoked in lua_close() which can be invoked after the ref_markers map is
-// destroyed in nlua_common_free_all_mem.
 LuaRef nlua_ref_global(lua_State *lstate, int index)
 {
   return nlua_ref(lstate, nlua_global_refs, index);
@@ -1528,12 +1496,6 @@ void nlua_unref(lua_State *lstate, nlua_ref_state_t *ref_state, LuaRef ref)
 {
   if (ref > 0) {
     ref_state->ref_count--;
-#ifdef NLUA_TRACK_REFS
-    // NB: don't remove entry from map to track double-unref
-    if (nlua_track_refs) {
-      xfree(pmap_get(int)(&ref_state->ref_markers, ref));
-    }
-#endif
     luaL_unref(lstate, LUA_REGISTRYINDEX, ref);
   }
 }

@@ -19,14 +19,6 @@ endif()
 set(LUA_CFLAGS "-O2 -g3 -fPIC")
 set(LUA_LDFLAGS "")
 
-if(ENABLE_ASAN_UBSAN)
-  set(LUA_CFLAGS "${LUA_CFLAGS} -fsanitize=address")
-  set(LUA_CFLAGS "${LUA_CFLAGS} -fno-omit-frame-pointer")
-  set(LUA_CFLAGS "${LUA_CFLAGS} -fno-optimize-sibling-calls")
-
-  set(LUA_LDFLAGS "${LUA_LDFLAGS} -fsanitize=address")
-endif()
-
 set(LUA_CONFIGURE_COMMAND
   sed -e "/^CC/s@gcc@${CMAKE_C_COMPILER}@"
       -e "/^CFLAGS/s@-O2@${LUA_CFLAGS}@"

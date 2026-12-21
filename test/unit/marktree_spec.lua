@@ -460,8 +460,7 @@ describe('marktree', function()
 
     local ids = {}
 
-    -- too much overhead on ASAN
-    local size_factor = t.is_asan() and 3 or 10
+    local size_factor = 10
 
     local at_row = {}
     for i = 1, 10 do
@@ -528,8 +527,7 @@ describe('marktree', function()
   itp('works with intersections with a even bigger tree and splice', function()
     local tree = ffi.new('MarkTree[1]') -- zero initialized by luajit
 
-    -- too much overhead on ASAN
-    local size_factor = t.is_asan() and 3 or 10
+    local size_factor = 10
 
     local at_row = {}
     for i = 1, 10 do

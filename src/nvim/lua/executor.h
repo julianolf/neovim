@@ -20,9 +20,6 @@ typedef struct {
   LuaRef nil_ref;
   LuaRef empty_dict_ref;
   int ref_count;
-#if __has_feature(address_sanitizer)
-  PMap(int) ref_markers;
-#endif
 } nlua_ref_state_t;
 
 #define NLUA_EXEC_STATIC(cstr, arg, mode, arena, err) \

@@ -25,7 +25,7 @@ Reporting problems
 - [Bisect](https://neovim.io/doc/user/starting.html#bisect) your config: disable plugins incrementally, to narrow down the cause of the issue.
 - [Bisect][git-bisect] Neovim's source code to find the cause of a regression, if you can. This is _extremely_ helpful.
 - When reporting a crash, [include a stacktrace](https://neovim.io/doc/user/dev_tools.html#dev-tools-backtrace).
-- Use [ASAN/UBSAN](#sanitizers-asan-and-ubsan) to get detailed errors for segfaults and undefined behavior.
+- Use a [sanitizer build](#sanitizers) to get detailed errors for undefined behavior and data races.
 - Check the logs. `:edit $NVIM_LOG_FILE`
 - Include `cmake --system-information` for build-related issues.
 
@@ -157,10 +157,9 @@ Each pull request must pass the automated builds on [GitHub Actions].
 - CI builds are compiled with [`-Werror`][gcc-warnings], so compiler warnings
   will fail the build.
 - If any tests fail, the build will fail. See [test/README.md#running-tests][run-tests] to run tests locally.
-- CI runs [ASan] and other analyzers.
+- CI runs TSan and other analyzers.
     - To run valgrind locally: `VALGRIND=1 make test`
-    - To run ASan/UBSan locally: `CC=clang make CMAKE_FLAGS="-DENABLE_ASAN_UBSAN=ON"`.
-      Note that MSVC requires Release or RelWithDebInfo build type to work properly.
+    - To run with sanitizers locally, see [Sanitizers](#sanitizers).
 - The [lint](#lint) build checks that the code is formatted correctly and
   passes various linter checks.
 - To see CI results faster in your PR, you can temporarily set `TEST_FILE` in
@@ -183,19 +182,19 @@ a maintainer sees the email.
   git log --oneline --no-merges --grep coverity
   ```
 
-### Sanitizers (ASAN and UBSAN)
+### Sanitizers
 
-  ASAN/UBSAN can be used to detect memory errors and other common forms of undefined behavior at runtime in debug builds.
+  UBSan detects undefined behavior at runtime; zig debug builds already have it on. TSan detects data races.
 
-- To build Neovim with sanitizers enabled, use
+- To build Neovim with a sanitizer in another build mode, use
   ```
-  rm -rf build && CMAKE_EXTRA_FLAGS="-DCMAKE_C_COMPILER=clang -DENABLE_ASAN_UBSAN=1" make
+  zig build -Doptimize=ReleaseFast -Dsanitize=undefined
+  zig build -Dsanitize=thread
   ```
-- When running Neovim, use
+- To keep TSan reports in files, use
   ```
-  ASAN_OPTIONS=log_path=/tmp/nvim_asan nvim args...
+  TSAN_OPTIONS=log_path=/tmp/nvim_tsan nvim args...
   ```
-- If Neovim exits unexpectedly, check `/tmp/nvim_asan.{PID}` (or your preferred `log_path`) for log files with error messages.
 
 
 Coding
@@ -354,7 +353,6 @@ as context, use the `-W` argument as well.
 
 [549]: https://github.com/neovim/neovim/issues/549
 [1820]: https://github.com/neovim/neovim/pull/1820
-[ASan]: http://clang.llvm.org/docs/AddressSanitizer.html
 [GitHub Actions]: https://github.com/neovim/neovim/actions
 [clangd]: https://clangd.llvm.org
 [complexity:low]: https://github.com/neovim/neovim/issues?q=is%3Aopen+is%3Aissue+label%3Acomplexity%3Alow

@@ -17,10 +17,7 @@ local is_os = t.is_os
 local is_ci = t.is_ci
 
 clear()
-if t.is_asan() then
-  pending('ASAN build is difficult to estimate memory usage', function() end)
-  return
-elseif is_os('win') then
+if is_os('win') then
   if is_ci('github') then
     pending(
       'Windows runners in Github Actions do not have a stable environment to estimate memory usage',

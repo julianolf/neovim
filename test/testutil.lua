@@ -457,10 +457,6 @@ function M.is_arch(s)
   return s == architecture
 end
 
-function M.is_asan()
-  return M.paths.is_asan
-end
-
 function M.is_zig_build()
   return M.paths.is_zig_build
 end

@@ -496,50 +496,25 @@ example:
     (gdb) br main
 <
 ==============================================================================
-Debugging crashes or memory leaks                             *dev-tools-asan*
+Debugging crashes or undefined behavior                 *dev-tools-sanitizers*
 
-BUILD WITH ASAN
+BUILD WITH SANITIZERS
 
-Building Nvim with Clang sanitizers (Address Sanitizer: ASan, Undefined
-Behavior Sanitizer: UBSan, Memory Sanitizer: MSan, Thread Sanitizer: TSan) is
-a good way to catch undefined behavior, leaks and other errors as soon as they
-happen.  It's significantly faster than Valgrind.
+Zig debug builds already run with the Undefined Behavior Sanitizer (UBSan):
+Nvim stops with a report as soon as undefined behavior happens. Release builds
+can turn it on, and the Thread Sanitizer (TSan) finds data races in threaded
+code such as luv threads: >
 
-Requires clang 3.4 or later, and `llvm-symbolizer` must be in `$PATH`: >
+    zig build -Doptimize=ReleaseFast -Dsanitize=undefined
+    zig build -Dsanitize=thread
 
-    clang --version
-
-Build Nvim with sanitizer instrumentation (choose one): >
-
-    CC=clang make CMAKE_EXTRA_FLAGS="-DENABLE_ASAN_UBSAN=ON"
-    CC=clang make CMAKE_EXTRA_FLAGS="-DENABLE_MSAN=ON"
-    CC=clang make CMAKE_EXTRA_FLAGS="-DENABLE_TSAN=ON"
-
-Create a directory to store logs: >
+TSan writes its reports to stderr, or to files set by `log_path`: >
 
     mkdir -p "$HOME/logs"
-
-Configure the sanitizer(s) via these environment variables: >
-
-    # Change to detect_leaks=1 to detect memory leaks (slower, noisier).
-    export ASAN_OPTIONS="detect_leaks=0:log_path=$HOME/logs/asan"
-    # Show backtraces in the logs.
-    export MSAN_OPTIONS="log_path=${HOME}/logs/msan"
     export TSAN_OPTIONS="log_path=${HOME}/logs/tsan"
 
-Logs will be written to `${HOME}/logs/*san.PID` then.
+Logs will be written to `${HOME}/logs/tsan.PID` then.
 
 For more information: https://github.com/google/sanitizers/wiki/SanitizerCommonFlags
-
-If you run nvim in the builtin TUI, it can be asked to load the crash log
-after a crash as a quickfix list in a restarted nvim instance.
-Put this in init.lua (adjust quickfix commands to taste):
->lua
-    if vim.env.ASAN_OPTIONS ~= nil then
-      local log_name = vim.env.HOME.."/logs/asan."..vim.uv.getpid()
-      local args = {"--embed", "-n", "+set efm=%+A%*[^/]%f:%l:%c", "+silent cfile "..log_name, "+silent cfirst", "+silent copen"}
-      vim.api.nvim__set_restart_on_crash("nvim", args)
-    end
-<
 
  vim:tw=78:ts=8:sw=4:et:ft=help:norl:

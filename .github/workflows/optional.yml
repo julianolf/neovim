@@ -53,18 +53,3 @@ jobs:
             runuser -u qemuci -- cmake -B build -G Ninja -D CI_BUILD=ON -D PREFER_LUA=ON &&
             runuser -u qemuci -- make ${{ matrix.test }}
             "
-
-  windows-asan:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (
-        contains(github.event.pull_request.labels.*.name, 'ci:windows-asan') &&
-        (github.event.action != 'labeled' || github.event.label.name == 'ci:windows-asan')
-      )
-    concurrency:
-      group: ${{ github.workflow }}-windows-asan-${{ github.ref }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    uses: $/.github/workflows/test_windows.yml
-    with:
-      build_flags: "-D ENABLE_ASAN_UBSAN=ON"
-      timeout: 30

@@ -16,12 +16,6 @@
 # define NVIM_PROBE(name, n, ...)
 #endif
 
-// uncrustify:off
-#if NVIM_HAS_INCLUDE(<sanitizer/asan_interface.h>)
-# include <sanitizer/asan_interface.h>  // IWYU pragma: keep
-#endif
-// uncrustify:on
-
 #define LOGLVL_DBG 1
 #define LOGLVL_INF 2
 #define LOGLVL_WRN 3
