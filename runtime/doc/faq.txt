@@ -378,36 +378,16 @@ Build issues                                                    *faq-build*
 ------------------------------------------------------------------------------
 GENERAL BUILD ISSUES
 
-Run `make distclean && make` to rule out a stale build environment causing the
-failure.
+Run `rm -rf .zig-cache zig-out && zig build` to rule out a stale build
+environment causing the failure.
 
 
 ------------------------------------------------------------------------------
-SETTINGS IN LOCAL.MK DON'T TAKE EFFECT
+WRONG ZIG VERSION
 
-CMake caches build settings, so you might need to run `rm -r build && make`
-after modifying `local.mk`.
-
-
-------------------------------------------------------------------------------
-CMAKE ERRORS
-
-`configure_file Problem configuring file`
-
-This is probably a permissions issue, which can happen if you run `make` as the
-root user, then later run an unprivileged `make`. To fix this, run
-`rm -rf build` and try again.
-
-
-------------------------------------------------------------------------------
-GENERATING HELPTAGS FAILED
-
-If re-installation fails with "Generating helptags failed", try removing the
-previously installed runtime directory (if `CMAKE_INSTALL_PREFIX` is not set
-during building, the default is `/usr/local/share/nvim`):
->bash
-    rm -r /usr/local/share/nvim
-<
+The build needs the Zig version in `minimum_zig_version` of `build.zig.zon`
+(currently 0.17.1). Older versions are rejected, and newer ones may fail with
+errors in `build.zig` or the dependencies. Check with `zig version`.
 
 ==============================================================================
 Design                                                         *faq-design*

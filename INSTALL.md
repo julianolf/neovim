@@ -443,29 +443,18 @@ Install from source
 
 If a package is not provided for your platform, you can build Neovim from source. See [BUILD.md](./BUILD.md) for details.  If you have the [prerequisites](./BUILD.md#build-prerequisites) then building is easy:
 ```bash
-make CMAKE_BUILD_TYPE=Release
-sudo make install
-```
-
-For Unix-like systems this installs Neovim to `/usr/local`, while for Windows to `C:/Program Files`. Note, however, that this can complicate uninstallation. The following example avoids this by isolating an installation under `$HOME/neovim`:
-```bash
-rm -r build/  # clear the CMake cache
-make CMAKE_EXTRA_FLAGS="-DCMAKE_INSTALL_PREFIX=$HOME/neovim"
-make install
+zig build install -Doptimize=fast --prefix $HOME/neovim
 export PATH="$HOME/neovim/bin:$PATH"
 ```
 
+Without `--prefix`, `zig build install` installs into `zig-out/` in the source tree. Installing under a directory of its own, as above, keeps uninstallation simple. For a system-wide install, use e.g. `sudo zig build install -Doptimize=fast --prefix /usr/local`.
+
 ## Uninstall
 
-There is a CMake target to _uninstall_ after `make install`:
+Delete the install prefix, e.g. `rm -r $HOME/neovim`. For a system-wide install into `/usr/local`:
 
 ```bash
-sudo cmake --build build/ --target uninstall
-```
-
-Alternatively, just delete the `CMAKE_INSTALL_PREFIX` artifacts:
-
-```bash
-sudo rm /usr/local/bin/nvim
-sudo rm -r /usr/local/share/nvim/
+sudo rm /usr/local/bin/nvim /usr/local/share/man/man1/nvim.1 /usr/local/share/icons/hicolor/128x128/apps/nvim.png
+sudo rm -r /usr/local/share/nvim/ /usr/local/lib/nvim/
+sudo rm /usr/local/share/applications/org.neovim.nvim.desktop  # not on macOS
 ```

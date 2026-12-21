@@ -309,9 +309,9 @@ a new EXX number: >
 To see existing error codes: >vim
     :exe 'help' | let g:errtags=sort(map(taglist('E\d\d\d\?\d\?'), 'v:val.name'), 'N') | new | put =g:errtags
 
-The `linterrcodes` build target checks that all "EXX" codes are unique and
+The `linterrcodes` build step checks that all "EXX" codes are unique and
 have help tags. It runs in CI, but you can also run it locally: >
-    make linterrcodes
+    zig build linterrcodes
 <
 
 ------------------------------------------------------------------------------

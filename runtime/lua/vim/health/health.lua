@@ -290,7 +290,7 @@ local function check_performance()
   elseif vim.regex([[\v(debug|Debug?)]]):match_str(buildtype) then
     health.info(buildtype)
     health.warn('Non-optimized debug build. Nvim will be slower.', {
-      'Install a different Nvim package, or rebuild with `CMAKE_BUILD_TYPE=RelWithDebInfo` (CMake) or `-Doptimize=fast` (Zig).',
+      'Install a different Nvim package, or rebuild with `zig build -Doptimize=fast`.',
       suggest_faq,
     })
   else

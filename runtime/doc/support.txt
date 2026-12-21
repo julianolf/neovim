@@ -50,8 +50,8 @@ Common
 
 Some common notes when adding support for new platforms:
 
-CMake is the only supported build system. Nvim must be buildable on the
-platform with CMake.
+Zig (`zig build`) is the only supported build system. Nvim must be buildable
+on the platform with Zig.
 
 All functionality related to the new platform must be implemented in its own
 file inside `src/nvim/os` unless it's already done in a common file, in which

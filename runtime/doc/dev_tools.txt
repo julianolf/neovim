@@ -21,11 +21,11 @@ You can start hacking on Nvim in less than 5 minutes:
         git clone https://github.com/neovim/neovim
         cd neovim
         # (Optional) Build and run Nvim:
-        make
-        VIMRUNTIME=./runtime ./build/bin/nvim --luamod-dev
+        zig build
+        VIMRUNTIME=./runtime ./zig-out/bin/nvim --luamod-dev
 3. Run a single test. We will start with "example_spec.lua", which is a real
    test that shows how tests are written: >
-        make functionaltest TEST_FILE=test/functional/example_spec.lua
+        zig build functionaltest -- test/functional/example_spec.lua
 4. Notice the `before_each` block in the test file. Because it calls
    `clear()`, each `it()` test will start a new Nvim instance.
 5. Tests will do stuff in the Nvim instance and make assertions using `eq()`.
@@ -60,30 +60,17 @@ Logs                                                          *dev-tools-logs*
 
 Low-level log messages sink to `$NVIM_LOG_FILE`.
 
-UI events are logged at DEBUG level. >
-
-    rm -rf build/
-    make CMAKE_BUILD_TYPE=Debug
+UI events are logged at DEBUG level, which debug builds (the default
+`zig build`) enable.
 
 Use `LOG_CALLSTACK()` (Linux only) to log the current stacktrace. To log to an
 alternate file (e.g. stderr) use `LOG_CALLSTACK_TO_FILE(FILE*)`. Requires
-`-no-pie` ([ref](https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=860394#15)): >
-
-    rm -rf build/
-    make CMAKE_BUILD_TYPE=Debug CMAKE_EXTRA_FLAGS="-DCMAKE_C_FLAGS=-no-pie"
+a build without PIE ([ref](https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=860394#15)).
 
 Many log messages have a shared prefix, such as "UI" or "RPC". Use the shell to
 filter the log, e.g. at DEBUG level you might want to exclude UI messages: >
 
     tail -F ~/.local/state/nvim/nvim.log | cat -v | stdbuf -o0 grep -v UI | stdbuf -o0 tee -a log
-
-
-==============================================================================
-Reproducible build
-
-To make a reproducible build of Nvim, set cmake variable `LUA_GEN_PRG` to
-a LuaJIT binary built with `LUAJIT_SECURITY_PRN=0`. See commit
-cb757f2663e6950e655c6306d713338dfa66b18d.
 
 
 ==============================================================================
@@ -114,12 +101,12 @@ To debug the main process, you can debug the nvim binary with the `--headless`
 flag which does not launch the TUI and will allow you to set breakpoints in code
 not related to TUI rendering like so: >
 
-    lldb -- ./build/bin/nvim --headless --listen ~/.cache/nvim/debug-server.pipe
+    lldb -- ./zig-out/bin/nvim --headless --listen ~/.cache/nvim/debug-server.pipe
 
 While in lldb, enter `run`. You can then attach to the headless process in a
 new terminal window to interact with the editor like so: >
 
-    ./build/bin/nvim --remote-ui --server ~/.cache/nvim/debug-server.pipe
+    ./zig-out/bin/nvim --remote-ui --server ~/.cache/nvim/debug-server.pipe
 
 Conversely for debugging TUI rendering, you can start a headless process and
 debug the remote-ui process multiple times without losing editor state.
@@ -144,19 +131,14 @@ TUI TRACE
 
 From the Ghostty inspector you can click the "Terminal IO" tab to get a trace.
 
-Alternatively, the ancient `script` command is the "state of the art". The
-libvterm `vterm-dump` utility formats the result for human-readability.
-
-Record a Nvim terminal session and format it with `vterm-dump`: >sh
+Alternatively, the ancient `script` command is the "state of the art".
+Record a Nvim terminal session: >sh
 
     script foo
-    ./build/bin/nvim -u NONE
+    ./zig-out/bin/nvim -u NONE
     # Exit the script session with CTRL-d
 
-    # Use `vterm-dump` utility to format the result.
-    ./.deps/usr/bin/vterm-dump foo > bar
-
-Then you can compare `bar` with another session, to debug TUI behavior.
+Then you can compare `foo` with another session, to debug TUI behavior.
 
 TERMINAL REFERENCE
 
@@ -212,13 +194,13 @@ function timing: >
       delete(@pidmap[args->pid]);
     }
 
-    usdt:build/bin/nvim:neovim:eval__call_func__entry {
+    usdt:zig-out/bin/nvim:neovim:eval__call_func__entry {
         @pidmap[pid] = 1;
         @depth++;
         @funcentry[@depth] = nsecs;
     }
 
-    usdt:build/bin/nvim:neovim:eval__call_func__return {
+    usdt:zig-out/bin/nvim:neovim:eval__call_func__return {
         $func = str(arg0);
         $msecs = (nsecs - @funcentry[@depth]) / 1000000;
 
@@ -302,7 +284,7 @@ https://stackoverflow.com/a/18368068
 
 To get a backtrace from the `./core` dump file:
 >bash
-    gdb build/bin/nvim ./core 2>&1 | tee backtrace.txt
+    gdb zig-out/bin/nvim ./core 2>&1 | tee backtrace.txt
     (gdb) thread apply all bt full
 <
 
@@ -392,11 +374,11 @@ USING GDB TO STEP THROUGH FUNCTIONAL TESTS
 Use `TEST_TAG` to run tests matching `#foo` tags (e.g.
 `it("test #foo ...", ...)`):
 >bash
-    GDB=1 TEST_TAG=foo make functionaltest
+    GDB=1 TEST_TAG=foo zig build functionaltest
 <
 Then, in another terminal:
 >bash
-    gdb build/bin/nvim
+    gdb zig-out/bin/nvim
     (gdb) target remote localhost:7777
 
 -- See `nvim_argv` in https://github.com/neovim/neovim/blob/master/test/functional/testnvim.lua.
@@ -404,14 +386,14 @@ Then, in another terminal:
 USING LLDB TO STEP THROUGH UNIT TESTS
 
 >
-    lldb build/bin/nvim -- -l test/runner.lua --lpath=./build/?.lua test/unit/
+    lldb zig-out/bin/nvim -- -l test/runner.lua --lpath=./build/?.lua test/unit/
 <
 USING GDB
 
 To attach to a running `nvim` process with a pid of 1234 (Tip: the pid of a
 running Nvim instance can be obtained by calling |getpid()|), for instance:
 >bash
-    gdb -tui -p 1234 build/bin/nvim
+    gdb -tui -p 1234 zig-out/bin/nvim
 <
 The `gdb` interactive prompt will appear. At any time you can:
 
@@ -445,12 +427,12 @@ from multiple `gdb` clients.
 
 Open a terminal and start `gdbserver` attached to `nvim` like this:
 >bash
-    gdbserver :6666 build/bin/nvim 2> gdbserver.log
+    gdbserver :6666 zig-out/bin/nvim 2> gdbserver.log
 <
 `gdbserver` is now listening on port 6666. You then need to attach to this
 debugging session in another terminal:
 >bash
-    gdb build/bin/nvim
+    gdb zig-out/bin/nvim
 <
 Once you've entered `gdb`, you need to attach to the remote session:
 >
@@ -467,34 +449,6 @@ unable to read input from pty (and receives SIGTTIN signal) and/or output data
 <
 to `tui.c:terminfo_start`.
 
-USING GDBSERVER IN TMUX
-
-Consider using a custom makefile
-https://github.com/neovim/neovim/blob/master/BUILD.md#custom-makefile to
-quickly start debugging sessions using the `gdbserver` method mentioned above.
-This example `local.mk` will create the debugging session when you type
-`make debug`.
->make
-    .PHONY: dbg-start dbg-attach debug build
-
-    build:
-        @$(MAKE) nvim
-
-    dbg-start: build
-        @tmux new-window -n 'dbg-neovim' 'gdbserver :6666 ./build/bin/nvim -D'
-
-    dbg-attach:
-        @tmux new-window -n 'dbg-cgdb' 'cgdb -x gdb_start.sh ./build/bin/nvim'
-
-    debug: dbg-start dbg-attach
-<
-Here `gdb_start.sh` includes `gdb` commands to be called when the debugger
-starts. It needs to attach to the server started by the `dbg-start` rule. For
-example:
->
-    (gdb) target remote localhost:6666
-    (gdb) br main
-<
 ==============================================================================
 Debugging crashes or undefined behavior                 *dev-tools-sanitizers*
 

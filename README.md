@@ -48,24 +48,16 @@ Install from source
 
 See [BUILD.md](./BUILD.md) and [supported platforms](https://neovim.io/doc/user/support.html#supported-platforms) for details.
 
-The build is CMake-based, but a Makefile is provided as a convenience.
-After installing the dependencies, run the following command.
+The build uses [Zig](https://ziglang.org/) 0.17.1, which fetches and builds all
+dependencies. Run:
 ```bash
-make CMAKE_BUILD_TYPE=RelWithDebInfo
-sudo make install
+zig build install -Doptimize=fast --prefix /full/path/
 ```
 
-To install to a non-default location:
-```bash
-make CMAKE_BUILD_TYPE=RelWithDebInfo CMAKE_INSTALL_PREFIX=/full/path/
-make install
-```
+Hints for inspecting the build:
 
-CMake hints for inspecting the build:
-
-- `cmake --build build --target help` lists all build targets.
-- `build/CMakeCache.txt` (or `cmake -LAH build/`) contains the resolved values of all CMake variables.
-- `build/compile_commands.json` shows the full compiler invocations for each translation unit.
+- `zig build -h` lists all build steps and options.
+- `zig build compile_commands` writes `compile_commands.json` with the full compiler invocations for each translation unit.
 
 Transitioning from Vim
 --------------------
@@ -75,10 +67,9 @@ See [`:help nvim-from-vim`](https://neovim.io/doc/user/nvim.html#nvim-from-vim) 
 Project layout
 --------------
 
-    ├─ cmake/           CMake utils
-    ├─ cmake.config/    CMake defines
-    ├─ cmake.deps/      subproject to fetch and build dependencies (optional)
+    ├─ build.zig        build script (build.zig.zon: version and dependencies)
     ├─ runtime/         plugins and docs
+    ├─ src/config/      configuration header templates
     ├─ src/nvim/        application source code (see src/nvim/README.md)
     │  ├─ api/          API subsystem
     │  ├─ eval/         Vimscript subsystem
