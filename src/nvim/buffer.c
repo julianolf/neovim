@@ -158,10 +158,11 @@ static void trigger_undo_ftplugin(buf_T *buf, win_T *win)
 /// Calculate the percentage that `part` is of the `whole`.
 int calc_percentage(int64_t part, int64_t whole)
 {
-  // With 32 bit longs and more than 21,474,836 lines multiplying by 100
-  // causes an overflow, thus for large numbers divide instead.
-  return (part > 1000000) ? (int)(part / (whole / 100))
-                          : (int)((part * 100) / whole);
+  if (whole <= 0) {
+    return 0;
+  }
+  // Line numbers are 32-bit, so `part * 100` cannot overflow int64_t.
+  return (int)((part * 100) / whole);
 }
 
 /// @return  the highest possible buffer number
