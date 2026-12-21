@@ -489,7 +489,7 @@ pub fn build(b: *std.Build) !void {
     );
 
     const test_config_step = b.addWriteFiles();
-    _ = test_config_step.add("test/cmakeconfig/paths.lua", try test_config(b));
+    _ = test_config_step.add("test/config/paths.lua", try test_config(b));
 
     const test_gen_step = b.step("gen_headers", "debug: output generated headers");
     const config_install = b.addInstallDirectory(.{
@@ -986,7 +986,7 @@ fn replace_backslashes(b: *std.Build, input: []const u8) ![]const u8 {
 pub fn test_config(b: *std.Build) ![]u8 {
     const src_path = try b.root.toString(b.graph.arena);
 
-    // we don't use test/cmakeconfig/paths.lua.in because it contains cmake specific logic
+    // we don't use test/config/paths.lua.in because it contains cmake specific logic
     return b.fmt(
         \\local M = {{}}
         \\

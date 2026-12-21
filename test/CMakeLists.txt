@@ -23,8 +23,8 @@ else()
 endif()
 
 configure_file(
-  ${CMAKE_SOURCE_DIR}/test/cmakeconfig/paths.lua.in
-  ${CMAKE_BINARY_DIR}/test/cmakeconfig/paths.lua)
+  ${CMAKE_SOURCE_DIR}/test/config/paths.lua.in
+  ${CMAKE_BINARY_DIR}/test/config/paths.lua)
 
 add_custom_target(benchmark
   COMMAND ${CMAKE_COMMAND}
