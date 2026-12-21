@@ -28,16 +28,17 @@ jobs:
       with:
         persist-credentials: false
 
-    - uses: $/.github/actions/setup
+    - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      with:
+        use-cache: false
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v4.39.5
       with:
         languages: cpp
+        build-mode: manual
 
-    - run: make
-
-    - uses: $/.github/actions/cache-save
+    - run: zig build nvim_bin
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4.39.5

@@ -16,7 +16,7 @@ jobs:
           TOKEN: ${{ secrets.COVERITY_SCAN_TOKEN }}
           EMAIL: ${{ secrets.COVERITY_SCAN_EMAIL }}
         run: |
-          if [[ -n "$TOKEN" && -n "EMAIL" ]]; then
+          if [[ -n "$TOKEN" && -n "$EMAIL" ]]; then
             echo "have_coverity_token=yes" >> $GITHUB_ENV
           fi
 
@@ -26,7 +26,9 @@ jobs:
           persist-credentials: false
 
       - if: env.have_coverity_token
-        uses: $/.github/actions/setup
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          use-cache: false
 
       - if: env.have_coverity_token
         name: Download Coverity
@@ -38,16 +40,9 @@ jobs:
           TOKEN: ${{ secrets.COVERITY_SCAN_TOKEN }}
 
       - if: env.have_coverity_token
-        name: Build dependencies
-        run: make deps
-
-      - if: env.have_coverity_token
-        uses: $/.github/actions/cache-save
-
-      - if: env.have_coverity_token
         name: Build/scan neovim
         run: |
-          env PATH=$(pwd)/cov-scan/bin:$PATH cov-build --dir cov-int make
+          env PATH=$(pwd)/cov-scan/bin:$PATH cov-build --dir cov-int zig build nvim_bin
 
       - if: env.have_coverity_token
         name: Submit results

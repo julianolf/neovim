@@ -22,7 +22,7 @@ jobs:
   freebsd:
     name: FreeBSD
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -35,18 +35,16 @@ jobs:
           disable-cache: true
           prepare: |
             set -e
-            pkg install -y cmake gmake ninja unzip wget python git
             .github/scripts/install_zig.sh
           run: |
             set -e
-            gmake deps
-            gmake CMAKE_EXTRA_FLAGS="-DCI_BUILD=ON" nvim
-            ./build/bin/nvim --version
+            zig build nvim_bin
+            ./zig-out/bin/nvim --version
 
   openbsd:
     name: OpenBSD
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -59,10 +57,10 @@ jobs:
           disable-cache: true
           prepare: |
             set -e
-            pkg_add -I cmake gmake ninja git xz
+            pkg_add -I libiconv xz
             .github/scripts/install_zig.sh
           run: |
             set -e
-            gmake deps
-            gmake CMAKE_EXTRA_FLAGS="-DCI_BUILD=ON" nvim
-            ./build/bin/nvim --version
+            # libiconv installs into /usr/local.
+            zig build nvim_bin --search-prefix /usr/local
+            ./zig-out/bin/nvim --version
