@@ -159,10 +159,13 @@ jobs:
           - runner: windows-11-arm
             arch: arm64
             archive_name: nvim-win-arm64
+            # zig 0.17.1 std fails to compile aarch64 msvc libs with safety
+            # checks on (SelfInfo @ptrCast alignment), so no ReleaseSafe.
+            optimize: ReleaseFast
     runs-on: ${{ matrix.runner }}
     env:
       ARCHIVE_NAME: ${{ matrix.archive_name }}
-      ZIG_OPTIMIZE: ${{ needs.setup.outputs.optimize }}
+      ZIG_OPTIMIZE: ${{ matrix.optimize || needs.setup.outputs.optimize }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
