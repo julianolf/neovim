@@ -560,6 +560,11 @@ pub fn build(b: *std.Build) !void {
         // iconv isn't part of libc there (OpenBSD: the libiconv package).
         nvim_mod.linkSystemLibrary("iconv", .{});
     }
+    switch (target.result.os.tag) {
+        // backtrace() is in libexecinfo there.
+        .freebsd, .openbsd, .netbsd, .dragonfly => nvim_mod.linkSystemLibrary("execinfo", .{}),
+        else => {},
+    }
     if (sys_opts.utf8proc) {
         nvim_mod.linkSystemLibrary("utf8proc", .{});
     } else if (utf8proc) |dep| {
