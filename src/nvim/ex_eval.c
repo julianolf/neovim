@@ -98,22 +98,6 @@ static void discard_pending_return(typval_T *p)
 // (even if a try conditional is active).
 static bool cause_abort = false;
 
-/// @return  true when immediately aborting on error, or when an interrupt
-///          occurred or an exception was thrown but not caught.
-///
-/// Use for ":{range}call" to check whether an aborted function that does not
-/// handle a range itself should be called again for the next line in the range.
-/// Also used for cancelling expression evaluation after a function call caused
-/// an immediate abort.  Note that the first emsg() call temporarily resets
-/// "force_abort" until the throw point for error messages has been reached.
-/// That is, during cancellation of an expression evaluation after an aborting
-/// function call or due to a parsing error, aborting() always returns the same
-/// value. "got_int" is also set by calling interrupt().
-bool aborting(void)
-{
-  return (did_emsg && force_abort) || got_int || did_throw;
-}
-
 /// The value of "force_abort" is temporarily reset by the first emsg() call
 /// during an expression evaluation, and "cause_abort" is used instead.  It might
 /// be necessary to restore "force_abort" even before the throw point for the
@@ -123,15 +107,6 @@ void update_force_abort(void)
   if (cause_abort) {
     force_abort = true;
   }
-}
-
-/// @return  true if a command with a subcommand resulting in "retcode" should
-/// abort the script processing.  Can be used to suppress an autocommand after
-/// execution of a failing subcommand as long as the error message has not been
-/// displayed and actually caused the abortion.
-bool should_abort(int retcode)
-{
-  return (retcode == FAIL && trylevel != 0 && !emsg_silent) || aborting();
 }
 
 /// @return  true if a function with the "abort" flag should not be considered

@@ -60,21 +60,33 @@ pub fn addSteps(
     const lintdocurls = b.step("lintdocurls", "Validate help files and their URLs");
     lintdocurls.dependOn(&nvimGen(b, nvim_exe_install, parsers, &.{ "scripts/lintdoc.lua", "true" }).step);
 
-    const lint_all = b.step("lint", "Run lintc, lintlua, lintsh and lintquery");
+    const lintzig = b.step("lintzig", "Check formatting of Zig source with zig fmt");
+    lintzig.dependOn(&b.addFmt(.{ .paths = &zig_paths(b), .check = true }).step);
+
+    const lint_all = b.step("lint", "Run lintc, lintlua, lintsh, lintquery and lintzig");
     lint_all.dependOn(lintc);
     lint_all.dependOn(lintlua);
     lint_all.dependOn(lintsh);
     lint_all.dependOn(lintquery);
+    lint_all.dependOn(lintzig);
 
     const formatlua = b.step("formatlua", "Format Lua source with stylua");
     stylua(b, formatlua, false);
     const formatquery = b.step("formatquery", "Format tree-sitter queries with ts_query_ls");
     tsQueryLs(b, formatquery, parsers, false);
 
-    const format = b.step("format", "Run formatc, formatlua and formatquery");
+    const formatzig = b.step("formatzig", "Format Zig source with zig fmt");
+    formatzig.dependOn(&b.addFmt(.{ .paths = &zig_paths(b) }).step);
+
+    const format = b.step("format", "Run formatc, formatlua, formatquery and formatzig");
     format.dependOn(formatc);
     format.dependOn(formatlua);
     format.dependOn(formatquery);
+    format.dependOn(formatzig);
+}
+
+fn zig_paths(b: *std.Build) [5]std.Build.LazyPath {
+    return .{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("test"), b.path("runtime/gen_runtime.zig") };
 }
 
 /// Mark a run step as always running in the source tree (it reads or writes source files that

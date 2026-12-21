@@ -512,6 +512,17 @@ pub fn build(b: *std.Build) !void {
         .thread => nvim_mod.sanitize_thread = true,
     };
 
+    // Zig code linked into nvim (src/nvim/root.zig).
+    const nvim_zig_mod = b.createModule(.{
+        .root_source_file = b.path("src/nvim/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    if (sanitize == .thread) nvim_zig_mod.sanitize_thread = true;
+    const nvim_zig = b.addLibrary(.{ .linkage = .static, .name = "nvim_zig", .root_module = nvim_zig_mod });
+    nvim_mod.linkLibrary(nvim_zig);
+
     const nvim_exe = if (is_wasm) b.addLibrary(.{
         .linkage = .static,
         .name = "nvim",
@@ -646,6 +657,7 @@ pub fn build(b: *std.Build) !void {
 
         emcc.addArg("-Wl,--whole-archive");
         emcc.addFileArg(nvim_exe.getEmittedBin());
+        emcc.addFileArg(nvim_zig.getEmittedBin());
         if (lua) |l| emcc.addFileArg(l.getEmittedBin());
         if (libuv) |uv| emcc.addFileArg(uv.getEmittedBin());
         if (libluv) |luv| emcc.addFileArg(luv.getEmittedBin());
@@ -875,6 +887,16 @@ pub fn build(b: *std.Build) !void {
         parser_deps,
     );
     doc.addSteps(b, nvim_exe_install, parser_deps, eval_funcs_metadata, gen_runtime);
+
+    // Tests of the Zig code linked into nvim; also part of unittest.
+    const zig_tests = b.addTest(.{ .name = "nvim_zig", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/nvim/root.zig"),
+        .target = b.graph.host,
+        .optimize = optimize,
+    }) });
+    const zigtest = b.step("zigtest", "run Zig unit tests");
+    zigtest.dependOn(&b.addRunArtifact(zig_tests).step);
+    if (b.top_level_steps.get("unittest")) |unittest| unittest.step.dependOn(zigtest);
 
     // compile_commands.json for clangd, with the flags and include paths clang-tidy uses
     const compile_commands = b.step("compile_commands", "Write compile_commands.json to the source root");

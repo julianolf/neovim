@@ -738,6 +738,37 @@ if(STATIC_BUILD)
 endif()
 target_link_libraries(nvim_bin PRIVATE main_lib PUBLIC libuv)
 
+# Zig code linked into nvim (src/nvim/root.zig). Built with zig until CMake is removed.
+find_program(ZIG_PRG zig REQUIRED)
+file(GLOB NVIM_ZIG_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.zig)
+set(NVIM_ZIG_LIB ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}nvim_zig${CMAKE_STATIC_LIBRARY_SUFFIX})
+if(MSVC)
+  set(NVIM_ZIG_TARGET x86_64-windows-msvc)
+elseif(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+  set(NVIM_ZIG_TARGET native-macos.${CMAKE_OSX_DEPLOYMENT_TARGET})
+else()
+  set(NVIM_ZIG_TARGET native)
+endif()
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  set(NVIM_ZIG_OPTIMIZE Debug)
+else()
+  set(NVIM_ZIG_OPTIMIZE ReleaseFast)
+endif()
+if(NOT WIN32)
+  set(NVIM_ZIG_PIC -fPIC)
+endif()
+add_custom_command(OUTPUT ${NVIM_ZIG_LIB}
+  COMMAND ${ZIG_PRG} build-lib ${CMAKE_CURRENT_SOURCE_DIR}/root.zig
+    -target ${NVIM_ZIG_TARGET} -O ${NVIM_ZIG_OPTIMIZE} ${NVIM_ZIG_PIC}
+    --name nvim_zig --cache-dir ${CMAKE_BINARY_DIR}/zig-cache -femit-bin=${NVIM_ZIG_LIB}
+  DEPENDS ${NVIM_ZIG_SOURCES}
+  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+  COMMENT "Building Zig code"
+  VERBATIM)
+add_custom_target(nvim_zig DEPENDS ${NVIM_ZIG_LIB})
+add_dependencies(nvim_bin nvim_zig)
+target_link_libraries(nvim_bin PRIVATE ${NVIM_ZIG_LIB})
+
 install_helper(TARGETS nvim_bin)
 if(MSVC)
   install(FILES $<TARGET_PDB_FILE:nvim_bin> DESTINATION ${CMAKE_INSTALL_BINDIR} OPTIONAL)
