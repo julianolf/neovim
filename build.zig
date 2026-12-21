@@ -809,6 +809,15 @@ pub fn build(b: *std.Build) !void {
     xxd_exe.root_module.addCSourceFile(.{ .file = b.path("src/xxd/xxd.c") });
     test_deps.dependOn(&b.addInstallArtifact(xxd_exe, .{}).step);
 
+    // Windows installs ship tee, xxd and the win32yank clipboard tool next to nvim.
+    if (is_windows) {
+        install.dependOn(&b.addInstallArtifact(tee_exe, .{}).step);
+        install.dependOn(&b.addInstallArtifact(xxd_exe, .{}).step);
+        if (b.lazyDependency("win32yank", .{})) |dep| {
+            install.dependOn(&b.addInstallBinFile(dep.path("win32yank.exe"), "win32yank.exe").step);
+        }
+    }
+
     const parser_deps = b.step("parsers", "build tree-sitter parsers");
     test_runtime_install.step.dependOn(parser_deps);
     install.dependOn(parser_deps);
