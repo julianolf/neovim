@@ -52,7 +52,7 @@ pub fn build_nlua0(
         if (libluv) |luv| {
             mod.linkLibrary(luv);
         } else {
-            mod.linkSystemLibrary("luv", .{});
+            mod.linkSystemLibrary("libluv", .{});
         }
 
         mod.addOptions("options", options);
@@ -125,7 +125,7 @@ pub fn build_libluv(
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
     lua: ?*std.Build.Step.Compile,
-    libuv: *std.Build.Step.Compile,
+    libuv: ?*std.Build.Step.Compile,
     use_luajit: bool,
 ) !*std.Build.Step.Compile {
     const upstream = b.lazyDependency("luv", .{});
@@ -146,7 +146,11 @@ pub fn build_libluv(
         const system_lua_lib = if (use_luajit) "luajit" else "lua5.1";
         root_module.linkSystemLibrary(system_lua_lib, .{});
     }
-    root_module.linkLibrary(libuv);
+    if (libuv) |uv| {
+        root_module.linkLibrary(uv);
+    } else {
+        root_module.linkSystemLibrary("libuv", .{});
+    }
 
     if (upstream) |dep| {
         root_module.addIncludePath(dep.path("src"));

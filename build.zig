@@ -28,6 +28,7 @@ pub const SystemIntegrationOptions = packed struct {
     unibilium: bool,
     utf8proc: bool,
     uv: bool,
+    luv: bool,
     libghostty: bool,
 };
 
@@ -108,6 +109,7 @@ pub fn build(b: *std.Build) !void {
         .unibilium = b.systemIntegrationOption("unibilium", .{}),
         .utf8proc = b.systemIntegrationOption("utf8proc", .{}),
         .uv = b.systemIntegrationOption("uv", .{}),
+        .luv = b.systemIntegrationOption("luv", .{}),
         .libghostty = b.systemIntegrationOption("libghostty", .{}),
     };
     const ci_build = b.option(bool, "ci-build", "CI build") orelse false;
@@ -164,27 +166,27 @@ pub fn build(b: *std.Build) !void {
 
             if (emscripten_libc_path) |lp| libuv.?.setLibCFile(lp);
             addEmscriptenIncludes(emscripten_include, libuv.?);
-
-            libluv = try build_lua.build_libluv(b, target, optimize, lua, libuv.?, use_luajit);
-
-            if (libluv) |luv| addEmscriptenIncludes(emscripten_include, luv);
-
-            libluv_host = if (cross_compiling) libluv_host: {
-                const libuv_dep_host = b.lazyDependency("libuv", .{
-                    .target = target_host,
-                    .optimize = optimize_host,
-                });
-                const libuv_host = libuv_dep_host.?.artifact("uv");
-                break :libluv_host try build_lua.build_libluv(
-                    b,
-                    target_host,
-                    optimize_host,
-                    ziglua_host.artifact("lua"),
-                    libuv_host,
-                    host_use_luajit,
-                );
-            } else libluv;
         }
+    }
+    if (!sys_opts.luv and (sys_opts.uv or libuv != null)) {
+        libluv = try build_lua.build_libluv(b, target, optimize, lua, libuv, use_luajit);
+
+        if (libluv) |luv| addEmscriptenIncludes(emscripten_include, luv);
+
+        libluv_host = if (cross_compiling) libluv_host: {
+            const libuv_dep_host = b.lazyDependency("libuv", .{
+                .target = target_host,
+                .optimize = optimize_host,
+            }) orelse return;
+            break :libluv_host try build_lua.build_libluv(
+                b,
+                target_host,
+                optimize_host,
+                ziglua_host.artifact("lua"),
+                libuv_dep_host.artifact("uv"),
+                host_use_luajit,
+            );
+        } else libluv;
     }
 
     const iconv = if (is_windows) b.lazyDependency("libiconv", .{
@@ -444,10 +446,13 @@ pub fn build(b: *std.Build) !void {
     }
     if (sys_opts.uv) {
         try appendSystemIncludePath(b, &unittest_include_path, "libuv");
+    } else if (libuv) |compile| {
+        try unittest_include_path.append(b.allocator, compile.getEmittedIncludeTree());
+    }
+    if (sys_opts.luv) {
         try appendSystemIncludePath(b, &unittest_include_path, "libluv");
-    } else {
-        if (libuv) |compile| try unittest_include_path.append(b.allocator, compile.getEmittedIncludeTree());
-        if (libluv) |compile| try unittest_include_path.append(b.allocator, compile.getEmittedIncludeTree());
+    } else if (libluv) |compile| {
+        try unittest_include_path.append(b.allocator, compile.getEmittedIncludeTree());
     }
     if (sys_opts.utf8proc) {
         try appendSystemIncludePath(b, &unittest_include_path, "libutf8proc");
@@ -541,10 +546,13 @@ pub fn build(b: *std.Build) !void {
     }
     if (sys_opts.uv) {
         nvim_mod.linkSystemLibrary("libuv", .{});
+    } else if (libuv) |compile| {
+        nvim_mod.linkLibrary(compile);
+    }
+    if (sys_opts.luv) {
         nvim_mod.linkSystemLibrary("libluv", .{});
-    } else {
-        if (libuv) |compile| nvim_mod.linkLibrary(compile);
-        if (libluv) |compile| nvim_mod.linkLibrary(compile);
+    } else if (libluv) |compile| {
+        nvim_mod.linkLibrary(compile);
     }
     if (iconv) |dep| {
         nvim_mod.linkLibrary(dep.artifact("iconv"));
