@@ -1,3 +1,4 @@
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,18 @@
 
 uv_tty_t tty;
 uv_tty_t tty_out;
+
+// Writes a message to stderr in one piece. stderr is fully buffered (see main()): an unbuffered
+// stderr in some C libraries (MinGW) writes formatted output in parts, and a reader of the pty
+// then gets only the first character.
+static void say(const char *fmt, ...)
+{
+  va_list ap;
+  va_start(ap, fmt);
+  vfprintf(stderr, fmt, ap);
+  va_end(ap);
+  fflush(stderr);
+}
 
 bool owns_tty(void);  // silence -Wmissing-prototypes
 bool owns_tty(void)
@@ -47,7 +60,7 @@ static void sig_handler(int signum)
   case SIGWINCH: {
     int width, height;
     uv_tty_get_winsize(&tty, &width, &height);
-    fprintf(stderr, "rows: %d, cols: %d\n", height, width);
+    say("rows: %d, cols: %d\n", height, width);
     return;
   }
   case SIGHUP:
@@ -64,7 +77,7 @@ static void sigwinch_cb(uv_signal_t *handle, int signum)
 {
   int width, height;
   uv_tty_get_winsize(&tty_out, &width, &height);
-  fprintf(stderr, "rows: %d, cols: %d\n", height, width);
+  say("rows: %d, cols: %d\n", height, width);
 }
 #endif
 
@@ -116,35 +129,37 @@ static void read_cb(uv_stream_t *stream, ssize_t cnt, const uv_buf_t *buf)
   if (*interrupted >= 2) {
     uv_walk(uv_default_loop(), walk_cb, NULL);
   } else if (*interrupted == 1) {
-    fprintf(stderr, "interrupt received, press again to exit\n");
+    say("interrupt received, press again to exit\n");
   }
 }
 
 static void prepare_cb(uv_prepare_t *handle)
 {
-  fprintf(stderr, "tty ready\n");
+  say("tty ready\n");
   uv_prepare_stop(handle);
 }
 
 int main(int argc, char **argv)
 {
+  setvbuf(stderr, NULL, _IOFBF, BUFSIZ);
+
   if (!owns_tty()) {
-    fprintf(stderr, "process does not own the terminal\n");
+    say("process does not own the terminal\n");
     exit(2);
   }
 
   if (!is_terminal(stdin)) {
-    fprintf(stderr, "stdin is not a terminal\n");
+    say("stdin is not a terminal\n");
     exit(2);
   }
 
   if (!is_terminal(stdout)) {
-    fprintf(stderr, "stdout is not a terminal\n");
+    say("stdout is not a terminal\n");
     exit(2);
   }
 
   if (!is_terminal(stderr)) {
-    fprintf(stderr, "stderr is not a terminal\n");
+    say("stderr is not a terminal\n");
     exit(2);
   }
 
