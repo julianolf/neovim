@@ -25,12 +25,9 @@ pub fn testStep(b: *std.Build, kind: []const u8, nvim_bin: *std.Build.Step.Compi
     test_step.addPrefixedFileArg("--lpath=", config_dir.path(b, "?.lua")); // FULING: not a real file but works anyway?
     test_step.addArg(b.fmt("--default-path=./test/{s}", .{kind}));
     test_step.addPassthruArgs();
-
-    const env = test_step.getEnvMap();
-    try env.put("NVIM_TEST", "1");
-    // Test runner should use the runtime from the build, not the system install (if any).
-    const runtime = try b.root.join(b.graph.arena, "runtime");
-    try env.put("VIMRUNTIME", try runtime.toString(b.graph.arena));
+    // No environ_map: it would freeze the environment into the cached configure result, and
+    // test/runner.lua reads TEST_FILE, TEST_JOBS, etc. at run time. The runner sets NVIM_TEST and
+    // VIMRUNTIME itself.
 
     return test_step;
 }

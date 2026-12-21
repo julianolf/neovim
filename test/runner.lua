@@ -276,6 +276,7 @@ if _G.arg[1] and vim.startswith(_G.arg[1], '-P') then
   -- some tests expect absolute paths
   build_dir = vim.fs.normalize(vim.fs.abspath(string.sub(table.remove(_G.arg, 1), 3)))
   init_build_dir(build_dir, group and ('_%s'):format(group) or '')
+  vim.env.NVIM_TEST = '1' -- Nvim's own tests: lets Nvim detect that it runs in a test.
   args[#args + 1] = '-P' .. build_dir
 end
 local xdg_dir, run_dir --- @type string?, string?
@@ -304,6 +305,31 @@ end
 -- forever for an RPC response.
 if vim.v.servername ~= '' then
   assert(vim.fn.serverstop(vim.v.servername) == 1)
+end
+
+-- Test selection from the environment, e.g. `TEST_FILE=test/functional/foo_spec.lua zig build
+-- functionaltest`. Cleared so that runners spawned by tests don't inherit it.
+if not group then
+  local env_args = vim.split(vim.env.TEST_ARGS or '', '%s+', { trimempty = true })
+  for _, v in ipairs({
+    { 'TEST_TAG', '--tags' },
+    { 'TEST_FILTER', '--filter' },
+    { 'TEST_FILTER_OUT', '--filter-out' },
+  }) do
+    if (vim.env[v[1]] or '') ~= '' then
+      env_args[#env_args + 1] = ('%s=%s'):format(v[2], vim.env[v[1]])
+    end
+  end
+  local file = vim.env.TEST_FILE or ''
+  if file ~= '' then
+    -- Tests run from the repo root.
+    local prefix = root .. '/'
+    env_args[#env_args + 1] = vim.startswith(file, prefix) and file:sub(#prefix + 1) or file
+  end
+  vim.list_extend(_G.arg, env_args)
+  for _, name in ipairs({ 'TEST_ARGS', 'TEST_TAG', 'TEST_FILTER', 'TEST_FILTER_OUT', 'TEST_FILE' }) do
+    vim.env[name] = nil
+  end
 end
 
 -- Parallel test groups need per-group dirs (-P, -X), and don't nest.
