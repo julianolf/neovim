@@ -573,6 +573,8 @@ pub fn build(b: *std.Build) !void {
 
     var unit_test_sources = try std.ArrayList([]u8).initCapacity(b.allocator, 10);
     if (support_unittests) {
+        // Reconfigure when a fixture is added or removed.
+        b.dependOnDirectoryMetadata(b.path("test/unit/fixtures"));
         var unit_test_fixtures = try src_dir.openDir(io, "test/unit/fixtures/", .{ .iterate = true });
         defer unit_test_fixtures.close(io);
         var it = unit_test_fixtures.iterateAssumeFirstIteration();
