@@ -30,8 +30,8 @@
             .lazy = true,
         },
         .libuv = .{
-            .url = "git+https://github.com/allyourcodebase/libuv#88bb15e5f2a0843f8dbb45b79bcaa76e91d8ee26",
-            .hash = "libuv-1.53.0-htqqv6ltAAB9F26lEJAp4KqL6xAmkUlRxenqnasabf0E",
+            .url = "git+https://github.com/allyourcodebase/libuv#20d7e88ae35abcd0256dcbbe081064cbd4794bb3",
+            .hash = "libuv-1.53.0-htqqv09uAAARV-6ZqCVoCzfQ9y0UnGaUXEnkcmgbWgCW",
             .lazy = true,
         },
         .utf8proc = .{
