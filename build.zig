@@ -108,6 +108,7 @@ pub fn build(b: *std.Build) !void {
         .libghostty = b.systemIntegrationOption("libghostty", .{}),
     };
     const ci_build = b.option(bool, "ci-build", "CI build") orelse false;
+    const sanitize = b.option(enum { undefined, thread }, "sanitize", "Build nvim with a sanitizer: undefined (UBSan, already on in Debug) or thread (TSan)");
 
     const ghostty = if (sys_opts.libghostty) null else b.lazyDependency("ghostty", .{
         .target = target,
@@ -505,6 +506,10 @@ pub fn build(b: *std.Build) !void {
         .optimize = optimize,
         .link_libc = true,
     });
+    if (sanitize) |s| switch (s) {
+        .undefined => nvim_mod.sanitize_c = .full,
+        .thread => nvim_mod.sanitize_thread = true,
+    };
 
     const nvim_exe = if (is_wasm) b.addLibrary(.{
         .linkage = .static,
@@ -756,6 +761,7 @@ pub fn build(b: *std.Build) !void {
         b.installFile("runtime/org.neovim.nvim.desktop", "share/applications/org.neovim.nvim.desktop");
     }
     b.installFile("runtime/nvim.png", "share/icons/hicolor/128x128/apps/nvim.png");
+    b.installFile("src/man/nvim.1", "share/man/man1/nvim.1");
 
     test_deps.dependOn(test_fixture(b, "shell-test", false, false, null, target, optimize, &flags));
     test_deps.dependOn(test_fixture(b, "tty-test", true, sys_opts.uv, libuv, target, optimize, &flags));
@@ -866,6 +872,20 @@ pub fn build(b: *std.Build) !void {
         parser_deps,
     );
     doc.addSteps(b, nvim_exe_install, parser_deps, eval_funcs_metadata, gen_runtime);
+
+    // compile_commands.json for clangd, with the flags and include paths clang-tidy uses
+    const compile_commands = b.step("compile_commands", "Write compile_commands.json to the source root");
+    const cdb = b.addRunArtifact(nlua0);
+    cdb.addFileArg(b.path("src/gen/gen_compile_commands.lua"));
+    const cdb_out = cdb.addOutputFileArg("compile_commands.json");
+    cdb.addArg(try b.root.toString(b.graph.arena));
+    cdb.addArgs(&flags);
+    for (unittest_include_path.items) |lp| cdb.addPrefixedDirectoryArg("-I", lp);
+    cdb.addArg("--");
+    for (nvim_sources.items) |s| cdb.addFileArg(b.path(b.fmt("src/nvim/{s}", .{s.name})));
+    const cdb_update = b.addUpdateSourceFiles();
+    cdb_update.addCopyFileToSource(cdb_out, "compile_commands.json");
+    compile_commands.dependOn(&cdb_update.step);
 }
 
 pub fn test_fixture(

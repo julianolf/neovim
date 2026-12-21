@@ -42,6 +42,11 @@ pub fn test_steps(b: *std.Build, nvim_bin: *std.Build.Step.Compile, depend_on: *
     const functionaltest_step = b.step("functionaltest", "run functional tests");
     functionaltest_step.dependOn(&functional_tests.step);
 
+    const benchmarks = try testStep(b, "benchmark", nvim_bin, config_dir, null);
+    benchmarks.step.dependOn(depend_on);
+    const benchmark_step = b.step("benchmark", "run benchmarks");
+    benchmark_step.dependOn(&benchmarks.step);
+
     if (unit_paths) |paths| {
         const unit_tests = try testStep(b, "unit", nvim_bin, config_dir, paths);
         unit_tests.step.dependOn(depend_on);
