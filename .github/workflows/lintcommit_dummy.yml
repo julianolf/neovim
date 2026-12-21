@@ -1,5 +1,5 @@
 # Dummy workflow of lintcommit.yml. lintcommit is a required check, but it's
-# only designed to work on master. Since required checks are always required to
+# only designed to work on main. Since required checks are always required to
 # run, we can essentially "skip" the lintcommit on release branches with this
 # dummy check that automatically passes.
 name: lintcommit_dummy

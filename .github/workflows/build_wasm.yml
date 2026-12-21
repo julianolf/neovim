@@ -3,7 +3,7 @@ name: nvim.wasm build
 on:
   pull_request:
     branches:
-      - 'master'
+      - 'main'
       - 'release-[0-9]+.[0-9]+'
     paths:
       - 'build.zig'

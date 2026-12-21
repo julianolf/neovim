@@ -2,11 +2,11 @@ name: test
 on:
   push:
     branches:
-      - 'master'
+      - 'main'
       - 'release-[0-9]+.[0-9]+'
   pull_request:
     branches:
-      - 'master'
+      - 'main'
       - 'release-[0-9]+.[0-9]+'
   workflow_dispatch:
 
@@ -299,8 +299,11 @@ jobs:
 
   zig-build-windows:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 60
     name: windows zig
+    env:
+      TEST_JOBS: 3
+      TEST_TIMEOUT: 600 # Per test group.
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -319,8 +322,14 @@ jobs:
       - run: zig build test_nlua0
       - run: zig build nvim_bin
       - run: ./zig-out/bin/nvim --version
-      # TODO: support entire test suite
-      - run: zig build functionaltest -- test/functional/api/buffer_spec.lua
+      - name: functionaltest
+        run: |
+          $ErrorActionPreference = 'Continue'
+          # Keep an MSYS process (Git's usr/bin) alive, so the MSYS runtime initializes its shared
+          # state only once. Else a test that kills an MSYS process during that init (CTRL-C) can
+          # make the next one stall 15s and die: "fatal error - add_item (...) failed, errno 1".
+          Start-Process -WindowStyle Hidden (Get-Command sleep.exe).Source infinity
+          zig build functionaltest
 
   windows:
     uses: $/.github/workflows/test_windows.yml
