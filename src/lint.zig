@@ -36,8 +36,26 @@ pub fn addSteps(
     lintc.dependOn(lintc_uncrustify);
     const lintc_clint = addLintcClintStep(b, nvim_exe_install, lint_sources, ci_build);
     lintc.dependOn(lintc_clint);
-    const lintc_clang_tidy = try addLintcClangtidyStep(b, nvim_exe_install, target, lint_sources, include_path, flags);
+    const lintc_clang_tidy = b.step("lintc-clang-tidy", "Lint C source with clang-tidy");
+    try clangTidy(b, lintc_clang_tidy, nvim_exe_install, target, lint_sources, include_path, flags, &.{});
     lintc.dependOn(lintc_clang_tidy);
+    // Static analysis is too slow for lintc; CI runs it as its own job.
+    const clang_analyzer = b.step("clang-analyzer", "Run the clang static analyzer on C source");
+    const analyzer_checks = b.fmt("--checks=-*,clang-analyzer-*,{s}{s}", .{
+        // To be enabled one by one once their warnings are fixed.
+        "-clang-analyzer-core.FixedAddressDereference," ++
+            "-clang-analyzer-core.NullDereference," ++
+            "-clang-analyzer-core.UndefinedBinaryOperatorResult," ++
+            "-clang-analyzer-core.uninitialized.Assign," ++
+            "-clang-analyzer-optin.core.EnumCastOutOfRange," ++
+            "-clang-analyzer-optin.performance.Padding," ++
+            "-clang-analyzer-security.ArrayBound," ++
+            "-clang-analyzer-security.insecureAPI.strcpy," ++
+            "-clang-analyzer-unix.StdCLibraryFunctions," ++
+            "-clang-analyzer-unix.Stream",
+        if (target.result.os.tag.isDarwin()) ",-clang-analyzer-core.NonNullParamChecker" else "",
+    });
+    try clangTidy(b, clang_analyzer, nvim_exe_install, target, lint_sources, include_path, flags, &.{analyzer_checks});
     const formatc = try addFormatcStep(b, lint_sources);
 
     const lintlua = b.step("lintlua", "Check formatting of Lua source with stylua");
@@ -203,15 +221,16 @@ fn addLintcUncrustifyStep(
     return lintc_uncrustify;
 }
 
-fn addLintcClangtidyStep(
+fn clangTidy(
     b: *std.Build,
+    step: *std.Build.Step,
     nvim_exe_install: *std.Build.Step.InstallArtifact,
     target: std.Build.ResolvedTarget,
     lint_sources: std.ArrayList([]const u8),
     include_path: []std.Build.LazyPath,
     flags: []const []const u8,
-) !*std.Build.Step {
-    const lintc_clang_tidy = b.step("lintc-clang-tidy", "Lint C source with clang-tidy");
+    args: []const []const u8,
+) !void {
     var exclusions: std.ArrayList([]const u8) = try .initCapacity(b.allocator, 0);
     defer exclusions.deinit(b.allocator);
     try exclusions.appendSlice(b.allocator, &.{
@@ -241,13 +260,13 @@ fn addLintcClangtidyStep(
         run.step.dependOn(&nvim_exe_install.step);
         run.addFileArg(b.path(file));
         run.addArg("--quiet");
+        run.addArgs(args);
         run.addArg("--"); // below are like compile command flags:
         for (flags) |f| run.addArg(f);
         for (include_path) |lp| run.addPrefixedDirectoryArg("-I", lp);
         run.expectStdOutEqual("");
-        lintc_clang_tidy.dependOn(&run.step);
+        step.dependOn(&run.step);
     }
-    return lintc_clang_tidy;
 }
 
 fn addLintcClintStep(
