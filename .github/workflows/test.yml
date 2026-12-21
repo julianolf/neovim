@@ -108,6 +108,10 @@ jobs:
         name: lintquery
         run: zig build lintquery
 
+      - if: success() || failure() && steps.abort_job.outputs.status == 'success'
+        name: lintzig
+        run: zig build lintzig
+
   clang-analyzer:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
@@ -119,16 +123,10 @@ jobs:
           persist-credentials: false
 
       - uses: $/.github/actions/setup
-      - name: Build third-party deps
-        run: |
-          cmake -S cmake.deps --preset ci
-          cmake --build .deps
-          cmake --preset ci
-      - uses: $/.github/actions/cache-save
-      - run: cmake --build build --target clang-analyzer
+      - run: zig build clang-analyzer
 
   posix:
-    name: ${{ matrix.build.os }} ${{ matrix.build.flavor }} ${{ matrix.build.cc }} ${{ matrix.test }}
+    name: ${{ matrix.build.os }} ${{ matrix.build.flavor }} ${{ matrix.test }}
     strategy:
       fail-fast: false
       matrix:
@@ -139,11 +137,12 @@ jobs:
         # or if github introduces a wildcard for required checks in the future.
         build:
           [
-            { runner: ubuntu-24.04, os: ubuntu, flavor: tsan, cc: clang, flags: -D ENABLE_TSAN=ON },
-            { runner: ubuntu-24.04, os: ubuntu, flavor: release, cc: gcc, flags: -D CMAKE_BUILD_TYPE=Release },
-            { runner: ubuntu-24.04-arm, os: ubuntu, flavor: arm, cc: clang, flags: -D CMAKE_BUILD_TYPE=RelWithDebInfo },
-            { runner: macos-26, os: macos, flavor: arm, cc: clang, flags: -D CMAKE_FIND_FRAMEWORK=NEVER, deps_flags: -D CMAKE_FIND_FRAMEWORK=NEVER },
-            { runner: ubuntu-24.04, os: ubuntu, flavor: puc-lua, cc: gcc, deps_flags: -D USE_BUNDLED_LUAJIT=OFF -D USE_BUNDLED_LUA=ON, flags: -D PREFER_LUA=ON },
+            { runner: ubuntu-24.04, os: ubuntu, flavor: debug },
+            { runner: ubuntu-24.04, os: ubuntu, flavor: tsan, opts: -Dsanitize=thread },
+            { runner: ubuntu-24.04, os: ubuntu, flavor: release, opts: -Doptimize=fast },
+            { runner: ubuntu-24.04-arm, os: ubuntu, flavor: arm, opts: -Doptimize=safe },
+            { runner: macos-26, os: macos, flavor: arm },
+            { runner: ubuntu-24.04, os: ubuntu, flavor: puc-lua, opts: -Dluajit=false },
           ]
         test: [unittest, functionaltest]
         exclude:
@@ -152,18 +151,34 @@ jobs:
           - test: unittest
             build: { flavor: puc-lua }
     runs-on: ${{ matrix.build.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
-      CC: ${{ matrix.build.cc }}
+      # Tests need a compiled-in install path; nothing is installed there.
+      OPTS: -Dinstall-path=/usr/ ${{ matrix.build.opts }}
       NVIM_TEST_INTEG: ${{ matrix.build.flavor == 'release' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: $/.github/actions/setup
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          install_flags: "--test"
+          use-cache: false
+      - uses: actions/cache@v6.1.0
+        # zig version = minimum_zig_version (build.zig.zon).
+        with:
+          path: .zig-cache # ZIG_GLOBAL_CACHE_DIR (set by setup-zig).
+          key: ${{ github.job }}-${{ matrix.build.runner }}-${{ matrix.build.flavor }}-${{ hashFiles('build.zig.zon') }}
+
+      - name: Install test deps
+        run: |
+          if [[ $RUNNER_OS == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y locales-all attr libattr1-dev fish gdb inotify-tools xdg-utils
+          else
+            brew untap aws/tap
+            brew install fish fswatch
+          fi
 
       - name: Create log dir
         run: mkdir -p "$LOG_DIR"
@@ -173,41 +188,39 @@ jobs:
 
       - name: Remove .git directory
         if: ${{ matrix.build.os == 'ubuntu' }}
-        run: cmake -E rm -rf -- .git
-
-      - name: Build third-party deps
-        env:
-          BUILD_DEPS_FLAGS: ${{ matrix.build.deps_flags }}
-        run: |
-          cmake -S cmake.deps --preset ci -D CMAKE_BUILD_TYPE=Debug $BUILD_DEPS_FLAGS
-          cmake --build .deps
-
-      - uses: $/.github/actions/cache-save
+        run: rm -rf .git
 
       - name: Build
-        env:
-          BUILD_FLAGS: ${{ matrix.build.flags }}
         run: |
-          cmake --preset ci -D CMAKE_BUILD_TYPE=Debug -D CMAKE_INSTALL_PREFIX:PATH=$INSTALL_PREFIX $BUILD_FLAGS
-          cmake --build build
+          zig build $OPTS test_nlua0
+          zig build $OPTS nvim_bin
+          ./zig-out/bin/nvim --version
 
       - if: ${{ matrix.test == 'unittest' }}
         name: unittest
         timeout-minutes: 20
-        run: cmake --build build --target unittest
+        run: zig build $OPTS unittest
 
       - if: ${{ matrix.test == 'functionaltest' }}
         name: functionaltest
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           # macOS runners have only 3 vCPUs. tsan already saturates CPU at jobs=2.
           TEST_JOBS: ${{ (matrix.build.os == 'macos' || matrix.build.flavor == 'tsan') && 2 || 3 }}
           TEST_TIMEOUT: 600 # Per test-group.
-        run: cmake --build build --target functionaltest
+        run: zig build $OPTS functionaltest
+
+      # `zig build` uses a lua script for doctags in order to support cross-compiling;
+      # check it matches the builtin generator.
+      - if: ${{ matrix.build.flavor == 'debug' && matrix.test == 'functionaltest' }}
+        name: Compare help tags
+        run: |
+          (cd runtime && ../zig-out/bin/nvim -u NONE -i NONE -e --headless -c "helptags ++t doc" -c quit)
+          diff -u runtime/doc/tags zig-out/runtime/doc/tags
 
       - name: Install
         run: |
-          cmake --install build
+          zig build $OPTS install -p "$INSTALL_PREFIX"
           "$INSTALL_PREFIX/bin/nvim" -V1 --version
           if ! "$INSTALL_PREFIX/bin/nvim" -u NONE -e -c ':help' -c ':qall'; then
             echo "Running ':help' in the installed nvim failed."
@@ -235,67 +248,6 @@ jobs:
       - if: '!cancelled()'
         name: Show logs
         run: cat $(find "$LOG_DIR" -type f)
-
-  # TODO: matrixify
-  zig-build-linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    name: ubuntu zig
-    env:
-      # NB: tests assume there is a chosen install path, but nothing needs to be actually installed
-      OPTS: -Doptimize=safe -Dinstall-path=/usr/
-      TEST_JOBS: 3
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          use-cache: false
-      - uses: actions/cache@v6.1.0
-        # zig version = minimum_zig_version (build.zig.zon).
-        with:
-          path: .zig-cache # ZIG_GLOBAL_CACHE_DIR (set by setup-zig).
-          key: ${{ github.job }}-${{ hashFiles('build.zig.zon') }}
-      - run: sudo apt-get install -y inotify-tools
-
-      - run: zig fmt --check . # run first, otherwise it will descend into zig-pkg..
-      - run: mkdir -p build/ # build/ is used for shared log paths, see global ENV defs
-      - run: zig build $OPTS test_nlua0
-      - run: zig build $OPTS nvim_bin && ./zig-out/bin/nvim --version
-      - run: zig build $OPTS unittest
-      - run: zig build $OPTS functionaltest
-      # `zig build` uses a lua script for doctags in order to support cross-compiling
-      # compare with the builtin generator that they match
-      - run: cd runtime; ../zig-out/bin/nvim -u NONE -i NONE -e --headless -c "helptags ++t doc" -c quit
-      - run: diff -u runtime/doc/tags zig-out/runtime/doc/tags
-
-  zig-build-macos-15:
-    runs-on: macos-15
-    timeout-minutes: 30
-    name: macos zig
-    env:
-      OPTS: -Dinstall-path=/usr/
-      TEST_JOBS: 2
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          use-cache: false
-      - uses: actions/cache@v6.1.0
-        # zig version = minimum_zig_version (build.zig.zon).
-        with:
-          path: .zig-cache # ZIG_GLOBAL_CACHE_DIR (set by setup-zig).
-          key: ${{ github.job }}-${{ hashFiles('build.zig.zon') }}
-
-      - run: mkdir -p build/ # build/ is used for shared log paths, see global ENV defs
-      - run: zig build $OPTS test_nlua0
-      - run: zig build $OPTS nvim_bin && ./zig-out/bin/nvim --version
-      - run: zig build $OPTS functionaltest
 
   zig-build-windows:
     runs-on: windows-2025
@@ -341,39 +293,30 @@ jobs:
 
   with-external-deps:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    env:
-      CC: gcc
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - uses: $/.github/actions/setup
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          use-cache: false
 
       - name: Install dependencies
         run: |
+          sudo apt-get update
           sudo apt-get install -y \
             libluajit-5.1-dev \
             libunibilium-dev \
-            libuv1-dev \
-            lua-filesystem \
-            lua-lpeg \
-            luajit \
-            lua-luv-dev
+            libuv1-dev
             # libtree-sitter-dev \
 
             # Remove comments from packages once we start using these external
-            # dependencies.
-
-      - name: Build third-party deps
-        run: |
-          cmake -S cmake.deps --preset external_deps
-          cmake --build .deps
-
-      - uses: $/.github/actions/cache-save
+            # dependencies. luv stays bundled: Debian's lua-luv-dev is built
+            # against PUC Lua, not LuaJIT.
 
       - name: Build
         run: |
-          cmake --preset ci
-          cmake --build build
+          zig build -fsys=lua -fsys=uv -fsys=unibilium nvim_bin
+          ./zig-out/bin/nvim --version
