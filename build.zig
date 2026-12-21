@@ -548,7 +548,8 @@ pub fn build(b: *std.Build) !void {
     }
     if (iconv) |dep| {
         nvim_mod.linkLibrary(dep.artifact("iconv"));
-    } else if (is_darwin) {
+    } else if (is_darwin or target.result.os.tag == .openbsd) {
+        // iconv isn't part of libc there (OpenBSD: the libiconv package).
         nvim_mod.linkSystemLibrary("iconv", .{});
     }
     if (sys_opts.utf8proc) {
