@@ -919,10 +919,6 @@ function M.skip_fragile(pending_fn, cond)
   return false
 end
 
-function M.translations_enabled()
-  return M.paths.translations_enabled
-end
-
 --- Sorts timing `samples` and prints + returns min/q25/median/q75/max/mean.
 ---
 --- Shared reporter for `test/benchmark/`. Pair it with `M.bench()` (in-process) or `n.bench()`

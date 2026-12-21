@@ -89,7 +89,6 @@
   <url type="faq">https://neovim.io/doc/user/faq.html</url>
   <url type="help">https://neovim.io/doc/</url>
   <url type="donation">https://neovim.io/#sponsor</url>
-  <url type="translate">https://github.com/neovim/neovim/tree/master/src/nvim/po</url>
   <provides>
     <binary>nvim</binary>
     <id>nvim</id>

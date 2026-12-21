@@ -41,7 +41,7 @@ jobs:
             bash -c
             "
             apt-get -y update &&
-            time DEBIAN_FRONTEND=noninteractive apt-get -y install build-essential cmake curl gettext ninja-build locales-all git attr libattr1-dev xdg-utils &&
+            time DEBIAN_FRONTEND=noninteractive apt-get -y install build-essential cmake curl ninja-build locales-all git attr libattr1-dev xdg-utils &&
             useradd --create-home qemuci &&
             chown -R qemuci. . &&
             runuser -u qemuci -- git clone --depth=1 https://github.com/neovim/neovim.git &&

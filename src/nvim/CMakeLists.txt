@@ -38,11 +38,6 @@ target_link_libraries(main_lib INTERFACE
   treesitter
   utf8proc)
 
-if(ENABLE_LIBINTL)
-  find_package(Libintl REQUIRED) # Libintl (not Intl) selects our FindLibintl.cmake script. #8464
-  target_link_libraries(main_lib INTERFACE libintl)
-endif()
-
 if(ENABLE_UNIBILIUM)
   find_package(Unibilium 2.0 REQUIRED)
   target_compile_definitions(nvim_bin PRIVATE HAVE_UNIBILIUM)
@@ -961,7 +956,6 @@ add_dependencies(lintc lintc-clint lintc-uncrustify lintc-clang-tidy)
 # Docs
 #-------------------------------------------------------------------------------
 
-add_subdirectory(po)
 
 add_custom_target(generated-sources DEPENDS
   ${NVIM_GENERATED_FOR_HEADERS}

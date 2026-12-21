@@ -327,8 +327,6 @@ CONVERSION						*charset-conversion*
 Vim will automatically convert from one to another encoding in several places:
 - When reading a file and 'fileencoding' is different from "utf-8"
 - When writing a file and 'fileencoding' is different from "utf-8"
-- When displaying messages and the encoding used for LC_MESSAGES differs from
-  "utf-8" (requires a gettext version that supports this).
 - When reading a Vim script where |:scriptencoding| is different from
   "utf-8".
 Most of these require iconv.  Conversion for reading and writing files may

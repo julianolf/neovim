@@ -17,8 +17,9 @@ The basics are explained in the user manual: |usr_45.txt|.
 ==============================================================================
 1. Messages						*multilang-messages*
 
-Vim picks up the locale from the environment.  In most cases this means Vim
-will use the language that you prefer, unless it's not available.
+Nvim messages are always in English.  Nvim picks up the locale from the
+environment and uses it for character classes, time and date formats and the
+sorting order.
 
 To see a list of supported locale names on your system, look in one of these
 directories (for Unix): >
@@ -92,18 +93,6 @@ use of "-" and "_".
 				Current messages language: de_DE.ISO_8859-1
 				:lang mes en
 <
-
-Message files (vim.mo) have to be placed in "$VIMRUNTIME/lang/xx/LC_MESSAGES",
-where "xx" is the abbreviation of the language (mostly two letters). If you
-write your own translations you need to generate the .po file and convert it
-to a .mo file.
-
-To overrule the automatic choice of the language, set the $LANG variable to
-the language of your choice.  use "en" to disable translations. >
-
-  :let $LANG = 'ja'
-
-(text for Windows by Muraoka Taro)
 
 ==============================================================================
 2. Menus						*multilang-menus*

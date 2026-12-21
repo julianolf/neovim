@@ -9,7 +9,6 @@
 
 #include <locale.h>
 #include <stdbool.h>
-#include <stdio.h>
 
 #include "auto/config.h"
 #include "nvim/ascii_defs.h"
@@ -28,7 +27,6 @@
 #include "nvim/os/lang.h"
 #include "nvim/os/os.h"
 #include "nvim/os/shell.h"
-#include "nvim/path.h"
 #include "nvim/profile.h"
 #include "nvim/vim_defs.h"
 
@@ -125,16 +123,6 @@ void init_locale(void)
   // Make sure strtod() uses a decimal point, not a comma.
   setlocale(LC_NUMERIC, "C");
 #endif
-
-  char localepath[MAXPATHL] = { 0 };
-  snprintf(localepath, sizeof(localepath), "%s", get_vim_var_str(VV_PROGPATH));
-  char *tail = path_tail_with_sep(localepath);
-  *tail = NUL;
-  tail = path_tail(localepath);
-  xstrlcpy(tail, "share/locale",
-           sizeof(localepath) - (size_t)(tail - localepath));
-  bindtextdomain(PROJECT_NAME, localepath);
-  textdomain(PROJECT_NAME);
   TIME_MSG("locale set");
 }
 
@@ -205,13 +193,6 @@ void ex_language(exarg_T *eap)
     if (loc == NULL) {
       semsg(_("E197: Cannot set language to \"%s\""), name);
     } else {
-#ifdef HAVE_NL_MSG_CAT_CNTR
-      // Need to do this for GNU gettext, otherwise cached translations
-      // will be used again.
-      extern int _nl_msg_cat_cntr;  // NOLINT(bugprone-reserved-identifier)
-
-      _nl_msg_cat_cntr++;
-#endif
       // Reset $LC_ALL, otherwise it would overrule everything.
       os_setenv("LC_ALL", "", 1);
 

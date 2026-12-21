@@ -35,7 +35,7 @@ jobs:
           disable-cache: true
           prepare: |
             set -e
-            pkg install -y cmake gmake ninja unzip wget gettext python git
+            pkg install -y cmake gmake ninja unzip wget python git
             .github/scripts/install_zig.sh
           run: |
             set -e
@@ -59,7 +59,7 @@ jobs:
           disable-cache: true
           prepare: |
             set -e
-            pkg_add -I cmake gmake ninja gettext-tools gettext-runtime git xz
+            pkg_add -I cmake gmake ninja git xz
             .github/scripts/install_zig.sh
           run: |
             set -e
