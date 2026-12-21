@@ -948,7 +948,14 @@ pub fn add_ts_parser(
     if (scanner) root_module.addCSourceFile(.{ .file = parser_dir.path(b, "src/scanner.c") });
     root_module.addIncludePath(parser_dir.path(b, "src"));
 
-    return &b.addInstallArtifact(parser, .{ .dest_sub_path = b.fmt("nvim/parser/{s}.so", .{name}) }).step;
+    // nvim looks for parsers in ../lib/nvim/parser relative to its binary. On Windows a DLL would
+    // default to bin/; nvim only loads the library itself, so skip the import lib and PDB.
+    return &b.addInstallArtifact(parser, .{
+        .dest_dir = .{ .override = .lib },
+        .dest_sub_path = b.fmt("nvim/parser/{s}.so", .{name}),
+        .implib_dir = .disabled,
+        .pdb_dir = .disabled,
+    }).step;
 }
 
 pub fn lua_version_info(b: *std.Build) []u8 {
