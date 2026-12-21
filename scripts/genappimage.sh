@@ -26,16 +26,15 @@ APP_DIR="$APP.AppDir"
 # Compile nvim and install it into AppDir
 ########################################################################
 
-# Build and install nvim into the AppImage
-make CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}" DEPS_CMAKE_FLAGS="${DEPS_CMAKE_FLAGS:-}" CMAKE_EXTRA_FLAGS="${CMAKE_EXTRA_FLAGS:-}"
-cmake --install build --prefix="$APP_BUILD_DIR/${APP_DIR}/usr"
+mkdir -p "$APP_BUILD_DIR"
+(cd "$ROOT_DIR" && zig build install -Doptimize="${ZIG_OPTIMIZE:-ReleaseFast}" -p "$APP_BUILD_DIR/${APP_DIR}/usr")
 
 ########################################################################
 # Get helper functions and move to AppDir
 ########################################################################
 
 # App version, used by generate_appimage.
-VERSION=$("$ROOT_DIR"/build/bin/nvim --version | head -n 1 | grep -o 'v.*')
+VERSION=$("$APP_BUILD_DIR/${APP_DIR}/usr/bin/nvim" --version | head -n 1 | grep -o 'v.*')
 export VERSION
 
 cd "$APP_BUILD_DIR" || exit
@@ -86,7 +85,8 @@ export OUTPUT="${OUTPUT:-nvim-linux-$ARCH_OUTPUT.appimage}"
 
 # If it's a release generate the zsync file
 if [ -n "$TAG" ]; then
-  export UPDATE_INFORMATION="gh-releases-zsync|neovim|neovim|$TAG|${OUTPUT}.zsync"
+  REPO="${GITHUB_REPOSITORY:-neovim/neovim}"
+  export UPDATE_INFORMATION="gh-releases-zsync|${REPO%/*}|${REPO#*/}|$TAG|${OUTPUT}.zsync"
 fi
 
 # Generate AppImage.
@@ -96,9 +96,4 @@ fi
 ./linuxdeploy-"$ARCH".AppImage --appdir $APP.AppDir -d "$ROOT_DIR/runtime/$APP.desktop" -i \
 "$ROOT_DIR/runtime/nvim.png" --output appimage
 
-# Moving the final executable to a different folder so it isn't in the
-# way for a subsequent build.
-
-mv "$ROOT_DIR/build/${OUTPUT:-nvim-linux-$ARCH_OUTPUT.appimage}"* "$ROOT_DIR/build/bin"
-
-echo 'genappimage.sh: finished'
+echo "genappimage.sh: finished: $APP_BUILD_DIR/$OUTPUT"

@@ -8,6 +8,11 @@ on:
         description: 'Tag name for release'
         required: false
         default: nightly
+      publish:
+        description: 'Create the GitHub release (false: only build the packages)'
+        type: boolean
+        required: false
+        default: true
   push:
     tags:
       - v[0-9]+.[0-9]+.[0-9]+
@@ -20,24 +25,24 @@ jobs:
   setup:
     runs-on: ubuntu-latest
     outputs:
-      build_type: ${{ steps.build.outputs.build_type }}
+      optimize: ${{ steps.build.outputs.optimize }}
       appimage_tag: ${{ steps.build.outputs.appimage_tag }}
     steps:
-      # Nightly uses RelWithDebInfo while stable uses Release (which disables
-      # asserts). This helps get better debug info from people brave enough to
-      # use the nightly builds.
+      # Nightly uses ReleaseSafe while stable uses ReleaseFast (which disables
+      # safety checks and asserts). This helps get better reports from people
+      # brave enough to use the nightly builds.
       - if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name != 'nightly')
         run: |
-          echo 'CMAKE_BUILD_TYPE=Release' >> $GITHUB_ENV
+          echo 'ZIG_OPTIMIZE=ReleaseFast' >> $GITHUB_ENV
           echo 'APPIMAGE_TAG=latest' >> $GITHUB_ENV
       - if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name == 'nightly')
         run: |
-          echo 'CMAKE_BUILD_TYPE=RelWithDebInfo' >> $GITHUB_ENV
+          echo 'ZIG_OPTIMIZE=ReleaseSafe' >> $GITHUB_ENV
           echo 'APPIMAGE_TAG=nightly' >> $GITHUB_ENV
       - name: Export build information
         id: build
         run: |
-          printf "build_type=${CMAKE_BUILD_TYPE}\n" >> $GITHUB_OUTPUT
+          printf "optimize=${ZIG_OPTIMIZE}\n" >> $GITHUB_OUTPUT
           printf "appimage_tag=${APPIMAGE_TAG}\n" >> $GITHUB_OUTPUT
 
   linux:
@@ -53,7 +58,8 @@ jobs:
             arch: arm64
     runs-on: ${{ matrix.runner }}
     env:
-      CC: ${{ matrix.cc }}
+      ARCH_NAME: ${{ matrix.arch }}
+      ZIG_OPTIMIZE: ${{ needs.setup.outputs.optimize }}
       LDAI_NO_APPSTREAM: 1 # skip checking (broken) AppStream metadata for issues
     outputs:
       version: ${{ steps.build.outputs.version }}
@@ -67,55 +73,42 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
-      - run: ./.github/scripts/install_deps.sh
-      - run: sudo apt-get install -y libfuse2
-
-      - run: echo "CMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}" >> $GITHUB_ENV
-        env:
-          CMAKE_BUILD_TYPE: ${{ needs.setup.outputs.build_type }}
+      - run: sudo apt-get update && sudo apt-get install -y libfuse2
 
       - name: appimage
         env:
           APPIMAGE_TAG: ${{ needs.setup.outputs.appimage_tag }}
-        run:  |
-          ./scripts/genappimage.sh "${APPIMAGE_TAG}"
+        run: ./scripts/genappimage.sh "${APPIMAGE_TAG}"
 
       - name: tar.gz
-        run: cpack --config build/CPackConfig.cmake -G TGZ
+        run: |
+          zig build install -Doptimize="${ZIG_OPTIMIZE}" -p "nvim-linux-${ARCH_NAME}"
+          tar czf "nvim-linux-${ARCH_NAME}.tar.gz" "nvim-linux-${ARCH_NAME}"
       - uses: actions/upload-artifact@v7
         with:
           name: nvim-appimage-${{ matrix.arch }}
           path: |
-            build/bin/nvim-linux-${{ matrix.arch }}.appimage
-            build/bin/nvim-linux-${{ matrix.arch }}.appimage.zsync
+            build/nvim-linux-${{ matrix.arch }}.appimage
+            build/nvim-linux-${{ matrix.arch }}.appimage.zsync
           retention-days: 1
       - uses: actions/upload-artifact@v7
         with:
           name: nvim-linux-${{ matrix.arch }}
           path: |
-            build/nvim-linux-${{ matrix.arch }}.tar.gz
+            nvim-linux-${{ matrix.arch }}.tar.gz
           retention-days: 1
       - name: Export version
         id: build
         run: |
           printf 'version<<END\n' >> $GITHUB_OUTPUT
-          ./build/bin/nvim --version | head -n 3 >> $GITHUB_OUTPUT
+          "./nvim-linux-${ARCH_NAME}/bin/nvim" --version | head -n 3 >> $GITHUB_OUTPUT
           printf 'END\n' >> $GITHUB_OUTPUT
+
   macos:
     needs: setup
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ macos-15-intel, macos-15 ]
-        include:
-          - runner: macos-15-intel
-            arch: x86_64
-          - runner: macos-15
-            arch: arm64
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15
     env:
-      CMAKE_BUILD_TYPE: ${{ needs.setup.outputs.build_type }}
-      MACOSX_DEPLOYMENT_TARGET: 11.0
+      ZIG_OPTIMIZE: ${{ needs.setup.outputs.optimize }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -126,28 +119,33 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
-      - name: Install dependencies
-        run: ./.github/scripts/install_deps.sh
 
-      - name: Build deps
+      # Build both architectures for macOS 11 and merge them into one universal package.
+      - name: Build
         run: |
-          cmake -S cmake.deps -B .deps -G Ninja \
-            -D CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}" \
-            -D CMAKE_FIND_FRAMEWORK=NEVER
-          cmake --build .deps
-      - name: Build neovim
-        run: |
-          cmake -B build -G Ninja \
-            -D CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}" \
-            -D CMAKE_FIND_FRAMEWORK=NEVER
-          cmake --build build
+          SDK="$(xcrun --show-sdk-path)"
+          for arch in aarch64 x86_64; do
+            zig build install -Doptimize="${ZIG_OPTIMIZE}" -Dtarget="${arch}-macos.11.0" \
+              --search-prefix "${SDK}/usr" -p "build/${arch}"
+          done
       - name: Package
-        run: cpack --config build/CPackConfig.cmake
+        run: |
+          out=nvim-macos-universal
+          cp -R build/aarch64 "${out}"
+          for f in bin/nvim $(cd build/aarch64 && echo lib/nvim/parser/*.so); do
+            lipo -create "build/aarch64/${f}" "build/x86_64/${f}" -output "${out}/${f}"
+          done
+          tar czf "${out}.tar.gz" "${out}"
+      - name: Check both architectures
+        run: |
+          lipo -info nvim-macos-universal/bin/nvim
+          ./nvim-macos-universal/bin/nvim --version | head -n 1
+          arch -x86_64 ./nvim-macos-universal/bin/nvim --version | head -n 1
 
       - uses: actions/upload-artifact@v7
         with:
-          name: nvim-macos-${{ matrix.arch }}
-          path: build/nvim-macos-${{ matrix.arch }}.tar.gz
+          name: nvim-macos-universal
+          path: nvim-macos-universal.tar.gz
           retention-days: 1
 
   windows:
@@ -163,7 +161,8 @@ jobs:
             archive_name: nvim-win-arm64
     runs-on: ${{ matrix.runner }}
     env:
-      CMAKE_BUILD_TYPE: ${{ needs.setup.outputs.build_type }}
+      ARCHIVE_NAME: ${{ matrix.archive_name }}
+      ZIG_OPTIMIZE: ${{ needs.setup.outputs.optimize }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -174,31 +173,17 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
-      - run: .github/scripts/env.ps1
-        env:
-          BUILD_ARCH: ${{ matrix.arch }}
-      - name: Install Wix
-        run: |
-          Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile "wix314-binaries.zip"
-          Expand-Archive -Path "wix314-binaries.zip" -DestinationPath "C:/wix"
-          echo "C:\wix" >> $env:GITHUB_PATH
-      - name: Build deps
-        shell: pwsh
-        run: |
-          cmake -S cmake.deps -B .deps -G Ninja -DCMAKE_BUILD_TYPE="${env:CMAKE_BUILD_TYPE}"
-          cmake --build .deps
       - name: Build package
         shell: pwsh
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE="${env:CMAKE_BUILD_TYPE}"
-          cmake --build build --target package
+          zig build install "-Doptimize=$env:ZIG_OPTIMIZE" -p $env:ARCHIVE_NAME
+          & "$env:ARCHIVE_NAME/bin/nvim.exe" --version
+          Compress-Archive -Path $env:ARCHIVE_NAME -DestinationPath "$env:ARCHIVE_NAME.zip"
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: nvim-win-${{ matrix.arch }}
-          path: |
-            build/${{ matrix.archive_name }}.zip
-            build/${{ matrix.archive_name }}.msi
+          path: ${{ matrix.archive_name }}.zip
           retention-days: 1
 
   wasm:
@@ -245,6 +230,7 @@ jobs:
 
   publish:
     needs: [linux, macos, windows, wasm]
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.publish == 'true'
     runs-on: ubuntu-latest
     env:
       GH_REPO: ${{ github.repository }}
@@ -297,7 +283,7 @@ jobs:
         run: |
           envsubst < "$GITHUB_WORKSPACE/.github/workflows/notes.md" > "$RUNNER_TEMP/notes.md"
           if [ "$TAG_NAME" != "nightly" ]; then
-            gh release create stable $PRERELEASE --notes-file "$RUNNER_TEMP/notes.md" --title "$SUBJECT" --target $GITHUB_SHA nvim-macos-x86_64/* nvim-macos-arm64/* nvim-linux-x86_64/* nvim-linux-arm64/* nvim-appimage-x86_64/* nvim-appimage-arm64/* nvim-win-x86_64/* nvim-win-arm64/* nvim-wasm-emscripten/*
+            gh release create stable $PRERELEASE --notes-file "$RUNNER_TEMP/notes.md" --title "$SUBJECT" --target $GITHUB_SHA nvim-macos-universal/* nvim-linux-x86_64/* nvim-linux-arm64/* nvim-appimage-x86_64/* nvim-appimage-arm64/* nvim-win-x86_64/* nvim-win-arm64/* nvim-wasm-emscripten/*
             SUBJECT="Nvim ${TAG_NAME#v}"
           fi
-          gh release create $TAG_NAME $PRERELEASE --notes-file "$RUNNER_TEMP/notes.md" --title "$SUBJECT" --target $GITHUB_SHA nvim-macos-x86_64/* nvim-macos-arm64/* nvim-linux-x86_64/* nvim-linux-arm64/* nvim-appimage-x86_64/* nvim-appimage-arm64/* nvim-win-x86_64/* nvim-win-arm64/* nvim-wasm-emscripten/*
+          gh release create $TAG_NAME $PRERELEASE --notes-file "$RUNNER_TEMP/notes.md" --title "$SUBJECT" --target $GITHUB_SHA nvim-macos-universal/* nvim-linux-x86_64/* nvim-linux-arm64/* nvim-appimage-x86_64/* nvim-appimage-arm64/* nvim-win-x86_64/* nvim-win-arm64/* nvim-wasm-emscripten/*
