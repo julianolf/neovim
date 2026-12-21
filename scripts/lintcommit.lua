@@ -192,11 +192,11 @@ function M.main(opt)
   _trace = not opt or not not opt.trace
 
   local branch = run({ 'git', 'rev-parse', '--abbrev-ref', 'HEAD' }, true)
-  -- TODO(justinmk): check $GITHUB_REF
-  local ancestor = run({ 'git', 'merge-base', 'origin/master', branch })
-  if not ancestor then
-    ancestor = run({ 'git', 'merge-base', 'upstream/master', branch })
-  end
+  -- Check the commits not yet in the default branch: the local "main", or "origin/main" in a CI
+  -- checkout that has no local branch.
+  local ancestor = run({ 'git', 'merge-base', 'main', branch })
+    or run({ 'git', 'merge-base', 'origin/main', branch })
+  assert(ancestor, 'no "main" or "origin/main" branch to compare against')
   local commits_str = run({ 'git', 'rev-list', ancestor .. '..' .. branch }, true)
   assert(commits_str)
 

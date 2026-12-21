@@ -119,7 +119,7 @@ sentence of the "Problem" statement (and, often, the test-case). For example
 ### Commit messages
 
 Follow the [conventional commits guidelines][conventional_commits] to *make reviews easier* and to make
-the VCS/git logs more valuable (try `make lintcommit`). The structure of a commit message is:
+the VCS/git logs more valuable (try `zig build lintcommit`). The structure of a commit message is:
 
     type(scope): subject
 
