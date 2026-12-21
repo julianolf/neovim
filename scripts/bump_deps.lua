@@ -4,14 +4,16 @@
 --    ./scripts/bump_deps.lua -h
 
 assert(vim.fn.executable('gh') == 1)
-assert(vim.fn.executable('sed') == 1)
+
+local zig = os.getenv('ZIG') or 'zig'
+assert(vim.fn.executable(zig) == 1, 'zig not found, set $ZIG')
 
 local required_branch_prefix = 'bump-'
 local commit_prefix = 'build(deps): '
 
+-- Dependencies fetched straight from their repository. LuaJIT (via ziglua), libuv, libiconv
+-- and uncrustify come from Zig packaging repositories and are bumped by hand, see MAINTAIN.md.
 local repos = {
-  'luajit/luajit',
-  'libuv/libuv',
   'luvit/luv',
   'neovim/unibilium',
   'juliastrings/utf8proc',
@@ -22,15 +24,6 @@ local repos = {
   'neovim/tree-sitter-vimdoc',
   'tree-sitter-grammars/tree-sitter-query',
   'tree-sitter-grammars/tree-sitter-markdown',
-  'bytecodealliance/wasmtime',
-  'uncrustify/uncrustify',
-}
-
-local zig_mode = {
-  luajit = false,
-  uncrustify = false,
-  wasmtime = false,
-  libuv = false,
 }
 
 local dependency_table = {} --- @type table<string, string>
@@ -68,52 +61,7 @@ local function run_die(cmd, err_msg)
 end
 
 local nvim_src_dir = run({ 'git', 'rev-parse', '--show-toplevel' })
-local deps_file = nvim_src_dir .. '/' .. 'cmake.deps/deps.txt'
-
---- @param repo string
---- @param ref string
-local function get_archive_info(repo, ref)
-  local temp_dir = os.getenv('TMPDIR') or os.getenv('TEMP') or '/tmp'
-
-  local archive_name = ref .. '.tar.gz'
-  local archive_path = vim.fs.joinpath(temp_dir, archive_name)
-  local archive_url = ('https://github.com/%s/archive/%s'):format(repo, archive_name)
-  print(vim.inspect(archive_path), vim.inspect(archive_url))
-
-  run_die(
-    { 'curl', '-sfL', archive_url, '-o', archive_path },
-    'Failed to download archive from GitHub'
-  )
-
-  local shacmd = (
-    vim.fn.executable('sha256sum') == 1 and { 'sha256sum', archive_path }
-    or { 'shasum', '-a', '256', archive_path }
-  )
-  local archive_sha = run_die(shacmd):gmatch('%w+')()
-  return { url = archive_url, sha = archive_sha }
-end
-
---- @param repo string
---- @param ref string
---- @param filename string
-local function get_release_artifact_info(repo, ref, filename)
-  local temp_dir = os.getenv('TMPDIR') or os.getenv('TEMP') or '/tmp'
-
-  local artifact_path = vim.fs.joinpath(temp_dir, filename)
-  local artifact_url = ('https://github.com/%s/releases/download/%s/%s'):format(repo, ref, filename)
-
-  run_die(
-    { 'curl', '-sfL', artifact_url, '-o', artifact_path },
-    'Failed to download release artifact from GitHub'
-  )
-
-  local shacmd = (
-    vim.fn.executable('sha256sum') == 1 and { 'sha256sum', artifact_path }
-    or { 'shasum', '-a', '256', artifact_path }
-  )
-  local artifact_sha = run_die(shacmd):gmatch('%w+')()
-  return { url = artifact_url, sha = artifact_sha }
-end
+local zon_file = nvim_src_dir .. '/' .. 'build.zig.zon'
 
 local function get_gh_commit_sha(repo, ref)
   local full_repo = string.format('https://github.com/%s.git', repo)
@@ -132,29 +80,17 @@ local function get_gh_commit_sha(repo, ref)
   return sha
 end
 
-local function update_deps_file(symbol, kind, value)
-  run_die({
-    'sed',
-    '-i',
-    '-e',
-    's/' .. symbol .. '_' .. kind .. '.*$' .. '/' .. symbol .. '_' .. kind .. ' ' .. value .. '/',
-    deps_file,
-  }, 'Failed to write ' .. deps_file)
-end
-
 local function ref(name, _ref)
   local repo = dependency_table[name]
+  -- Dependency name in build.zig.zon, e.g. "tree-sitter-c" => "treesitter_c".
   local symbol = string.gsub(name, 'tree%-sitter', 'treesitter'):gsub('%-', '_')
-  local symbol_upper = symbol:upper()
 
   run_die(
-    { 'git', 'diff', '--quiet', 'HEAD', '--', deps_file },
-    deps_file .. ' has uncommitted changes'
+    { 'git', 'diff', '--quiet', 'HEAD', '--', zon_file },
+    zon_file .. ' has uncommitted changes'
   )
 
   _ref = get_gh_commit_sha(repo, _ref)
-
-  local archive = get_archive_info(repo, _ref)
   local comment = string.sub(_ref, 1, 9)
 
   local checked_out_branch = assert(run({ 'git', 'rev-parse', '--abbrev-ref', 'HEAD' }))
@@ -169,35 +105,12 @@ local function ref(name, _ref)
     run_die({ 'git', 'checkout', '-b', 'bump-' .. name }, 'git failed to create branch')
   end
 
-  print('Updating ' .. name .. ' to ' .. archive.url .. '\n')
-  update_deps_file(symbol_upper, 'URL', archive.url:gsub('/', '\\/'))
-  update_deps_file(symbol_upper, 'SHA256', archive.sha)
-
-  -- Keep wasm version in sync with native version
-  if name == 'tree-sitter-lua' then
-    local wasm = get_release_artifact_info(repo, _ref, 'tree-sitter-lua.wasm')
-    print('Updating ' .. name .. ' WASM to ' .. wasm.url .. '\n')
-    update_deps_file(symbol_upper .. '_WASM', 'URL', wasm.url:gsub('/', '\\/'))
-    update_deps_file(symbol_upper .. '_WASM', 'SHA256', wasm.sha)
-  end
-
-  run_die({ 'git', 'add', deps_file })
-
-  local zig = zig_mode[symbol]
-  if zig ~= false then
-    if zig == 'nested' then
-      -- don't care about un-cding, "git commit" doesn't care and then we die
-      vim.fn.chdir('deps/' .. symbol)
-    end
-    -- note: get_gh_commit_sha is likely superfluous with zig. but use the same resolved hash, for consistency.
-    run_die({
-      'zig',
-      'fetch',
-      '--save=' .. symbol,
-      'git+https://github.com/' .. repo .. '#' .. _ref,
-    })
-    run_die({ 'git', 'add', 'build.zig.zon' })
-  end
+  print('Updating ' .. name .. ' to ' .. _ref .. '\n')
+  -- Tags must go in `?ref=`: zig fetches different content for `#<tag>`.
+  local is_commit = _ref:match('^%x+$') and #_ref == 40
+  local url = 'git+https://github.com/' .. repo .. (is_commit and '#' or '?ref=') .. _ref
+  run_die({ zig, 'fetch', '--save=' .. symbol, url }, 'zig fetch failed')
+  run_die({ 'git', 'add', zon_file })
 
   run_die({
     'git',

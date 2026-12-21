@@ -9,13 +9,13 @@
 #
 # Steps:
 #   Create the "release" commit:
-#     - CMakeLists.txt: Unset NVIM_VERSION_PRERELEASE
-#     - CMakeLists.txt: Unset NVIM_API_PRERELEASE
+#     - build.zig.zon: Drop the "-dev" prerelease from .version
+#     - build.zig: Unset api_prerelease
 #     - Create test/functional/fixtures/api_level_N.mpack
 #     - Add date and version to runtime/org.neovim.nvim.appdata.xml
 #     - Tag the commit.
 #   Create the "version bump" commit:
-#     - CMakeLists.txt: Set NVIM_VERSION_PRERELEASE to "-dev"
+#     - build.zig.zon: Set .version to the next "-dev" version
 
 set -e
 set -u
@@ -30,15 +30,13 @@ cd "$(git rev-parse --show-toplevel)"
 __DATE=$(date +'%Y-%m-%d')
 __LAST_TAG=$(git describe --abbrev=0)
 [ -z "$__LAST_TAG" ] && { echo 'ERROR: no tag found'; exit 1; }
-__VERSION_MAJOR=$(grep 'set(NVIM_VERSION_MAJOR' CMakeLists.txt\
-  |$__sed 's/.*NVIM_VERSION_MAJOR ([[:digit:]]+).*/\1/')
-__VERSION_MINOR=$(grep 'set(NVIM_VERSION_MINOR' CMakeLists.txt\
-  |$__sed 's/.*NVIM_VERSION_MINOR ([[:digit:]]+).*/\1/')
-__VERSION_PATCH=$(grep 'set(NVIM_VERSION_PATCH' CMakeLists.txt\
-  |$__sed 's/.*NVIM_VERSION_PATCH ([[:digit:]]+).*/\1/')
+__ZON_VERSION=$(grep -E '^ *\.version = "' build.zig.zon)
+__VERSION_MAJOR=$(echo "$__ZON_VERSION" | $__sed 's/.*"([[:digit:]]+)\.[[:digit:]]+\.[[:digit:]]+.*/\1/')
+__VERSION_MINOR=$(echo "$__ZON_VERSION" | $__sed 's/.*"[[:digit:]]+\.([[:digit:]]+)\.[[:digit:]]+.*/\1/')
+__VERSION_PATCH=$(echo "$__ZON_VERSION" | $__sed 's/.*"[[:digit:]]+\.[[:digit:]]+\.([[:digit:]]+).*/\1/')
 __VERSION="${__VERSION_MAJOR}.${__VERSION_MINOR}.${__VERSION_PATCH}"
-__API_LEVEL=$(grep 'set(NVIM_API_LEVEL ' CMakeLists.txt\
-  |$__sed 's/.*NVIM_API_LEVEL ([[:digit:]]+).*/\1/')
+__API_LEVEL=$(grep -E 'const api_level = ' build.zig\
+  |$__sed 's/.*api_level = ([[:digit:]]+);.*/\1/')
 { [ -z "$__VERSION_MAJOR" ] || [ -z "$__VERSION_MINOR" ] || [ -z "$__VERSION_PATCH" ]; } \
   &&  { echo "ERROR: version parse failed: '${__VERSION}'"; exit 1; }
 __RELEASE_MSG="NVIM v${__VERSION}
@@ -55,12 +53,13 @@ _git_log_pretty() {
 }
 
 _do_release_commit() {
-  $__sed -i.bk 's/(NVIM_VERSION_PRERELEASE) "-dev"/\1 ""/' CMakeLists.txt
-  if grep '(NVIM_API_PRERELEASE true)' CMakeLists.txt > /dev/null; then
-    $__sed -i.bk 's/(NVIM_API_PRERELEASE) true/\1 false/' CMakeLists.txt
-    build/bin/nvim --api-info > "test/functional/fixtures/api_level_$__API_LEVEL.mpack"
+  $__sed -i.bk 's/^( *\.version = "[[:digit:]]+\.[[:digit:]]+\.[[:digit:]]+)-dev"/\1"/' build.zig.zon
+  if grep 'const api_prerelease = true;' build.zig > /dev/null; then
+    $__sed -i.bk 's/(const api_prerelease =) true;/\1 false;/' build.zig
+    zig build
+    zig-out/bin/nvim --api-info > "test/functional/fixtures/api_level_$__API_LEVEL.mpack"
     git add "test/functional/fixtures/api_level_${__API_LEVEL}.mpack"
-    make doc
+    zig build doc
     git add -u -- runtime/doc/
   fi
 
@@ -71,7 +70,7 @@ _do_release_commit() {
   if ! test "$ARG1" = '--use-current-commit' ; then
     echo "Building changelog since ${__LAST_TAG}..."
 
-    git add CMakeLists.txt
+    git add build.zig.zon build.zig
     (echo "${__RELEASE_MSG}"; _git_log_pretty) | git commit --edit -F -
   fi
 
@@ -79,14 +78,13 @@ _do_release_commit() {
 }
 
 _do_bump_commit() {
-  $__sed -i.bk 's/(NVIM_VERSION_PRERELEASE) ""/\1 "-dev"/' CMakeLists.txt
-  $__sed -i.bk 's/set\((NVIM_VERSION_PATCH) [[:digit:]]/set(\1 ?/' CMakeLists.txt
-  rm -f CMakeLists.txt.bk
+  $__sed -i.bk 's/^( *\.version = "[[:digit:]]+\.[[:digit:]]+\.)[[:digit:]]+"/\1?-dev"/' build.zig.zon
+  rm -f build.zig.zon.bk build.zig.bk
   rm -f runtime/org.neovim.nvim.appdata.xml.bk
-  nvim +'/NVIM_VERSION' +1new +'exe "norm! iUpdate version numbers!!!"' \
-    -O CMakeLists.txt
+  nvim +'/\.version' +1new +'exe "norm! iUpdate version numbers!!!"' \
+    -O build.zig.zon
 
-  git add CMakeLists.txt
+  git add build.zig.zon
   git commit -m "$__BUMP_MSG"
 }
 
@@ -102,8 +100,8 @@ Next steps:
     cat <<EOF
     - Create the ${__RELEASE_BRANCH} branch, with version ${__VERSION_MAJOR}.${__VERSION_MINOR}.1-dev:
         git checkout -b ${__RELEASE_BRANCH} v${__VERSION}
-        sed -E -i.bk 's/(NVIM_VERSION_PATCH) 0/\1 1/; s/(NVIM_VERSION_PRERELEASE) ""/\1 "-dev"/' CMakeLists.txt && rm CMakeLists.txt.bk
-        git commit -m '${__BUMP_MSG}' CMakeLists.txt
+        sed -E -i.bk 's/^( *\.version = "${__VERSION_MAJOR}\.${__VERSION_MINOR}\.)0"/\11-dev"/' build.zig.zon && rm build.zig.zon.bk
+        git commit -m '${__BUMP_MSG}' build.zig.zon
         git push origin ${__RELEASE_BRANCH}
         gh label create 'ci:backport ${__RELEASE_BRANCH}' -R neovim/neovim
 EOF

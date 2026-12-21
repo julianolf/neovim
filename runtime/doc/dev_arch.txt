@@ -202,8 +202,8 @@ UI events must not require the UI to act on the local system
 "screenshot" in `ui_client.c`.
 
 See commit d3a8e9217f39c59dd7762bd22a76b8bd03ca85ff for an example of adding
-a new UI event. Remember to bump NVIM_API_LEVEL if it wasn't already during
-this development cycle.
+a new UI event. Remember to bump `api_level` in `build.zig` if it wasn't already
+during this development cycle.
 
 Other references:
 - |msgpack-rpc|

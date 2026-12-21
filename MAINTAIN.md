@@ -121,10 +121,11 @@ Dependencies
 (Note: keep this in sync with the "external" section of `LICENSE.txt`).
 (TODO: declare deps in `sbom.json`, CycloneDX SBOM format).
 
-"Bundled" dependencies can be updated by bumping their versions in `cmake.deps/deps.txt`.
-Some can be auto-bumped by `scripts/bump_deps.lua`.
+"Bundled" dependencies are declared in `build.zig.zon`. Bump one with
+`zig fetch --save=<name> <url>`; most can be auto-bumped by `scripts/bump_deps.lua`.
 
 * [LuaJIT](https://github.com/LuaJIT/LuaJIT)
+    * Comes through [ziglua](https://github.com/natecraddock/ziglua) (`zlua` in `build.zig.zon`); bump ziglua to bump LuaJIT and Lua.
 * [Lua](https://www.lua.org/download.html)
 * [libuv](https://github.com/libuv/libuv)
     * Requires a PR to update the [Zig package](https://github.com/allyourcodebase/libuv) first. If the script fails, run `zig fetch --save git+https://github.com/allyourcodebase/libuv.git#<refname>` manually.
@@ -136,12 +137,12 @@ Some can be auto-bumped by `scripts/bump_deps.lua`.
 * [libiconv](https://ftp.gnu.org/pub/gnu/libiconv)
     * Requires a PR to update the [Zig package](https://github.com/allyourcodebase/libiconv) first.
 * [libghostty-vt](https://github.com/ghostty-org/ghostty) ([docs](https://lib.ghostty.org/vt/), [installing](https://lib.ghostty.org/vt/installing.html))
-    * Use the [release tarball](https://lib.ghostty.org/vt/installing.html), not a GitHub archive (which builds the Ghostty app): `https://release.files.ghostty.org/libghostty-vt/VERSION/libghostty-vt-VERSION.tar.gz`. Update both `cmake.deps/deps.txt` and `build.zig.zon` (`zig fetch --save=ghostty <url>`).
+    * Use the [release tarball](https://lib.ghostty.org/vt/installing.html), not a GitHub archive (which builds the Ghostty app): `https://release.files.ghostty.org/libghostty-vt/VERSION/libghostty-vt-VERSION.tar.gz`. Update `build.zig.zon` (`zig fetch --save=ghostty <url>`).
     * A bump may require a newer Zig (libghostty-vt's `minimum_zig_version`), which affects every Zig-based build.
     * The C API entry point is [`include/ghostty/vt.h`](https://github.com/ghostty-org/ghostty/blob/main/include/ghostty/vt.h).
 * [lua-compat](https://github.com/keplerproject/lua-compat-5.3)
 * [tree-sitter](https://github.com/tree-sitter/tree-sitter)
-* [treesitter parsers](https://github.com/neovim/neovim/blob/7e97c773e3ba78fcddbb2a0b9b0d572c8210c83e/cmake.deps/deps.txt#L47-L62)
+* treesitter parsers (`treesitter_*` in `build.zig.zon`)
 * (Deprecated) [unibilium](https://github.com/neovim/unibilium)
     * The original project [was abandoned](https://github.com/neovim/neovim/issues/10302), so the [neovim/unibilium](https://github.com/neovim/unibilium) fork is considered "upstream" and is maintained on the `master` branch.
     * **Note:** unibilium is NOT required. See [BUILD.md](./BUILD.md#build-without-unibilium) to build Nvim without unibilium.

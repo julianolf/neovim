@@ -319,16 +319,13 @@ the pinned checker automatically. Settings are in `.emmyrc.json`.
 Third-party dependencies
 ------------------------
 
-To build Nvim using a different commit of a dependency change the appropriate
-URL in `cmake.deps/deps.txt`. For example, to use a different version of luajit
-replace the value in `LUAJIT_URL` with the wanted commit hash:
+Dependencies are declared in `build.zig.zon`. To build Nvim using a different
+commit of a dependency, save it there with `zig fetch`. For example, to use a
+different commit of luv:
 
 ```bash
-LUAJIT_URL https://github.com/LuaJIT/LuaJIT/archive/<sha>.tar.gz
+zig fetch --save=luv git+https://github.com/luvit/luv#<sha>
 ```
-
-Set `DEPS_IGNORE_SHA` to `TRUE` in `cmake.deps/CMakeLists.txt` to skip hash
-check from cmake.
 
 Alternatively, you may point the URL as a local path where the repository is.
 This is convenient when bisecting a problem in a dependency with `git bisect`.

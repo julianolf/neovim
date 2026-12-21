@@ -93,23 +93,10 @@ local nvim_api_info_
 --- @return {level: integer, prerelease:boolean}
 local function nvim_api_info()
   if not nvim_api_info_ then
-    --- @type integer?, boolean?
-    local level, prerelease
-    for l in io.lines('CMakeLists.txt') do
-      --- @cast l string
-      if level and prerelease then
-        break
-      end
-      local m1 = l:match('^set%(NVIM_API_LEVEL%s+(%d+)%)')
-      if m1 then
-        level = tonumber(m1) --[[@as integer]]
-      end
-      local m2 = l:match('^set%(NVIM_API_PRERELEASE%s+(%w+)%)')
-      if m2 then
-        prerelease = m2 == 'true'
-      end
-    end
-    nvim_api_info_ = { level = assert(level), prerelease = assert(prerelease) }
+    -- `zig build doc` runs this with the nvim built from this tree, so it reports the API level
+    -- set in build.zig.
+    local v = vim.fn.api_info().version
+    nvim_api_info_ = { level = v.api_level, prerelease = v.api_prerelease }
   end
 
   return nvim_api_info_

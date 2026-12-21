@@ -8,14 +8,17 @@ const tests = @import("test/run_tests.zig");
 const lint = @import("src/lint.zig");
 const doc = @import("src/doc.zig");
 
+// The version lives in build.zig.zon (with a "-dev" prerelease between releases); the API
+// level lives here.
 const version = struct {
-    const major = 0;
-    const minor = 14;
-    const patch = 0;
-    const prerelease = "-dev";
+    const semver = std.SemanticVersion.parse(@import("build.zig.zon").version) catch unreachable;
+    const major: i64 = @intCast(semver.major);
+    const minor: i64 = @intCast(semver.minor);
+    const patch: i64 = @intCast(semver.patch);
+    const prerelease = if (semver.pre) |pre| "-" ++ pre else "";
 
-    const api_level = 15;
-    const api_level_compat = 0;
+    const api_level = 15; // Bump this after any API/stdlib change.
+    const api_level_compat = 0; // Adjust this after a _breaking_ API change.
     const api_prerelease = false;
 };
 
