@@ -4,7 +4,7 @@
 ## Quick start
 
 1. Install [Zig 0.17.1](https://ziglang.org/download/) and the [platform prerequisites](#build-prerequisites).
-2. `git clone https://github.com/neovim/neovim`
+2. `git clone https://github.com/julianolf/neovim`
 3. `cd neovim`
     - If you want the **stable release**, also run `git checkout stable`.
 4. `zig build -Doptimize=fast`
@@ -23,7 +23,7 @@
 - `zig build functionaltest -- test/functional/autocmd/bufenter_spec.lua` runs the tests in one file.
 - `zig build unittest` runs the unit tests (LuaJIT builds only) and the Zig tests.
 
-See [test/README.md](https://github.com/neovim/neovim/blob/master/test/README.md) for the environment variables the tests use.
+See [test/README.md](https://github.com/julianolf/neovim/blob/main/test/README.md) for the environment variables the tests use.
 
 ## Building
 

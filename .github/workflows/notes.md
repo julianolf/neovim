@@ -4,7 +4,7 @@ ${NVIM_VERSION}
 
 ## Release notes
 
-- [Changelog](https://github.com/neovim/neovim/commit/${NVIM_COMMIT}) (fixes + features)
+- [Changelog](https://github.com/julianolf/neovim/commit/${NVIM_COMMIT}) (fixes + features)
 - [News](./runtime/doc/news.txt) (`:help news` in Nvim)
 
 ## Install
@@ -64,4 +64,4 @@ If your system does not have the required glibc version, try the (unsupported) [
 
 ### Other
 
-- Install by [package manager](https://github.com/neovim/neovim/blob/master/INSTALL.md#install-from-package)
+- Install by [package manager](https://github.com/julianolf/neovim/blob/main/INSTALL.md#install-from-package)

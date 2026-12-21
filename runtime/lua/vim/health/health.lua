@@ -673,7 +673,7 @@ end
 ---@param nvim_version string
 local function check_stable_version(nvim_version)
   local ok, output =
-    system({ 'git', 'ls-remote', '--tags', 'https://github.com/neovim/neovim' }, 5000)
+    system({ 'git', 'ls-remote', '--tags', 'https://github.com/julianolf/neovim' }, 5000)
   if not ok or output == '' then
     return
   end
@@ -695,7 +695,7 @@ end
 ---@param commit string
 local function check_head_hash(commit)
   local ok, output = system(
-    { 'git', 'ls-remote', 'https://github.com/neovim/neovim', 'HEAD', 'refs/tags/nightly' },
+    { 'git', 'ls-remote', 'https://github.com/julianolf/neovim', 'HEAD', 'refs/tags/nightly' },
     5000
   )
   if not ok or output == '' then
@@ -775,7 +775,7 @@ local function check_sysinfo()
 
     ## System info
 
-    - Nvim version (nvim -v): `%s` neovim/neovim@%s
+    - Nvim version (nvim -v): `%s` julianolf/neovim@%s
     - Vim (not Nvim) behaves the same?: ?
     - Operating system/version: %s
     - Terminal name/version: %s
@@ -797,7 +797,7 @@ local function check_sysinfo()
     if win == -1 then
       return
     end
-    local issue_url = ('https://github.com/neovim/neovim/issues/new?%s'):format(
+    local issue_url = ('https://github.com/julianolf/neovim/issues/new?%s'):format(
       vim.uri.encode_query({ type = 'Bug', body = body })
     )
 

@@ -18,7 +18,7 @@ You can start hacking on Nvim in less than 5 minutes:
 
 1. Ensure you have the build prerequisites from `BUILD.md`.
 2. Clone the source repo and "cd" into it: >
-        git clone https://github.com/neovim/neovim
+        git clone https://github.com/julianolf/neovim
         cd neovim
         # (Optional) Build and run Nvim:
         zig build
@@ -381,7 +381,7 @@ Then, in another terminal:
     gdb zig-out/bin/nvim
     (gdb) target remote localhost:7777
 
--- See `nvim_argv` in https://github.com/neovim/neovim/blob/master/test/functional/testnvim.lua.
+-- See `nvim_argv` in https://github.com/julianolf/neovim/blob/main/test/functional/testnvim.lua.
 
 USING LLDB TO STEP THROUGH UNIT TESTS
 

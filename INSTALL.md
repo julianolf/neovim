@@ -12,22 +12,22 @@ You can install Neovim from [download](#install-from-download), [package](#insta
 Install from download
 =====================
 
-Downloads are available on the [Releases](https://github.com/neovim/neovim/releases) page.
+Downloads are available on the [Releases](https://github.com/julianolf/neovim/releases) page.
 
-* Latest [stable release](https://github.com/neovim/neovim/releases/latest)
-    * [macOS x86_64](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-x86_64.tar.gz)
-    * [macOS arm64](https://github.com/neovim/neovim/releases/latest/download/nvim-macos-arm64.tar.gz)
-    * [Linux x86_64](https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz)
-    * [Linux arm64](https://github.com/neovim/neovim/releases/latest/download/nvim-linux-arm64.tar.gz)
-    * [Windows x86_64](https://github.com/neovim/neovim/releases/latest/download/nvim-win64.msi)
-    * [Windows arm64](https://github.com/neovim/neovim/releases/latest/download/nvim-win-arm64.msi)
-* Latest [development prerelease](https://github.com/neovim/neovim/releases/nightly)
+* Latest [stable release](https://github.com/julianolf/neovim/releases/latest)
+    * [macOS (arm64 and x86_64)](https://github.com/julianolf/neovim/releases/latest/download/nvim-macos-universal.tar.gz)
+    * [Linux x86_64](https://github.com/julianolf/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz)
+    * [Linux arm64](https://github.com/julianolf/neovim/releases/latest/download/nvim-linux-arm64.tar.gz)
+    * [Windows x86_64](https://github.com/julianolf/neovim/releases/latest/download/nvim-win64.zip)
+    * [Windows arm64](https://github.com/julianolf/neovim/releases/latest/download/nvim-win-arm64.zip)
+* Latest [development prerelease](https://github.com/julianolf/neovim/releases/nightly)
 
 
 Install from package
 ====================
 
 Packages are listed below. (You can also [build Neovim from source](#install-from-source).)
+They install upstream Neovim, not this fork.
 
 ## Windows
 
@@ -52,30 +52,9 @@ scoop install neovim
 
 Several Neovim GUIs are available from scoop (extras): [scoop.sh/#/apps?q=neovim](https://scoop.sh/#/apps?q=neovim)
 
-### MSI
-
-> [!TIP]
-> If you are missing `VCRUNTIME170.dll`, install the [Visual Studio C++ redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) (choose x86_64 or x86 depending on your system).
-> If you have scoop, try: `scoop install vcredist`.
-
-You can use this powershell script to install the MSI from the [releases page](https://github.com/neovim/neovim/releases):
-
-- For x86_64:
-  ```pwsh
-  iwr -Uri "https://github.com/neovim/neovim/releases/download/nightly/nvim-win64.msi" -OutFile nvim-win64.msi
-  msiexec /i nvim-win64.msi /passive
-  rm nvim-win64.msi
-  ```
-- For arm64:
-  ```pwsh
-  iwr -Uri "https://github.com/neovim/neovim/releases/download/nightly/nvim-win-arm64.msi" -OutFile nvim-win-arm64.msi
-  msiexec /i nvim-win-arm64.msi /passive
-  rm nvim-win-arm64.msi
-  ```
-
 ### Zip
 
-1. Choose a package (**nvim-winXX.zip**) from the [releases page](https://github.com/neovim/neovim/releases).
+1. Choose a package (**nvim-win64.zip** or **nvim-win-arm64.zip**) from the [releases page](https://github.com/julianolf/neovim/releases).
 2. Unzip the package. Any location is fine, administrator privileges are _not_ required.
     - `$VIMRUNTIME` will be set to that location automatically.
 3. Run `nvim.exe` from a terminal.
@@ -91,19 +70,12 @@ You can use this powershell script to install the MSI from the [releases page](h
 
 ### Pre-built archives
 
-The [Releases](https://github.com/neovim/neovim/releases) page provides pre-built binaries for macOS 10.15+.
+The [Releases](https://github.com/julianolf/neovim/releases) page provides a universal (arm64 and x86_64) archive for macOS 11+.
 
-For x86_64:
 ```bash
-curl -LO https://github.com/neovim/neovim/releases/download/nightly/nvim-macos-x86_64.tar.gz
-tar xzf nvim-macos-x86_64.tar.gz
-./nvim-macos-x86_64/bin/nvim
-```
-For arm64:
-```bash
-curl -LO https://github.com/neovim/neovim/releases/download/nightly/nvim-macos-arm64.tar.gz
-tar xzf nvim-macos-arm64.tar.gz
-./nvim-macos-arm64/bin/nvim
+curl -LO https://github.com/julianolf/neovim/releases/latest/download/nvim-macos-universal.tar.gz
+tar xzf nvim-macos-universal.tar.gz
+./nvim-macos-universal/bin/nvim
 ```
 ### [Homebrew](https://brew.sh) on macOS or Linux
 
@@ -122,10 +94,10 @@ sudo port install neovim
 
 ### Pre-built archives
 
-The [Releases](https://github.com/neovim/neovim/releases) page provides pre-built binaries for Linux systems.
+The [Releases](https://github.com/julianolf/neovim/releases) page provides pre-built binaries for Linux systems.
 
 ```bash
-curl -LO https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
+curl -LO https://github.com/julianolf/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz
 sudo rm -rf /opt/nvim-linux-x86_64
 sudo tar -C /opt -xzf nvim-linux-x86_64.tar.gz
 ```
@@ -137,10 +109,10 @@ export PATH="$PATH:/opt/nvim-linux-x86_64/bin"
 
 ### AppImage ("universal" Linux package)
 
-The [Releases](https://github.com/neovim/neovim/releases) page provides an [AppImage](https://appimage.org) that runs on most Linux systems. No installation is needed, just download `nvim-linux-x86_64.appimage` and run it. (It might not work if your Linux distribution is more than 4 years old.) The following instructions assume an `x86_64` architecture; on ARM Linux replace with `arm64`.
+The [Releases](https://github.com/julianolf/neovim/releases) page provides an [AppImage](https://appimage.org) that runs on most Linux systems. No installation is needed, just download `nvim-linux-x86_64.appimage` and run it. (It might not work if your Linux distribution is more than 4 years old.) The following instructions assume an `x86_64` architecture; on ARM Linux replace with `arm64`.
 
 ```bash
-curl -LO https://github.com/neovim/neovim/releases/latest/download/nvim-linux-x86_64.appimage
+curl -LO https://github.com/julianolf/neovim/releases/latest/download/nvim-linux-x86_64.appimage
 chmod u+x nvim-linux-x86_64.appimage
 ./nvim-linux-x86_64.appimage
 ```

@@ -8,7 +8,7 @@
 [![Coverity Scan analysis](https://scan.coverity.com/projects/2227/badge.svg)](https://scan.coverity.com/projects/2227)
 [![Packages](https://repology.org/badge/tiny-repos/neovim.svg)](https://repology.org/metapackage/neovim)
 [![Debian CI](https://badges.debian.net/badges/debian/testing/neovim/version.svg)](https://buildd.debian.org/neovim)
-[![Downloads](https://img.shields.io/github/downloads/neovim/neovim/total.svg?maxAge=2592001)](https://github.com/neovim/neovim/releases/)
+[![Downloads](https://img.shields.io/github/downloads/julianolf/neovim/total.svg?maxAge=2592001)](https://github.com/julianolf/neovim/releases/)
 
 Neovim is a project that seeks to aggressively refactor [Vim](https://www.vim.org/) in order to:
 
@@ -39,7 +39,7 @@ Install from package
 --------------------
 
 Pre-built packages for Windows, macOS, and Linux are found on the
-[Releases](https://github.com/neovim/neovim/releases/) page.
+[Releases](https://github.com/julianolf/neovim/releases/) page.
 
 [Managed packages] are in [Homebrew], [Debian], [Ubuntu], [Fedora], [Arch Linux], [Void Linux], [Gentoo], and more!
 

@@ -321,9 +321,9 @@ shows each commit's diff. To show the whole surrounding function of a change
 as context, use the `-W` argument as well.
 
 [1820]: https://github.com/neovim/neovim/pull/1820
-[GitHub Actions]: https://github.com/neovim/neovim/actions
+[GitHub Actions]: https://github.com/julianolf/neovim/actions
 [clangd]: https://clangd.llvm.org
-[complexity:low]: https://github.com/neovim/neovim/issues?q=is%3Aopen+is%3Aissue+label%3Acomplexity%3Alow
+[complexity:low]: https://github.com/julianolf/neovim/issues?q=is%3Aopen+is%3Aissue+label%3Acomplexity%3Alow
 [conventional_commits]: https://www.conventionalcommits.org
 [dev-doc-guide]: https://neovim.io/doc/user/dev.html#dev-doc
 [dev-lua-doc]: https://neovim.io/doc/user/dev.html#dev-lua-doc
@@ -333,10 +333,10 @@ as context, use the `-W` argument as well.
 [git-bisect]: http://git-scm.com/book/en/v2/Git-Tools-Debugging-with-Git
 [git-feature-branch]: https://www.atlassian.com/git/tutorials/comparing-workflows
 [git-history-filtering]: https://www.atlassian.com/git/tutorials/git-log/filtering-the-commit-history
-[github-issues]: https://github.com/neovim/neovim/issues
+[github-issues]: https://github.com/julianolf/neovim/issues
 [nvim-lspconfig/clangd]: https://github.com/neovim/nvim-lspconfig/blob/master/doc/server_configurations.md#clangd
 [pr-draft]: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request
 [pr-ready]: https://docs.github.com/en/github/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-stage-of-a-pull-request
-[run-tests]: https://github.com/neovim/neovim/blob/master/runtime/doc/dev_test.txt
+[run-tests]: https://github.com/julianolf/neovim/blob/main/runtime/doc/dev_test.txt
 [style-guide]: https://neovim.io/doc/user/dev_style.html#dev-style
 [wiki-faq]: https://neovim.io/doc/user/faq.html

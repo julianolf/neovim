@@ -13,8 +13,8 @@ TEST_FILE ?= test
 TEST_FILTER ?=
 # Git ref of the harness modules: should match $(NVIM_PRG).
 # Cached in .deps/ ("rm -rf .deps" to update).
-NVIM_TEST_VERSION ?= master
-NVIM_TEST_URL ?= https://raw.githubusercontent.com/neovim/neovim/$(NVIM_TEST_VERSION)/test
+NVIM_TEST_VERSION ?= main
+NVIM_TEST_URL ?= https://raw.githubusercontent.com/julianolf/neovim/$(NVIM_TEST_VERSION)/test
 TEST_DEPS := .deps/neovim/$(NVIM_TEST_VERSION)
 
 # Downloads to a temp dir, renamed after all downloads succeed.

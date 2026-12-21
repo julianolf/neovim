@@ -95,7 +95,7 @@ Next steps:
     - Push the tag:
         git push origin tag v${__VERSION}
     - Run the release workflow from the tag (--ref), else it builds master:
-        gh workflow run release.yml -R neovim/neovim --ref v${__VERSION} -f tag_name=v${__VERSION}"
+        gh workflow run release.yml -R julianolf/neovim --ref v${__VERSION} -f tag_name=v${__VERSION}"
   if [ "$__VERSION_PATCH" = 0 ]; then
     cat <<EOF
     - Create the ${__RELEASE_BRANCH} branch, with version ${__VERSION_MAJOR}.${__VERSION_MINOR}.1-dev:
@@ -103,7 +103,7 @@ Next steps:
         sed -E -i.bk 's/^( *\.version = "${__VERSION_MAJOR}\.${__VERSION_MINOR}\.)0"/\11-dev"/' build.zig.zon && rm build.zig.zon.bk
         git commit -m '${__BUMP_MSG}' build.zig.zon
         git push origin ${__RELEASE_BRANCH}
-        gh label create 'ci:backport ${__RELEASE_BRANCH}' -R neovim/neovim
+        gh label create 'ci:backport ${__RELEASE_BRANCH}' -R julianolf/neovim
 EOF
   fi
   echo "    - Update website: index.html"

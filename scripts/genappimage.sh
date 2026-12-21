@@ -85,7 +85,7 @@ export OUTPUT="${OUTPUT:-nvim-linux-$ARCH_OUTPUT.appimage}"
 
 # If it's a release generate the zsync file
 if [ -n "$TAG" ]; then
-  REPO="${GITHUB_REPOSITORY:-neovim/neovim}"
+  REPO="${GITHUB_REPOSITORY:-julianolf/neovim}"
   export UPDATE_INFORMATION="gh-releases-zsync|${REPO%/*}|${REPO#*/}|$TAG|${OUTPUT}.zsync"
 fi
 

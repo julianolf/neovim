@@ -22,13 +22,13 @@ See |config|; you can copy (or symlink) your existing vimrc. |nvim-from-vim|
 HOW STABLE IS THE DEVELOPMENT (PRE-RELEASE) VERSION?
 
 The unstable (pre-release)
-https://github.com/neovim/neovim/releases/tag/nightly version of Nvim
+https://github.com/julianolf/neovim/releases/tag/nightly version of Nvim
 ("HEAD", i.e. the `master` branch) is used to aggressively stage new features
 and changes. It's usually stable, but will occasionally break your workflow.
 We depend on HEAD users to report "blind spots" that were not caught by
 automated tests.
 
-Use the stable (release) https://github.com/neovim/neovim/releases/latest
+Use the stable (release) https://github.com/julianolf/neovim/releases/latest
 version for a more predictable experience.
 
 
@@ -242,7 +242,7 @@ Use an optimized build:
     Build type: Release
 <
 If it reports `Build type: Debug` and you're building Nvim from source, see
-https://github.com/neovim/neovim/blob/master/BUILD.md.
+https://github.com/julianolf/neovim/blob/main/BUILD.md.
 
 
 ------------------------------------------------------------------------------

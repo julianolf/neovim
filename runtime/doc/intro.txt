@@ -51,7 +51,7 @@ There are many resources to learn Vi, Vim, and Nvim.  We recommend:
 - Vim FAQ: https://vimhelp.org/vim_faq.txt.html
 
                                                 *bugs* *bug-report* *feature-request*
-Report bugs and request features here: https://github.com/neovim/neovim/issues
+Report bugs and request features here: https://github.com/julianolf/neovim/issues
 Be brief, yet complete.  Always give a reproducible example and try to find
 out which settings or other things trigger the bug. If Nvim crashed, try to
 get a backtrace (see |dev-tools-backtrace|).
@@ -62,11 +62,11 @@ Installing Nvim                                         *install*
                                                 *download* *upgrade* *ubuntu*
 To install or upgrade Nvim, you can...
 - Download a pre-built archive:
-  https://github.com/neovim/neovim/releases
+  https://github.com/julianolf/neovim/releases
 - Use your system package manager:
-  https://github.com/neovim/neovim/blob/master/INSTALL.md#install-from-package
+  https://github.com/julianolf/neovim/blob/main/INSTALL.md#install-from-package
 - Build from source:
-  https://github.com/neovim/neovim/blob/master/INSTALL.md#install-from-source
+  https://github.com/julianolf/neovim/blob/main/INSTALL.md#install-from-source
 
 ------------------------------------------------------------------------------
 Un-installing Nvim                                      *uninstall*

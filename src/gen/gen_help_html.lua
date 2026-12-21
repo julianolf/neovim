@@ -304,7 +304,7 @@ end
 local function get_bug_url_nvim(fname, to_fname, sample_text, token_name)
   local this_url = string.format('https://neovim.io/doc/user/%s', vim.fs.basename(to_fname))
   local bug_url = (
-    'https://github.com/neovim/neovim/issues/new?labels=bug&title=user+docs+HTML%3A+'
+    'https://github.com/julianolf/neovim/issues/new?labels=bug&title=user+docs+HTML%3A+'
     .. vim.fs.basename(fname)
     .. '+&body=%60gen_help_html.lua%60+problem+at%3A+'
     .. this_url

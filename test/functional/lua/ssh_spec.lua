@@ -379,7 +379,7 @@ describe('remote-ssh', function()
       local v = vim.version()
       return { ('v%d.%d.%d'):format(v.major, v.minor, v.patch), v.prerelease or false }
     end))
-    local url = 'https://github.com/neovim/neovim/releases/download/%s/nvim-linux-x86_64.tar.gz'
+    local url = 'https://github.com/julianolf/neovim/releases/download/%s/nvim-linux-x86_64.tar.gz'
     local dir = '.local/share/nvim-remote/releases/%s-linux-x86_64'
     -- A prerelease installs the nightly, or uses a system `nvim` of that prerelease or newer.
     local sha256 = ('a'):rep(64)
