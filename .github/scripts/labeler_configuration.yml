@@ -1,6 +1,6 @@
 build:
   - changed-files:
-    - any-glob-to-any-file: [ CMakeLists.txt, "**/CMakeLists.txt", "**/Makefile", "**/*.cmake", cmake.deps/**/* ]
+    - any-glob-to-any-file: [ build.zig, build.zig.zon, "src/*.zig", "src/gen/*.zig" ]
 
 ci:
   - changed-files:

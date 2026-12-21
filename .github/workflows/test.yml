@@ -288,9 +288,6 @@ jobs:
           Start-Process -WindowStyle Hidden (Get-Command sleep.exe).Source infinity
           zig build functionaltest
 
-  windows:
-    uses: $/.github/workflows/test_windows.yml
-
   with-external-deps:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15

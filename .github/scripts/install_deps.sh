@@ -11,10 +11,8 @@ while (($# > 0)); do
 done
 
 OS=$(uname -s)
-ARCH=$(uname -m)
 if [[ $OS == Linux ]]; then
   sudo apt-get update
-  sudo apt-get install -y build-essential cmake curl ninja-build
 
   if [[ $CC == clang ]]; then
     DEFAULT_CLANG_VERSION=$(echo |  clang -dM -E - | grep __clang_major | awk '{print $3}')

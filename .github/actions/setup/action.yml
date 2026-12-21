@@ -17,10 +17,6 @@ runs:
       shell: bash
       run: ulimit -c unlimited
 
-    - if: ${{ runner.os == 'Windows' }}
-      run: .github/scripts/env.ps1
-      shell: pwsh
-
     - name: Install dependencies
       env:
         INSTALL_FLAGS: ${{ inputs.install_flags }}
@@ -29,7 +25,4 @@ runs:
 
     - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
       with:
-        use-cache: false # .deps is cached instead. Zig bullshit exceeds GH cache limit.
-
-    - name: Cache
-      uses: $/.github/actions/cache-restore
+        use-cache: false # The zig cache exceeds the GH cache limit.
