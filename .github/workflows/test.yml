@@ -322,6 +322,11 @@ jobs:
       - run: zig build test_nlua0
       - run: zig build nvim_bin
       - run: ./zig-out/bin/nvim --version
+      - name: Install test deps
+        run: |
+          # For nvim.zip (runner images no longer ship it).
+          choco install unzip --no-progress -y
+          Get-Command -CommandType Application unzip.exe
       - name: functionaltest
         run: |
           $ErrorActionPreference = 'Continue'
