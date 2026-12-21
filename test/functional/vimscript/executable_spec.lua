@@ -36,9 +36,9 @@ describe('executable()', function()
     -- Needs to check paths relative to repo root dir.
     n.api.nvim_set_current_dir(t.paths.test_source_path)
 
-    t.matches('build/Xtest_xdg[%w_]*/share/nvim%-data', fn.stdpath('data'))
+    t.matches('/Xtest_xdg[%w_]*/share/nvim%-data$', fn.stdpath('data'))
     command('set shellslash')
-    t.matches('build/Xtest_xdg[%w_]*/share/nvim%-data', fn.stdpath('data'))
+    t.matches('/Xtest_xdg[%w_]*/share/nvim%-data$', fn.stdpath('data'))
   end)
 
   it('fails for invalid values', function()

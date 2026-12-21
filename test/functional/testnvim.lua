@@ -23,7 +23,10 @@ M.runtime_set = ('set runtimepath^=%s'):format(
   vim.fn.fnameescape(t.paths.test_build_dir .. '/lib/nvim')
 )
 
-M.nvim_prog = (os.getenv('NVIM_PRG') or t.paths.test_build_dir .. '/bin/nvim')
+M.nvim_prog = (
+  os.getenv('NVIM_PRG')
+  or t.paths.test_build_dir .. '/bin/nvim' .. (t.is_os('win') and '.exe' or '')
+)
 -- Default settings for the test session.
 M.nvim_set = (
   'set shortmess+=IS background=light noswapfile noautoindent startofline'
