@@ -205,7 +205,7 @@ describe('remote-ssh', function()
     -- Fake GitHub API release (see `fetch_sha256s()`): every platform's archive has the digest.
     if behavior.digest ~= false then
       local assets = vim
-        .iter({ 'linux-x86_64', 'linux-arm64', 'macos-arm64', 'macos-x86_64' })
+        .iter({ 'linux-x86_64', 'linux-arm64', 'macos-universal' })
         :map(function(platform)
           local digest = behavior.digest or ('sha256:%s'):format(('a'):rep(64))
           return { name = ('nvim-%s.tar.gz'):format(platform), digest = digest }

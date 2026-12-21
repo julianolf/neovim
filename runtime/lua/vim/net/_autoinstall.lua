@@ -82,7 +82,9 @@ function M.get_release(os, arch)
     return '-', '-', version
   end
 
-  local release_name = ('nvim-%s-%s'):format(target_os, target_arch)
+  -- The macOS release is one universal (arm64 + x86_64) archive.
+  local release_name = target_os == 'macos' and 'nvim-macos-universal'
+    or ('nvim-%s-%s'):format(target_os, target_arch)
   local release_url = ('https://github.com/neovim/neovim/releases/download/%s/%s.tar.gz'):format(
     tag,
     release_name
