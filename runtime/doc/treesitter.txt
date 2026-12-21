@@ -50,13 +50,6 @@ treesitter parser for buffers with filetype `svg` or `xslt`, use: >lua
 
     vim.treesitter.language.register('xml', { 'svg', 'xslt' })
 <
-                                                    *treesitter-parsers-wasm*
-
-If Nvim is built with `ENABLE_WASMTIME`, then wasm parsers can also be
-loaded: >lua
-
-    vim.treesitter.language.add('python', { path = "/path/to/python.wasm" })
-<
 
 ==============================================================================
 TREESITTER QUERIES                                          *treesitter-query*
@@ -1279,8 +1272,8 @@ inspect({lang})                            *vim.treesitter.language.inspect()*
     Inspects the provided language.
 
     Inspecting provides some useful information on the language like ABI
-    version, parser state count (a measure of parser complexity), node and
-    field names, and whether the language came from a WASM module.
+    version, parser state count (a measure of parser complexity), and node and
+    field names.
 
     Node names are returned in a table mapping each node name to a `boolean`
     indicating whether or not the node is named (i.e., not anonymous).

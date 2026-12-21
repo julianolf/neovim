@@ -73,7 +73,6 @@ describe('treesitter language API', function()
       symbols = true,
       state_count = true,
       supertypes = true,
-      _wasm = false,
     }, keys)
 
     local fset = {}

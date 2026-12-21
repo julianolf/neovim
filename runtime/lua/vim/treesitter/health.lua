@@ -14,9 +14,6 @@ function M.check()
     )
   )
 
-  local can_wasm = vim._ts_add_language_from_wasm ~= nil
-  health.info(string.format('WASM parser support: %s', tostring(can_wasm)))
-
   health.start('Treesitter parsers')
   local parsers = vim.api.nvim_get_runtime_file('parser/*', true)
 

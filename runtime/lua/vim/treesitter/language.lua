@@ -70,21 +70,6 @@ function M.require_language(lang, path, silent, symbol_name)
   return M.add(lang, opts)
 end
 
---- Load wasm or native parser (wrapper)
---- todo(clason): move to C
----
----@param path string Path of parser library
----@param lang string Language name
----@param symbol_name? string Internal symbol name for the language to load (default lang)
----@return boolean? True if parser is loaded
-local function loadparser(path, lang, symbol_name)
-  if vim.endswith(path, '.wasm') then
-    return vim._ts_add_language_from_wasm and vim._ts_add_language_from_wasm(path, lang)
-  else
-    return vim._ts_add_language_from_object(path, lang, symbol_name)
-  end
-end
-
 ---@class vim.treesitter.language.add.Opts
 ---@inlinedoc
 ---
@@ -138,7 +123,7 @@ function M.add(lang, opts)
     path = assert(paths[1])
   end
 
-  local res = loadparser(path, lang, symbol_name)
+  local res = vim._ts_add_language_from_object(path, lang, symbol_name)
   return res,
     res == nil and string.format('Cannot load parser %s for language "%s"', path, lang) or nil
 end
@@ -173,8 +158,7 @@ end
 --- Inspects the provided language.
 ---
 --- Inspecting provides some useful information on the language like ABI version, parser state count
---- (a measure of parser complexity), node and field names, and whether the language came from a
---- WASM module.
+--- (a measure of parser complexity), and node and field names.
 ---
 --- Node names are returned in a table mapping each node name to a `boolean` indicating whether or
 --- not the node is named (i.e., not anonymous). Anonymous nodes are surrounded with double quotes

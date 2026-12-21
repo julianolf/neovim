@@ -14,14 +14,6 @@
 #include <string.h>
 #include <uv.h>
 
-#include "nvim/os/time.h"
-
-#ifdef HAVE_WASMTIME
-# include <wasm.h>
-
-# include "nvim/os/fs.h"
-#endif
-
 #include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/buffer_defs.h"
@@ -31,6 +23,7 @@
 #include "nvim/map_defs.h"
 #include "nvim/memline.h"
 #include "nvim/memory.h"
+#include "nvim/os/time.h"
 #include "nvim/pos_defs.h"
 #include "nvim/strings.h"
 #include "nvim/types_defs.h"
@@ -67,11 +60,6 @@ typedef struct {
 
 static PMap(cstr_t) langs = MAP_INIT;
 
-#ifdef HAVE_WASMTIME
-static wasm_engine_t *wasmengine;
-static TSWasmStore *ts_wasmstore;
-#endif
-
 // TSLanguage
 
 static int tslua_has_language(lua_State *L)
@@ -90,57 +78,40 @@ static int tslua_has_language(lua_State *L)
   return 1;
 }
 
-#ifdef HAVE_WASMTIME
-static char *read_file(const char *path, size_t *len)
-  FUNC_ATTR_MALLOC
-{
-  FILE *file = os_fopen(path, "r");
-  if (file == NULL) {
-    return NULL;
-  }
-  fseek(file, 0L, SEEK_END);
-  *len = (size_t)ftell(file);
-  fseek(file, 0L, SEEK_SET);
-  char *data = xmalloc(*len);
-  if (fread(data, *len, 1, file) != 1) {
-    xfree(data);
-    fclose(file);
-    return NULL;
-  }
-  fclose(file);
-  return data;
-}
-
-static const char *wasmerr_to_str(TSWasmErrorKind werr)
-{
-  switch (werr) {
-  case TSWasmErrorKindParse:
-    return "PARSE";
-  case TSWasmErrorKindCompile:
-    return "COMPILE";
-  case TSWasmErrorKindInstantiate:
-    return "INSTANTIATE";
-  case TSWasmErrorKindAllocate:
-    return "ALLOCATE";
-  default:
-    return "UNKNOWN";
-  }
-}
-#endif
-
-#ifdef HAVE_WASMTIME
-static int tslua_add_language_from_wasm(lua_State *L)
-{
-  return add_language(L, true);
-}
-#endif
-
 // Creates the language into the internal language map.
 //
 // Returns true if the language is correctly loaded in the language map
 static int tslua_add_language_from_object(lua_State *L)
 {
-  return add_language(L, false);
+  const char *path = luaL_checkstring(L, 1);
+  const char *lang_name = luaL_checkstring(L, 2);
+  const char *symbol_name = lang_name;
+
+  if (lua_gettop(L) >= 3 && !lua_isnil(L, 3)) {
+    symbol_name = luaL_checkstring(L, 3);
+  }
+
+  if (map_has(cstr_t, &langs, lang_name)) {
+    lua_pushboolean(L, true);
+    return 1;
+  }
+
+  const TSLanguage *lang = load_language_from_object(L, path, lang_name, symbol_name);
+
+  uint32_t lang_version = ts_language_abi_version(lang);
+  if (lang_version < TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION
+      || lang_version > TREE_SITTER_LANGUAGE_VERSION) {
+    return luaL_error(L,
+                      "ABI version mismatch for %s: supported between %d and %d, found %d",
+                      path,
+                      TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION,
+                      TREE_SITTER_LANGUAGE_VERSION, lang_version);
+  }
+
+  pmap_put(cstr_t)(&langs, xstrdup(lang_name), (TSLanguage *)lang);
+
+  lua_pushboolean(L, true);
+  return 1;
 }
 
 static const TSLanguage *load_language_from_object(lua_State *L, const char *path,
@@ -178,87 +149,6 @@ static const TSLanguage *load_language_from_object(lua_State *L, const char *pat
   }
 
   return lang;
-}
-
-static const TSLanguage *load_language_from_wasm(lua_State *L, const char *path,
-                                                 const char *lang_name)
-{
-#ifndef HAVE_WASMTIME
-  luaL_error(L, "Not supported");
-  return NULL;
-#else
-  if (wasmengine == NULL) {
-    wasmengine = wasm_engine_new();
-  }
-  assert(wasmengine != NULL);
-
-  TSWasmError werr = { 0 };
-  if (ts_wasmstore == NULL) {
-    ts_wasmstore = ts_wasm_store_new(wasmengine, &werr);
-  }
-
-  if (werr.kind > 0) {
-    luaL_error(L, "Failed to create WASM store: (%s) %s", wasmerr_to_str(werr.kind), werr.message);
-  }
-
-  size_t file_size = 0;
-  char *data = read_file(path, &file_size);
-
-  if (data == NULL) {
-    luaL_error(L, "Unable to read file", path);
-  }
-
-  const TSLanguage *lang = ts_wasm_store_load_language(ts_wasmstore, lang_name, data,
-                                                       (uint32_t)file_size, &werr);
-
-  xfree(data);
-
-  if (werr.kind > 0) {
-    luaL_error(L, "Failed to load WASM parser %s: (%s) %s", path, wasmerr_to_str(werr.kind),
-               werr.message);
-  }
-
-  if (lang == NULL) {
-    luaL_error(L, "Failed to load parser %s: internal error", path);
-  }
-
-  return lang;
-#endif
-}
-
-static int add_language(lua_State *L, bool is_wasm)
-{
-  const char *path = luaL_checkstring(L, 1);
-  const char *lang_name = luaL_checkstring(L, 2);
-  const char *symbol_name = lang_name;
-
-  if (!is_wasm && lua_gettop(L) >= 3 && !lua_isnil(L, 3)) {
-    symbol_name = luaL_checkstring(L, 3);
-  }
-
-  if (map_has(cstr_t, &langs, lang_name)) {
-    lua_pushboolean(L, true);
-    return 1;
-  }
-
-  const TSLanguage *lang = is_wasm
-                           ? load_language_from_wasm(L, path, lang_name)
-                           : load_language_from_object(L, path, lang_name, symbol_name);
-
-  uint32_t lang_version = ts_language_abi_version(lang);
-  if (lang_version < TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION
-      || lang_version > TREE_SITTER_LANGUAGE_VERSION) {
-    return luaL_error(L,
-                      "ABI version mismatch for %s: supported between %d and %d, found %d",
-                      path,
-                      TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION,
-                      TREE_SITTER_LANGUAGE_VERSION, lang_version);
-  }
-
-  pmap_put(cstr_t)(&langs, xstrdup(lang_name), (TSLanguage *)lang);
-
-  lua_pushboolean(L, true);
-  return 1;
 }
 
 static int tslua_remove_lang(lua_State *L)
@@ -327,9 +217,6 @@ static int tslua_inspect_lang(lua_State *L)
 
     lua_setfield(L, -2, "fields");  // [retval]
   }
-
-  lua_pushboolean(L, ts_language_is_wasm(lang));
-  lua_setfield(L, -2, "_wasm");
 
   lua_pushinteger(L, ts_language_abi_version(lang));  // [retval, version]
   lua_setfield(L, -2, "abi_version");
@@ -400,20 +287,6 @@ static int tslua_push_parser(lua_State *L)
 
   TSParser **parser = lua_newuserdata(L, sizeof(TSParser *));
   *parser = ts_parser_new();
-
-#ifdef HAVE_WASMTIME
-  if (ts_language_is_wasm(lang)) {
-    assert(wasmengine != NULL);
-    TSWasmError werr = { 0 };
-    TSWasmStore *store = ts_wasm_store_new(wasmengine, &werr);
-    if (werr.kind != TSWasmErrorKindNone) {
-      ts_parser_delete(*parser);
-      return luaL_error(L, "Failed to create WASM store: (%s) %s",
-                        wasmerr_to_str(werr.kind), werr.message);
-    }
-    ts_parser_set_wasm_store(*parser, store);
-  }
-#endif
 
   if (!ts_parser_set_language(*parser, lang)) {
     ts_parser_delete(*parser);
@@ -1833,18 +1706,6 @@ static int tslua_get_minimum_language_version(lua_State *L)
   return 1;
 }
 
-void nlua_treesitter_free(void)
-{
-#ifdef HAVE_WASMTIME
-  if (wasmengine != NULL) {
-    wasm_engine_delete(wasmengine);
-  }
-  if (ts_wasmstore != NULL) {
-    ts_wasm_store_delete(ts_wasmstore);
-  }
-#endif
-}
-
 void nlua_treesitter_init(lua_State *const lstate) FUNC_ATTR_NONNULL_ALL
 {
   tslua_init(lstate);
@@ -1857,11 +1718,6 @@ void nlua_treesitter_init(lua_State *const lstate) FUNC_ATTR_NONNULL_ALL
 
   lua_pushcfunction(lstate, tslua_add_language_from_object);
   lua_setfield(lstate, -2, "_ts_add_language_from_object");
-
-#ifdef HAVE_WASMTIME
-  lua_pushcfunction(lstate, tslua_add_language_from_wasm);
-  lua_setfield(lstate, -2, "_ts_add_language_from_wasm");
-#endif
 
   lua_pushcfunction(lstate, tslua_has_language);
   lua_setfield(lstate, -2, "_ts_has_language");

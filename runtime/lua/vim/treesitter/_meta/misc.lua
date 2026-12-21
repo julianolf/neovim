@@ -28,7 +28,6 @@ error('Cannot require a meta file')
 ---@field fields string[]
 ---@field symbols table<string,boolean>
 ---@field supertypes table<string,string[]>
----@field _wasm boolean
 
 --- @param lang string
 --- @return TSLangInfo
@@ -41,10 +40,6 @@ vim._ts_get_language_version = function() end
 --- @param lang string
 --- @param symbol_name? string
 vim._ts_add_language_from_object = function(path, lang, symbol_name) end
-
---- @param path string
---- @param lang string
-vim._ts_add_language_from_wasm = function(path, lang) end
 
 ---@return integer
 vim._ts_get_minimum_language_version = function() end

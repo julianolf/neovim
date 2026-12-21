@@ -49,12 +49,6 @@ if(ENABLE_UNIBILIUM)
   target_link_libraries(main_lib INTERFACE unibilium)
 endif()
 
-if(ENABLE_WASMTIME)
-  find_package(Wasmtime 48.0 EXACT REQUIRED)
-  target_link_libraries(main_lib INTERFACE wasmtime)
-  target_compile_definitions(nvim_bin PRIVATE HAVE_WASMTIME)
-endif()
-
 find_package(Ghostty REQUIRED)
 target_link_libraries(main_lib INTERFACE ghostty)
 

@@ -1087,7 +1087,6 @@ void nlua_free_all_mem(void)
   global_lstate = NULL;
   nlua_unref_global(lstate, require_ref);
   nlua_common_free_all_mem(lstate);
-  nlua_treesitter_free();
 }
 
 static void nlua_common_free_all_mem(lua_State *lstate)
