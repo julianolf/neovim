@@ -22,10 +22,13 @@ extern "c" fn luaopen_mpack(ptr: *anyopaque) c_int;
 extern "c" fn luaopen_lpeg(ptr: *anyopaque) c_int;
 extern "c" fn luaopen_bit(ptr: *anyopaque) c_int;
 extern "c" fn luaopen_luv(ptr: *anyopaque) c_int;
+extern "c" fn luaL_newstate() ?*Lua;
+extern "c" fn lua_close(lua: *Lua) void;
 
 fn init_lua() !*Lua {
-    // Initialize the Lua vm
-    var lua = try Lua.init(std.heap.c_allocator);
+    // Use LuaJIT's own allocator, as nvim does: GC64 only keeps 47 pointer
+    // bits, and malloc returns higher addresses on arm64 Linux.
+    var lua = luaL_newstate() orelse return error.OutOfMemory;
     lua.openLibs();
 
     // this sets _G.vim by itself, so we don't need to
@@ -76,7 +79,7 @@ pub fn main(init: std.process.Init) !void {
     const args = init.minimal.args;
 
     const lua = try init_lua();
-    defer lua.deinit();
+    defer lua_close(lua);
 
     if (args.vector.len < 2) {
         std.debug.print("USAGE: nlua0 script.lua args...\n\n", .{});
@@ -116,7 +119,7 @@ fn do_ret1(lua: *Lua, str: [:0]const u8) !void {
 
 test "simple test" {
     const lua = try init_lua();
-    defer lua.deinit();
+    defer lua_close(lua);
 
     try do_ret1(lua, "return vim.isarray({2,3})");
     try std.testing.expectEqual(true, lua.toBoolean(-1));
