@@ -652,7 +652,7 @@ do --- Task
       elseif task_await then
         unsubscribe = setup_result
       else
-        awaiting = setup_result
+        awaiting = setup_result --[[@as vim.async.Closable?]]
       end
 
       if not is_closable(awaiting) then

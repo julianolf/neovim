@@ -704,6 +704,7 @@ local function async_join_run_wait(funs)
   local function joined_f()
     ---@diagnostic disable-next-line: no-unknown
     local semaphore = async.semaphore(n_threads)
+    --- @async
     ---@param f async fun()
     local function run_one(f)
       -- Isolate job failures. Task return still observes cancellation.
