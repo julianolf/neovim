@@ -18,8 +18,6 @@ Downloads are available on the [Releases](https://github.com/julianolf/neovim/re
     * [macOS (arm64 and x86_64)](https://github.com/julianolf/neovim/releases/latest/download/nvim-macos-universal.tar.gz)
     * [Linux x86_64](https://github.com/julianolf/neovim/releases/latest/download/nvim-linux-x86_64.tar.gz)
     * [Linux arm64](https://github.com/julianolf/neovim/releases/latest/download/nvim-linux-arm64.tar.gz)
-    * [Windows x86_64](https://github.com/julianolf/neovim/releases/latest/download/nvim-win64.zip)
-    * [Windows arm64](https://github.com/julianolf/neovim/releases/latest/download/nvim-win-arm64.zip)
 * Latest [development prerelease](https://github.com/julianolf/neovim/releases/nightly)
 
 
@@ -31,39 +29,7 @@ They install upstream Neovim, not this fork.
 
 ## Windows
 
-Windows 8+ is required. Windows 7 or older is not supported.
-
-### [Winget](https://docs.microsoft.com/en-us/windows/package-manager/winget/)
-
-- **Release:** `winget install Neovim.Neovim`
-- **Nightly:** [Not supported by winget](https://github.com/neovim/neovim/issues/38585)
-
-### [Chocolatey](https://chocolatey.org)
-
-- **Release:** `choco install neovim` (use -y for automatically skipping confirmation messages)
-- **Nightly:** `choco install neovim --pre`
-
-### [Scoop](https://scoop.sh/)
-
-```bash
-scoop bucket add main
-scoop install neovim
-```
-
-Several Neovim GUIs are available from scoop (extras): [scoop.sh/#/apps?q=neovim](https://scoop.sh/#/apps?q=neovim)
-
-### Zip
-
-1. Choose a package (**nvim-win64.zip** or **nvim-win-arm64.zip**) from the [releases page](https://github.com/julianolf/neovim/releases).
-2. Unzip the package. Any location is fine, administrator privileges are _not_ required.
-    - `$VIMRUNTIME` will be set to that location automatically.
-3. Run `nvim.exe` from a terminal.
-4. (Optional) Add the `bin` folder (e.g. `C:/Program Files/nvim/bin`) to your PATH.
-   This makes it easy to run `nvim` from any directory.
-
-### Optional steps
-
-- **init.vim ("vimrc"):** If you already have Vim installed you can copy `%userprofile%/_vimrc` to `%userprofile%/AppData/Local/nvim/init.vim` to use your Vim config with Neovim.
+Windows is not supported. Use the Linux build under [WSL](https://learn.microsoft.com/windows/wsl/).
 
 
 ## macOS / OS X

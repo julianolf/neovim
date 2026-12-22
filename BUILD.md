@@ -125,24 +125,13 @@ On a Mac, building for the other architecture (e.g. `-Dtarget=x86_64-macos.11.0`
 
 Platform-specific requirements:
 
-### Linux and FreeBSD
+### Linux, FreeBSD and NetBSD
 
 Nothing else.
 
 ### macOS
 
 Install the Xcode Command Line Tools (`xcode-select --install`): Zig uses the macOS SDK from them.
-
-### Windows
-
-Install [Visual Studio](https://visualstudio.microsoft.com/downloads/) or its Build Tools with the _Desktop development with C++_ workload: the bundled libghostty-vt uses the MSVC ABI. Then, from any shell:
-
-```powershell
-zig build -Doptimize=fast
-zig build install -Doptimize=fast --prefix C:\nvim
-```
-
-The install has `bin\nvim.exe` plus `tee.exe`, `xxd.exe` and `win32yank.exe` (clipboard).
 
 ### OpenBSD
 

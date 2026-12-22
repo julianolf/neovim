@@ -9,14 +9,6 @@ ${NVIM_VERSION}
 
 ## Install
 
-### Windows
-
-#### Zip
-
-1. Download **nvim-win64.zip** (or **nvim-win-arm64.zip** for ARM)
-2. Extract the zip
-3. Run `nvim.exe` in your terminal
-
 ### macOS (arm64 and x86_64)
 
 1. Download **nvim-macos-universal.tar.gz**

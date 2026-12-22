@@ -246,45 +246,6 @@ jobs:
         name: Show logs
         run: cat $(find "$LOG_DIR" -type f)
 
-  zig-build-windows:
-    runs-on: windows-2025
-    timeout-minutes: 60
-    name: windows zig
-    env:
-      TEST_JOBS: 3
-      TEST_TIMEOUT: 600 # Per test group.
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          use-cache: false
-      - uses: actions/cache@v6.1.0
-        # zig version = minimum_zig_version (build.zig.zon).
-        with:
-          path: .zig-cache # ZIG_GLOBAL_CACHE_DIR (set by setup-zig).
-          key: ${{ github.job }}-${{ hashFiles('build.zig.zon') }}
-
-      - run: mkdir -p build/ # build/ is used for shared log paths, see global ENV defs
-      - run: zig build test_nlua0
-      - run: zig build nvim_bin
-      - run: ./zig-out/bin/nvim --version
-      - name: Install test deps
-        run: |
-          # For nvim.zip (runner images no longer ship it).
-          choco install unzip --no-progress -y
-          Get-Command -CommandType Application unzip.exe
-      - name: functionaltest
-        run: |
-          $ErrorActionPreference = 'Continue'
-          # Keep an MSYS process (Git's usr/bin) alive, so the MSYS runtime initializes its shared
-          # state only once. Else a test that kills an MSYS process during that init (CTRL-C) can
-          # make the next one stall 15s and die: "fatal error - add_item (...) failed, errno 1".
-          Start-Process -WindowStyle Hidden (Get-Command sleep.exe).Source infinity
-          zig build functionaltest
-
   with-external-deps:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15

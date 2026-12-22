@@ -38,7 +38,7 @@ See [`:help nvim-features`][nvim-features] for the full list, and [`:help news`]
 Install from package
 --------------------
 
-Pre-built packages for Windows, macOS, and Linux are found on the
+Pre-built packages for macOS and Linux are found on the
 [Releases](https://github.com/julianolf/neovim/releases/) page.
 
 [Managed packages] are in [Homebrew], [Debian], [Ubuntu], [Fedora], [Arch Linux], [Void Linux], [Gentoo], and more!
