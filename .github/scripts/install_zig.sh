@@ -18,4 +18,6 @@ esac
 
 mkdir -p /usr/local/bin
 xz -dc /tmp/zig.tar.xz | tar -xf - -C /usr/local
-ln -s "/usr/local/$zig/zig" /usr/local/bin/zig
+# A wrapper, not a symlink: on NetBSD zig can't find its lib dir through a symlink.
+printf '#!/bin/sh\nexec /usr/local/%s/zig "$@"\n' "$zig" > /usr/local/bin/zig
+chmod +x /usr/local/bin/zig
