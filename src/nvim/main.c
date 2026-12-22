@@ -28,6 +28,7 @@
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/decoration.h"
 #include "nvim/decoration_provider.h"
 #include "nvim/diff.h"
@@ -704,8 +705,8 @@ void getout(int exitval)
   set_vim_var_nr(VV_EXITING, exitval);
 
   // Set v:exitreason if not already set (e.g. by :restart).
-  if (*get_vim_var_str(VV_EXITREASON) == NUL) {
-    set_vim_var_string(VV_EXITREASON, S_LEN("quit"));
+  if (exitreason_get() == kExitReasonNone) {
+    exitreason_set(kExitReasonQuit);
   }
 
   // Invoked all ":defer" functions in the function stack.

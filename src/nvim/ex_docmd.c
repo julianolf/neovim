@@ -32,6 +32,7 @@
 #include "nvim/cmdexpand.h"
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/debugger.h"
 #include "nvim/dialog.h"
@@ -4709,14 +4710,14 @@ static void ex_highlight(exarg_T *eap)
 void not_exiting(bool save_exiting)
 {
   exiting = save_exiting;
-  set_vim_var_string(VV_EXITREASON, NULL, -1);
+  exitreason_set(kExitReasonNone);
 }
 
 bool before_quit_autocmds(win_T *wp, bool quit_all, bool forceit)
 {
   // Set v:exitreason if not already set (e.g. by :restart).
-  if (*get_vim_var_str(VV_EXITREASON) == NUL) {
-    set_vim_var_string(VV_EXITREASON, S_LEN("quit"));
+  if (exitreason_get() == kExitReasonNone) {
+    exitreason_set(kExitReasonQuit);
   }
   apply_autocmds_win(EVENT_QUITPRE, NULL, NULL, false, wp->w_buffer, wp);
 
@@ -4726,7 +4727,7 @@ bool before_quit_autocmds(win_T *wp, bool quit_all, bool forceit)
   if (!win_valid(wp)
       || curbuf_locked()
       || (wp->w_buffer->b_nwindows == 1 && wp->w_buffer->b_locked > 0)) {
-    set_vim_var_string(VV_EXITREASON, NULL, -1);
+    exitreason_set(kExitReasonNone);
     return true;
   }
 
@@ -4739,7 +4740,7 @@ bool before_quit_autocmds(win_T *wp, bool quit_all, bool forceit)
     if (!win_valid(wp)
         || curbuf_locked()
         || (curbuf->b_nwindows == 1 && curbuf->b_locked > 0)) {
-      set_vim_var_string(VV_EXITREASON, NULL, -1);
+      exitreason_set(kExitReasonNone);
       return true;
     }
   }
@@ -4879,13 +4880,13 @@ static void ex_restart(exarg_T *eap)
     return;
   }
 
-  const char *startreason = "restart!";
+  ExitReason reason = kExitReasonRestartBang;
   char *quit_cmd = (eap->do_ecmd_cmd) ? eap->do_ecmd_cmd : "qall";
   char *after_cmd = eap->arg;
 
   // XXX: "+:::" is how ex_session_restart() signals that it (recursively) called :restart.
   if (strequal(quit_cmd, ":::")) {
-    startreason = "restart";
+    reason = kExitReasonRestart;
     if (eap->argc > 1) {
       eap->args[1][eap->arglens[1]] = NUL;
       quit_cmd = eap->args[1];
@@ -4959,7 +4960,7 @@ static void ex_restart(exarg_T *eap)
   bool server_stopped = listen_arg ? server_stop(listen_arg, true) : false;
 
   dict_T *env = create_environment(NULL, false, false, false, NULL);
-  tv_dict_add_str(env, S_LEN(ENV_STARTREASON), startreason);
+  tv_dict_add_str(env, S_LEN(ENV_STARTREASON), exitreason_name(reason));
   char cwd[MAXPATHL];
   refresh_cwd(cwd);  // The new server will use `globaldir` as its CWD.
 
@@ -5034,7 +5035,7 @@ static void ex_restart(exarg_T *eap)
   ui_flush();
   xfree(listen_addr);
 
-  set_vim_var_string(VV_EXITREASON, startreason, -1);
+  exitreason_set(reason);
 
   char *quit_cmd_copy = NULL;
 
@@ -5055,7 +5056,7 @@ static void ex_restart(exarg_T *eap)
   xfree(quit_cmd_copy);
 
 fail_2:
-  set_vim_var_string(VV_EXITREASON, NULL, -1);
+  exitreason_set(kExitReasonNone);
   if (ERROR_SET(&err)) {
     emsg(err.msg);
     api_clear_error(&err);

@@ -31,6 +31,7 @@
 #include "nvim/autocmd.h"
 #include "nvim/buffer.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/decoration.h"
 #include "nvim/eval/encode.h"
@@ -134,9 +135,7 @@ void ctx_save(Context *ctx, const CtxStateFlags flags)
   }
 
   if (flags & kCtxCount) {
-    ctx->count = get_vim_var_nr(VV_COUNT);
-    ctx->count1 = get_vim_var_nr(VV_COUNT1);
-    ctx->prevcount = get_vim_var_nr(VV_PREVCOUNT);
+    ctx->count = cmdcount_get();
   }
 
   if (flags & kCtxVisual) {
@@ -236,9 +235,7 @@ void ctx_load(Context *ctx, const CtxStateFlags flags, const CtxLoadFlags loadfl
   }
 
   if (flags & kCtxCount) {
-    set_vim_var_nr(VV_COUNT, ctx->count);
-    set_vim_var_nr(VV_COUNT1, ctx->count1);
-    set_vim_var_nr(VV_PREVCOUNT, ctx->prevcount);
+    cmdcount_restore(ctx->count);
   }
 
   buf_T *buf = handle_get_buffer(ctx->buf);

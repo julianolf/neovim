@@ -5,6 +5,7 @@
 #include "klib/kvec.h"
 #include "nvim/api/private/defs.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/mark_defs.h"
 #include "nvim/normal_defs.h"
 #include "nvim/os/os_defs.h"
@@ -24,9 +25,7 @@ typedef struct {
   fmark_T last_insert;    ///< (Cache) '^ (b_last_insert).
   uint32_t pos_marks[6];  ///< Extmarks tracking the (Cache) positions above (in that order),
                           ///< across buffer edits. 0: none.
-  int64_t count;          ///< v:count
-  int64_t count1;         ///< v:count1
-  int64_t prevcount;      ///< v:prevcount
+  CmdCount count;         ///< v:count, v:count1, v:prevcount
   handle_T buf;      ///< Current buffer handle.
   String regs;       ///< Registers (shada msgpack string).
   String jumps;      ///< Jumplist (shada msgpack string).
@@ -47,9 +46,7 @@ typedef kvec_t(Context) ContextVec;
   .last_change = { .mark = { 0 } }, \
   .last_insert = { .mark = { 0 } }, \
   .pos_marks = { 0 }, \
-  .count = 0, \
-  .count1 = 0, \
-  .prevcount = 0, \
+  .count = { 0 }, \
   .buf = 0, \
   .regs = STRING_INIT, \
   .jumps = STRING_INIT, \

@@ -27,6 +27,7 @@
 #include "nvim/charset.h"
 #include "nvim/clipboard.h"
 #include "nvim/cmdhist.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/decoration.h"
 #include "nvim/diff.h"
@@ -568,7 +569,7 @@ static void normal_prepare(NormalState *s)
   // that v:count can be used in an expression mapping when there is no count.
   // Do set it for redo
   if (s->toplevel && readbuf1_empty()) {
-    set_vcount_ca(&s->ca, &s->set_prevcount);
+    set_cmdcount_ca(&s->ca, &s->set_prevcount);
   }
 }
 
@@ -924,7 +925,7 @@ static bool normal_get_command_count(NormalState *s)
     // command, so that v:count can be used in an expression mapping
     // right after the count. Do set it for redo.
     if (s->toplevel && readbuf1_empty()) {
-      set_vcount_ca(&s->ca, &s->set_prevcount);
+      set_cmdcount_ca(&s->ca, &s->set_prevcount);
     }
 
     if (s->ctrl_w) {
@@ -1159,7 +1160,7 @@ static int normal_execute(VimState *state, int key)
   // Only set v:count when called from toplevel and not a stuffed command.
   // Do set it for redo.
   if (s->toplevel && readbuf1_empty()) {
-    set_vcount(s->ca.count0, s->ca.count1, s->set_prevcount);
+    cmdcount_set(s->ca.count0, s->ca.count1, s->set_prevcount);
   }
 
   // Find the command character in the table of commands.
@@ -1478,9 +1479,9 @@ static int normal_check(VimState *state)
   return 1;
 }
 
-/// Set v:count and v:count1 according to "cap".
-/// Set v:prevcount only when "set_prevcount" is true.
-static void set_vcount_ca(cmdarg_T *cap, bool *set_prevcount)
+/// Set the command count according to "cap".
+/// Set the previous count only when "set_prevcount" is true.
+static void set_cmdcount_ca(cmdarg_T *cap, bool *set_prevcount)
 {
   int64_t count = cap->count0;
 
@@ -1488,8 +1489,8 @@ static void set_vcount_ca(cmdarg_T *cap, bool *set_prevcount)
   if (cap->opcount != 0) {
     count = cap->opcount * (count == 0 ? 1 : count);
   }
-  set_vcount(count, count == 0 ? 1 : count, *set_prevcount);
-  *set_prevcount = false;    // only set v:prevcount once
+  cmdcount_set(count, count == 0 ? 1 : count, *set_prevcount);
+  *set_prevcount = false;    // only set the previous count once
 }
 
 /// The active Visual area: `Visual.start` to the cursor. What `b_visual` saves for '< and '> marks,

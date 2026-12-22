@@ -15,6 +15,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/charset.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/drawscreen.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
@@ -311,7 +312,7 @@ void evalvars_init(void)
   set_vim_var_nr(VV_STDERR,   CHAN_STDERR);
   set_vim_var_nr(VV_SEARCHFORWARD, 1);
   set_vim_var_nr(VV_HLSEARCH, 1);
-  set_vim_var_nr(VV_COUNT1, 1);
+  vimvars_sync_count();
   set_vim_var_string(VV_STARTREASON, S_LEN("normal"));
   set_vim_var_special(VV_EXITING, kSpecialVarNull);
 
@@ -2348,16 +2349,21 @@ char *v_throwpoint(char *oldval)
   return NULL;
 }
 
-/// Set v:count to "count" and v:count1 to "count1".
-///
-/// @param set_prevcount  if true, first set v:prevcount from v:count.
-void set_vcount(int64_t count, int64_t count1, bool set_prevcount)
+/// Mirror the command count in corestate.zig to v:count, v:count1 and v:prevcount.
+/// Called by corestate.zig on every change.
+void vimvars_sync_count(void)
 {
-  if (set_prevcount) {
-    get_vim_var_tv(VV_PREVCOUNT)->vval.v_number = get_vim_var_nr(VV_COUNT);
-  }
-  get_vim_var_tv(VV_COUNT)->vval.v_number = count;
-  get_vim_var_tv(VV_COUNT1)->vval.v_number = count1;
+  CmdCount c = cmdcount_get();
+  get_vim_var_tv(VV_COUNT)->vval.v_number = c.count;
+  get_vim_var_tv(VV_COUNT1)->vval.v_number = c.count1;
+  get_vim_var_tv(VV_PREVCOUNT)->vval.v_number = c.prevcount;
+}
+
+/// Mirror the exit reason in corestate.zig to v:exitreason.
+/// Called by corestate.zig on every change.
+void vimvars_sync_exitreason(void)
+{
+  set_vim_var_string(VV_EXITREASON, exitreason_name(exitreason_get()), -1);
 }
 
 /// Get the value of internal variable "name".
