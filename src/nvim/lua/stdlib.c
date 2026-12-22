@@ -8,12 +8,6 @@
 #include <string.h>
 #include <uv.h>
 
-#include "nvim/context.h"
-#include "nvim/log.h"
-#ifdef NVIM_VENDOR_BIT
-# include "bit.h"
-#endif
-
 #include "cjson/lua_cjson.h"
 #include "mpack/lmpack.h"
 #include "nvim/api/private/defs.h"
@@ -22,6 +16,7 @@
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/context.h"
 #include "nvim/eval/typval.h"
 #include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
@@ -32,6 +27,7 @@
 #include "nvim/fold.h"
 #include "nvim/globals.h"
 #include "nvim/keycodes.h"
+#include "nvim/log.h"
 #include "nvim/lua/base64.h"
 #include "nvim/lua/converter.h"
 #include "nvim/lua/spell.h"
@@ -862,13 +858,6 @@ void nlua_state_add_stdlib(lua_State *const lstate, bool is_thread)
   lua_pushcfunction(lstate, &nlua_path_is_url);
   lua_setfield(lstate, -2, "path_is_url");
   lua_pop(lstate, 1);
-
-#ifdef NVIM_VENDOR_BIT
-  // if building with puc lua, use internal fallback for require'bit'
-  int top = lua_gettop(lstate);
-  luaopen_bit(lstate);
-  lua_settop(lstate, top);
-#endif
 }
 
 /// like luaL_error, but allow cleanup

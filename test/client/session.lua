@@ -18,12 +18,8 @@ local Session = {
   eof_err_msg = 'Nvim EOF (crash?)',
 }
 Session.__index = Session
-if package.loaded['jit'] then
-  -- luajit pcall is already coroutine safe
-  Session.safe_pcall = pcall
-else
-  Session.safe_pcall = require 'coxpcall'.pcall
-end
+-- luajit pcall is already coroutine safe
+Session.safe_pcall = pcall
 
 local function resume(co, ...)
   local status, result = coroutine.resume(co, ...)

@@ -48,14 +48,6 @@ zig build install -Doptimize=fast --prefix $HOME/local/nvim
 
 Packagers whose files are moved after the install (e.g. staged, then copied to `/usr`) can set the compiled-in install path with `-Dinstall-path=/usr`.
 
-### PUC Lua
-
-To build with "PUC Lua" 5.1 instead of LuaJIT:
-
-```bash
-zig build -Dluajit=false
-```
-
 ### Build without unibilium
 
 Unibilium is the only dependency which is licensed under LGPLv3 (there are no

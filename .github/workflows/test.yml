@@ -142,14 +142,11 @@ jobs:
             { runner: ubuntu-24.04, os: ubuntu, flavor: release, opts: -Doptimize=fast },
             { runner: ubuntu-24.04-arm, os: ubuntu, flavor: arm, opts: -Doptimize=safe },
             { runner: macos-26, os: macos, flavor: arm },
-            { runner: ubuntu-24.04, os: ubuntu, flavor: puc-lua, opts: -Dluajit=false },
           ]
         test: [unittest, functionaltest]
         exclude:
           - test: unittest
             build: { flavor: tsan }
-          - test: unittest
-            build: { flavor: puc-lua }
     runs-on: ${{ matrix.build.runner }}
     timeout-minutes: 45
     env:

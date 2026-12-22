@@ -35,24 +35,12 @@ incompatible, dialects) are not supported. This includes extensions such as
 `goto` that some Lua 5.1 interpreters like LuaJIT may support.
 
                                                                   *lua-luajit*
-While Nvim officially only requires Lua 5.1 support, it should be built with
-LuaJIT or a compatible fork on supported platforms for performance reasons.
-LuaJIT also comes with useful extensions such as `ffi`, |lua-profile|, and
-enhanced standard library functions; these cannot be assumed to be available,
-and Lua code in |init.lua| or plugins should check the `jit` global variable
-before using them: >lua
-  if jit then
-    -- code for luajit
-  else
-    -- code for plain lua 5.1
-  end
-<
-One exception is the LuaJIT `bit` extension, which is always available: when
-built with PUC Lua, Nvim includes a fallback implementation which provides
-`require("bit")`. See |lua-bit|.
+Nvim is always built with LuaJIT, so its extensions such as `ffi`, the `bit`
+module (|lua-bit|), |lua-profile| and the enhanced standard library functions
+are always available.
 
                                                                   *lua-profile*
-If Nvim is built with LuaJIT, Lua code can be profiled via >lua
+Lua code can be profiled via >lua
     -- Start a profiling session:
     require('jit.p').start('ri1', '/tmp/profile')
 

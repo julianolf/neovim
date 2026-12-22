@@ -6,14 +6,10 @@ pub fn build_nlua0(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
-    use_luajit: bool,
     ziglua: *std.Build.Dependency,
     libluv: ?*std.Build.Step.Compile,
     system_integration_options: build.SystemIntegrationOptions,
 ) !*std.Build.Step.Compile {
-    const options = b.addOptions();
-    options.addOption(bool, "use_luajit", use_luajit);
-
     const nlua0_exe = b.addExecutable(.{
         .name = "nlua0",
         .root_module = b.createModule(.{
@@ -44,8 +40,7 @@ pub fn build_nlua0(
         mod.addImport("embedded_data", embedded_data);
         // addImport already links by itself. but we need headers as well..
         if (system_integration_options.lua) {
-            const system_lua_lib = if (use_luajit) "luajit" else "lua5.1";
-            mod.linkSystemLibrary(system_lua_lib, .{});
+            mod.linkSystemLibrary("luajit", .{});
         } else {
             mod.linkLibrary(ziglua.artifact("lua"));
         }
@@ -55,11 +50,9 @@ pub fn build_nlua0(
             mod.linkSystemLibrary("libluv", .{});
         }
 
-        mod.addOptions("options", options);
-
         mod.addIncludePath(b.path("src"));
         mod.addIncludePath(b.path("src/includes_fixmelater"));
-        try add_lua_modules(mod, use_luajit, true);
+        try add_lua_modules(mod, true);
     }
 
     // for debugging the nlua0 environment
@@ -79,7 +72,6 @@ pub fn build_nlua0(
 
 pub fn add_lua_modules(
     mod: *std.Build.Module,
-    use_luajit: bool,
     is_nlua0: bool,
 ) !void {
     const flags = [_][]const u8{
@@ -109,15 +101,6 @@ pub fn add_lua_modules(
         },
         .flags = &flags,
     });
-
-    if (!use_luajit) {
-        mod.addCSourceFiles(.{
-            .files = &.{
-                "src/bit.c",
-            },
-            .flags = &flags,
-        });
-    }
 }
 
 pub fn build_libluv(
@@ -126,7 +109,6 @@ pub fn build_libluv(
     optimize: std.builtin.OptimizeMode,
     lua: ?*std.Build.Step.Compile,
     libuv: ?*std.Build.Step.Compile,
-    use_luajit: bool,
 ) !*std.Build.Step.Compile {
     const upstream = b.lazyDependency("luv", .{});
     const compat53 = b.lazyDependency("lua_compat53", .{});
@@ -143,8 +125,7 @@ pub fn build_libluv(
     if (lua) |lua_lib| {
         root_module.linkLibrary(lua_lib);
     } else {
-        const system_lua_lib = if (use_luajit) "luajit" else "lua5.1";
-        root_module.linkSystemLibrary(system_lua_lib, .{});
+        root_module.linkSystemLibrary("luajit", .{});
     }
     if (libuv) |uv| {
         root_module.linkLibrary(uv);

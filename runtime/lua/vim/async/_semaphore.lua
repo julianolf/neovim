@@ -2,12 +2,6 @@ local F = vim.F
 local new_event = require('vim.async._event')
 
 local pcall = pcall
-do
-  local ok, coxpcall = pcall(require, 'coxpcall')
-  if ok and type(coxpcall) == 'table' and type(coxpcall.pcall) == 'function' then
-    pcall = coxpcall.pcall
-  end
-end
 local validate = vim.validate
 
 --- A semaphore manages an internal permit counter. [Semaphore:acquire()]

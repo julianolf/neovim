@@ -30,12 +30,6 @@ describe('async', function()
     exec_lua(function()
       _G.Async = require('vim.async')
       _G.AsyncRuntime = require('vim.async._runtime')
-      local safe_pcall = pcall
-      local ok, coxpcall = pcall(require, 'coxpcall')
-      if ok and type(coxpcall) == 'table' and type(coxpcall.pcall) == 'function' then
-        safe_pcall = coxpcall.pcall
-      end
-      _G.pcall = safe_pcall
       _G.await = Async.await
       _G.run = Async.run
       _G.wrap = Async.wrap
@@ -83,10 +77,6 @@ describe('async', function()
       function _G.is_timeout_error(err)
         return err == 'timeout'
           or (type(err) == 'string' and err:match('^timeout\nstack traceback:') ~= nil)
-      end
-
-      function _G.is_jit()
-        return package.loaded.jit ~= nil
       end
 
       --- @param expected any
@@ -399,10 +389,6 @@ describe('async', function()
     end)
 
     it_exec('can provide a traceback for nested tasks', function()
-      if not is_jit() then
-        return
-      end
-
       --- @async
       local function t1()
         await(run(function()
@@ -437,10 +423,6 @@ stack traceback:
     end)
 
     it_exec('does not keep completed awaited tasks in later tracebacks', function()
-      if not is_jit() then
-        return
-      end
-
       for _, await_child in ipairs({
         function()
           await(run(function()
@@ -469,10 +451,6 @@ stack traceback:
     end)
 
     it_exec('does not print nil for tracebacks without a message', function()
-      if not is_jit() then
-        return
-      end
-
       local task = run(function()
         await(function() end)
       end)
@@ -561,9 +539,7 @@ stack traceback:
       end):wait(100)
 
       -- LuaJIT traces can retain the completed task.
-      if jit then
-        jit.flush()
-      end
+      jit.flush()
       collectgarbage('collect')
       collectgarbage('collect')
       eq(nil, (next(weak)))
@@ -1819,12 +1795,9 @@ stack traceback:
          ├─ sub_child1 %[awaiting%]
          ├─ sub_child2 %[awaiting%]
          └─ %[awaiting%]]=])
-    local jit_tree = t.dedent([=[
+    local debug_tree = t.dedent([=[
       parent@.*async_spec.lua:%d+ %[awaiting%]
       └─ child@.*async_spec.lua:%d+ %[awaiting%]]=])
-    local puc_tree = t.dedent([=[
-      parent=.* %[awaiting%]
-      └─ child=.* %[awaiting%]]=])
 
     it_exec('outside of tasks', function(expected)
       local parent = run('parent', function()
@@ -1862,15 +1835,13 @@ stack traceback:
       check_task_err(parent, 'closed')
     end, inside_tree)
 
-    it_exec('can show task creation locations in debug mode', function(jit_expected, puc_expected)
+    it_exec('can show task creation locations in debug mode', function(expected)
       AsyncRuntime.config({ debug = true })
       local parent
       local ok, err = pcall(function()
         parent = run('parent', function()
           run('child', eternity)
         end)
-
-        local expected = is_jit() and jit_expected or puc_expected
 
         eq(p(expected), Async._inspect_tree())
       end)
@@ -1884,7 +1855,7 @@ stack traceback:
       if not ok then
         error(err, 0)
       end
-    end, jit_tree, puc_tree)
+    end, debug_tree)
   end)
 
   describe('pcall and task-control errors', function()

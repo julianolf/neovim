@@ -7,7 +7,6 @@
 //! more .c code, which still need these extensions.
 const std = @import("std");
 const ziglua = @import("ziglua");
-const options = @import("options");
 
 const embedded_data = @import("embedded_data");
 
@@ -20,7 +19,6 @@ const Lua = ziglua.Lua;
 
 extern "c" fn luaopen_mpack(ptr: *anyopaque) c_int;
 extern "c" fn luaopen_lpeg(ptr: *anyopaque) c_int;
-extern "c" fn luaopen_bit(ptr: *anyopaque) c_int;
 extern "c" fn luaopen_luv(ptr: *anyopaque) c_int;
 extern "c" fn luaL_newstate() ?*Lua;
 extern "c" fn lua_close(lua: *Lua) void;
@@ -69,9 +67,6 @@ fn init_lua() !*Lua {
 
     lua.pop(2);
 
-    if (!options.use_luajit) {
-        lua.pop(luaopen_bit(lua));
-    }
     return lua;
 }
 

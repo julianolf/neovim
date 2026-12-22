@@ -10,13 +10,9 @@ describe('vim.list', function()
     eq({ 1, 2, 3, 4, 5, field = 1 }, vim.list.unique({ 1, 2, 2, 3, 4, 4, 5, field = 1 }))
 
     -- Not properly defined, but test anyway
-    -- luajit evaluates #t as 7, whereas Lua 5.1 evaluates it as 12
+    -- luajit evaluates #t as 7
     local r = vim.list.unique({ 1, 2, 2, 3, 4, 4, 5, nil, 6, 6, 7, 7 })
-    if jit then
-      eq({ 1, 2, 3, 4, 5, nil, nil, nil, 6, 6, 7, 7 }, r)
-    else
-      eq({ 1, 2, 3, 4, 5, nil, 6, 7 }, r)
-    end
+    eq({ 1, 2, 3, 4, 5, nil, nil, nil, 6, 6, 7, 7 }, r)
 
     eq(
       { { 1 }, { 2 }, { 3 } },

@@ -240,16 +240,14 @@ describe('vim._core', function()
       'vim.tty',
       'vim.uri',
     }
-    if n.exec_lua [[return not not _G.jit]] then
-      expected = vim.list_extend({
-        'ffi',
-        'jit.profile',
-        'jit.util',
-        'string.buffer',
-        'table.clear',
-        'table.new',
-      }, expected)
-    end
+    expected = vim.list_extend({
+      'ffi',
+      'jit.profile',
+      'jit.util',
+      'string.buffer',
+      'table.clear',
+      'table.new',
+    }, expected)
     t.eq(expected, n.exec_lua([[local t = vim.tbl_keys(package.preload); table.sort(t); return t]]))
   end)
 end)

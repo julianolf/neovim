@@ -32,7 +32,7 @@ pub fn testStep(b: *std.Build, kind: []const u8, nvim_bin: *std.Build.Step.Compi
     return test_step;
 }
 
-pub fn test_steps(b: *std.Build, nvim_bin: *std.Build.Step.Compile, depend_on: *std.Build.Step, config_dir: LazyPath, unit_paths: ?[]const LazyPath) !void {
+pub fn test_steps(b: *std.Build, nvim_bin: *std.Build.Step.Compile, depend_on: *std.Build.Step, config_dir: LazyPath, unit_paths: []const LazyPath) !void {
     const functional_tests = try testStep(b, "functional", nvim_bin, config_dir, null);
     functional_tests.step.dependOn(depend_on);
 
@@ -44,11 +44,9 @@ pub fn test_steps(b: *std.Build, nvim_bin: *std.Build.Step.Compile, depend_on: *
     const benchmark_step = b.step("benchmark", "run benchmarks");
     benchmark_step.dependOn(&benchmarks.step);
 
-    if (unit_paths) |paths| {
-        const unit_tests = try testStep(b, "unit", nvim_bin, config_dir, paths);
-        unit_tests.step.dependOn(depend_on);
+    const unit_tests = try testStep(b, "unit", nvim_bin, config_dir, unit_paths);
+    unit_tests.step.dependOn(depend_on);
 
-        const unittest_step = b.step("unittest", "run unit tests");
-        unittest_step.dependOn(&unit_tests.step);
-    }
+    const unittest_step = b.step("unittest", "run unit tests");
+    unittest_step.dependOn(&unit_tests.step);
 }

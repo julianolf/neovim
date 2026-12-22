@@ -6,17 +6,6 @@ local is_callable = vim.is_callable
 local validate = vim.validate
 local pcall = pcall
 local coroutine_running = coroutine.running
-do
-  local ok, coxpcall = pcall(require, 'coxpcall')
-  if ok and type(coxpcall) == 'table' then
-    if type(coxpcall.pcall) == 'function' then
-      pcall = coxpcall.pcall
-    end
-    if type(coxpcall.running) == 'function' then
-      coroutine_running = coxpcall.running
-    end
-  end
-end
 local maxint = 2 ^ 32 - 1
 local pack_len = vim.F.pack_len
 local unpack_len = vim.F.unpack_len

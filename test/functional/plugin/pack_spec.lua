@@ -457,10 +457,6 @@ local function mock_git_file_transport()
   end)
 end
 
-local function is_jit()
-  return exec_lua('return package.loaded.jit ~= nil')
-end
-
 --- @return {plugins:table<string, {rev:string, src:string, version?:string}>}
 local function get_lock_tbl()
   return vim.json.decode(fn.readblob(get_lock_path()))
@@ -1177,7 +1173,6 @@ describe('vim.pack', function()
     end)
 
     it('reports install/load errors after loading all input', function()
-      t.skip(not is_jit(), "Non LuaJIT reports errors differently due to 'coxpcall'")
       local function assert(err_pat)
         local err = pcall_err(exec_lua, function()
           vim.pack.add({
@@ -1477,11 +1472,8 @@ describe('vim.pack', function()
           [103] = { foreground = Screen.colors.LightBlue },
           [104] = { foreground = Screen.colors.SeaGreen },
         })
-        -- NOTE: Non LuaJIT reports errors differently due to 'coxpcall'
-        if is_jit() then
-          local ref_screen = vim.text.indent(0, ref_screen_lines)
-          screen:expect(ref_screen)
-        end
+        local ref_screen = vim.text.indent(0, ref_screen_lines)
+        screen:expect(ref_screen)
 
         -- `:write` should confirm
         n.exec('write')
@@ -1581,7 +1573,6 @@ describe('vim.pack', function()
       end)
 
       it('has in-process LSP features', function()
-        t.skip(not is_jit(), "Non LuaJIT reports errors differently due to 'coxpcall'")
         track_nvim_echo()
         vim_pack_add({
           repos_src.fetch,
@@ -1852,7 +1843,6 @@ describe('vim.pack', function()
       end)
 
       it('has buffer-local mappings', function()
-        t.skip(not is_jit(), "Non LuaJIT reports update errors differently due to 'coxpcall'")
         vim_pack_add({
           repos_src.fetch,
           { src = repos_src.semver, version = 'v0.3.0' },

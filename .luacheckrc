@@ -49,6 +49,5 @@ exclude_files = {
   'runtime/lua/vim/_meta/api.gen.lua',
   'runtime/lua/vim/re.lua',
   'runtime/lua/uv/_meta.lua',
-  'runtime/lua/coxpcall.lua',
   'src/nvim/eval.lua',
 }

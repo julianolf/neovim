@@ -695,7 +695,6 @@ local function new_progress_report(action)
   end)
 end
 
-local copcall = package.loaded.jit and pcall or require('coxpcall').pcall
 local max_timeout = 120000
 
 --- @param funs (async fun())[]
@@ -708,7 +707,7 @@ local function async_join_run_wait(funs)
     ---@param f async fun()
     local function run_one(f)
       -- Isolate job failures. Task return still observes cancellation.
-      copcall(semaphore.with, semaphore, f)
+      pcall(semaphore.with, semaphore, f)
     end
     for _, f in ipairs(funs) do
       async.run(run_one, f)
@@ -900,7 +899,7 @@ local function checkout(p, timestamp, skip_stash)
   local doc_dir = vim.fs.joinpath(p.path, 'doc')
   vim.fn.delete(vim.fs.joinpath(doc_dir, 'tags'))
   if vim.fn.isdirectory(doc_dir) == 1 then
-    copcall(vim.cmd.helptags, { doc_dir, magic = { file = false } })
+    pcall(vim.cmd.helptags, { doc_dir, magic = { file = false } })
   end
 end
 

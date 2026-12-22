@@ -71,13 +71,10 @@ pub fn build(b: *std.Build) !void {
 
     const use_unibilium = b.option(bool, "unibilium", "use unibilium") orelse true;
 
-    // puc lua 5.1 is not Optimize.safe "safe"
     const optimize_lua = if (optimize == .debug or optimize == .safe) .small else optimize;
 
-    const use_luajit = b.option(bool, "luajit", "use luajit") orelse true;
-    const lualib_name = if (use_luajit) "luajit" else "lua5.1";
-    const host_use_luajit = if (cross_compiling) false else use_luajit;
-    const E = enum { luajit, lua51 };
+    const lualib_name = "luajit";
+    const E = enum { luajit };
 
     const sys_opts = SystemIntegrationOptions{
         .lua = b.systemIntegrationOption("lua", .{}),
@@ -102,13 +99,13 @@ pub fn build(b: *std.Build) !void {
     const ziglua = b.dependency("zlua", .{
         .target = target,
         .optimize = optimize_lua,
-        .lang = if (use_luajit) E.luajit else E.lua51,
+        .lang = E.luajit,
         .shared = false,
     });
     const ziglua_host = if (cross_compiling) b.dependency("zlua", .{
         .target = target_host,
         .optimize = .small,
-        .lang = if (host_use_luajit) E.luajit else E.lua51,
+        .lang = E.luajit,
         .shared = false,
     }) else ziglua;
     var lua: ?*Compile = null;
@@ -133,7 +130,7 @@ pub fn build(b: *std.Build) !void {
         }
     }
     if (!sys_opts.luv and (sys_opts.uv or libuv != null)) {
-        libluv = try build_lua.build_libluv(b, target, optimize, lua, libuv, use_luajit);
+        libluv = try build_lua.build_libluv(b, target, optimize, lua, libuv);
 
         libluv_host = if (cross_compiling) libluv_host: {
             const libuv_dep_host = b.lazyDependency("libuv", .{
@@ -146,7 +143,6 @@ pub fn build(b: *std.Build) !void {
                 optimize_host,
                 ziglua_host.artifact("lua"),
                 libuv_dep_host.artifact("uv"),
-                host_use_luajit,
             );
         } else libluv;
     }
@@ -177,7 +173,6 @@ pub fn build(b: *std.Build) !void {
         b,
         target_host,
         optimize_host,
-        host_use_luajit,
         ziglua_host,
         libluv_host,
         sys_opts,
@@ -252,8 +247,6 @@ pub fn build(b: *std.Build) !void {
             }
         }
     }
-
-    const support_unittests = use_luajit;
 
     const gen_config = b.addWriteFiles();
 
@@ -532,10 +525,10 @@ pub fn build(b: *std.Build) !void {
     nvim_mod.addIncludePath(b.path("src"));
     nvim_mod.addIncludePath(gen_config.getDirectory());
     nvim_mod.addIncludePath(gen_headers.getDirectory());
-    try build_lua.add_lua_modules(nvim_mod, use_luajit, false);
+    try build_lua.add_lua_modules(nvim_mod, false);
 
     var unit_test_sources = try std.ArrayList([]u8).initCapacity(b.allocator, 10);
-    if (support_unittests) {
+    {
         // Reconfigure when a fixture is added or removed.
         b.dependOnDirectoryMetadata(b.path("test/unit/fixtures"));
         var unit_test_fixtures = try src_dir.openDir(io, "test/unit/fixtures/", .{ .iterate = true });
@@ -561,8 +554,7 @@ pub fn build(b: *std.Build) !void {
         "-std=gnu99",
         "-D_GNU_SOURCE",
         "-DGHOSTTY_STATIC",
-        if (support_unittests) "-DUNIT_TESTING" else "",
-        if (use_luajit) "" else "-DNVIM_VENDOR_BIT",
+        "-DUNIT_TESTING",
         if (is_windows) "-DMSWIN" else "",
         if (is_windows) "-DWIN32_LEAN_AND_MEAN" else "",
         if (is_windows) "-DUTF8PROC_STATIC" else "",
@@ -716,17 +708,13 @@ pub fn build(b: *std.Build) !void {
     const parser_query = b.dependency("treesitter_query", .{ .target = target, .optimize = optimize_ts });
     parser_deps.dependOn(add_ts_parser(b, "query", parser_query.path("."), false, target, optimize_ts));
 
-    var unit_headers: ?[]const LazyPath = null;
-    if (support_unittests) {
-        try unittest_include_path.append(b.allocator, gen_headers.getDirectory());
-        unit_headers = unittest_include_path.items;
-    }
+    try unittest_include_path.append(b.allocator, gen_headers.getDirectory());
     try tests.test_steps(
         b,
         nvim_exe,
         test_deps,
         test_config_step.getDirectory(),
-        unit_headers,
+        unittest_include_path.items,
     );
 
     try lint.addSteps(
