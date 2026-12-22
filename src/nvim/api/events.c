@@ -18,6 +18,7 @@
 #include "nvim/autocmd_defs.h"
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/eval/vars.h"
 #include "nvim/globals.h"
 #include "nvim/main.h"
@@ -65,7 +66,7 @@ void nvim_ui_term_event(uint64_t channel_id, String event, Object value, Error *
     });
 
     const String termresponse = value.data.string;
-    set_vim_var_string(VV_TERMRESPONSE, termresponse.data, (ptrdiff_t)termresponse.size);
+    corestr_set(kCoreStrTermresponse, termresponse.data, (ptrdiff_t)termresponse.size);
     do_termresponse_autocmd(termresponse, channel_id);
   }
 }

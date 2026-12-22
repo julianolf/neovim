@@ -6,6 +6,7 @@
 
 #include "nvim/ascii_defs.h"
 #include "nvim/channel.h"
+#include "nvim/corestate.h"
 #include "nvim/eval/vars.h"
 #include "nvim/event/defs.h"
 #include "nvim/event/socket.h"
@@ -99,7 +100,7 @@ static void set_vservername(garray_T *srvs)
   char *default_server = (srvs->ga_len > 0)
                          ? ((SocketWatcher **)srvs->ga_data)[0]->addr
                          : NULL;
-  set_vim_var_string(VV_SEND_SERVER, default_server, -1);
+  corestr_set(kCoreStrServername, default_server, -1);
 }
 
 /// Teardown the server module
@@ -198,7 +199,7 @@ int server_start(const char *addr)
   ((SocketWatcher **)watchers.ga_data)[watchers.ga_len++] = watcher;
 
   // Update v:servername, if not set.
-  if (strlen(get_vim_var_str(VV_SEND_SERVER)) == 0) {
+  if (strlen(corestr_get(kCoreStrServername)) == 0) {
     set_vservername(&watchers);
   }
 
@@ -241,7 +242,7 @@ bool server_stop(const char *endpoint, bool keep_vservername)
   watchers.ga_len--;
 
   // Bump v:servername to the next available server, if any.
-  if (!keep_vservername && strequal(addr, get_vim_var_str(VV_SEND_SERVER))) {
+  if (!keep_vservername && strequal(addr, corestr_get(kCoreStrServername))) {
     set_vservername(&watchers);
   }
 

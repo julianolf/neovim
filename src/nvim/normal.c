@@ -5905,7 +5905,7 @@ static void nv_operator(cmdarg_T *cap)
 static void set_op_var(int optype)
 {
   if (optype == OP_NOP) {
-    set_vim_var_string(VV_OP, NULL, 0);
+    corestr_set(kCoreStrOperator, NULL, 0);
   } else {
     char opchars[3];
     int opchar0 = get_op_char(optype);
@@ -5917,7 +5917,7 @@ static void set_op_var(int optype)
     opchars[1] = (char)opchar1;
 
     opchars[2] = NUL;
-    set_vim_var_string(VV_OP, opchars, 2);
+    corestr_set(kCoreStrOperator, opchars, 2);
   }
 }
 

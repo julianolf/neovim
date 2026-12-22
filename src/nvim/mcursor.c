@@ -21,6 +21,7 @@
 #include "nvim/charset.h"
 #include "nvim/clipboard.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/decoration.h"
 #include "nvim/drawscreen.h"
@@ -221,7 +222,7 @@ size_t mc_showcmd(char *buf, size_t size)
 /// True during a replay (v:cascading): re-executing keys internally, not new user input.
 bool mc_replaying(void)
 {
-  return get_vim_var_tv(VV_CASCADING)->vval.v_bool == kBoolVarTrue;
+  return coreflag_get(kCoreFlagCascading);
 }
 
 /// Creates or updates the (ui_watched) extmark tracking a multicursor position.
@@ -245,7 +246,7 @@ static void mc_track_upd(buf_T *buf, uint32_t *mark, pos_T pos)
 static void mc_sandbox_enter(McSandbox *sb, bool save_regs)
 {
   assert(!mc_replaying());
-  set_vim_var_bool(VV_CASCADING, kBoolVarTrue);  // Capture hooks ignore keys fed in the sandbox.
+  coreflag_set(kCoreFlagCascading, true);  // Capture hooks ignore keys fed in the sandbox.
   sb->primary = (Context)CONTEXT_INIT;
   // Change/Visual marks and counts belong to the primary cursor's (already executed) operation.
   // (jumplist/changelist are owned by the primary.)
@@ -296,7 +297,7 @@ static void mc_sandbox_leave(McSandbox *sb)
     }
   }
   ctx_free(&sb->primary);
-  set_vim_var_bool(VV_CASCADING, kBoolVarFalse);
+  coreflag_set(kCoreFlagCascading, false);
 }
 
 /// Loads cursor `ctx` to replay (or dry-run) `atom` there. Drops a cursor that cannot replay (e.g.
@@ -790,7 +791,7 @@ static void mc_ins_preview_set(const String *new)
   mc_track_upd(curbuf, &primary, curwin->w_cursor);
   const int save_cmod_flags = cmdmod.cmod_flags;
   cmdmod.cmod_flags |= CMOD_KEEPJUMPS;  // Not a change of the user: keeps '. and the changelist.
-  set_vim_var_bool(VV_CASCADING, kBoolVarTrue);  // Listeners (on_bytes, …) see cascade edits.
+  coreflag_set(kCoreFlagCascading, true);  // Listeners (on_bytes, …) see cascade edits.
   for (size_t i = 0; i < kv_size(mc_ins_span.previews); i++) {
     pos_T rs, re;
     // Re-resolve each region, previous loop iterations may have shifted it.
@@ -800,7 +801,7 @@ static void mc_ins_preview_set(const String *new)
     // Cursor display mark (right-gravity) is pushed by the replacement to the new preview end.
     mc_ins_preview_replace(rs, re, new);
   }
-  set_vim_var_bool(VV_CASCADING, kBoolVarFalse);
+  coreflag_set(kCoreFlagCascading, false);
   cmdmod.cmod_flags = save_cmod_flags;
   pos_T pos = curwin->w_cursor;
   if (extmark_get_pos(curbuf, mc_session_ns(), primary, &pos)) {

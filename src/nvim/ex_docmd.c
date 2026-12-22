@@ -4899,41 +4899,37 @@ static void ex_restart(exarg_T *eap)
 
   Error err = ERROR_INIT;
   const bool no_ui = !ui_active();
-  const char *exepath = get_vim_var_str(VV_PROGPATH);
-  const list_T *l = get_vim_var_list(VV_ARGV);
-  int argc = tv_list_len(l);
+  const char *exepath = corestr_get(kCoreStrProgpath);
+  int argc;
+  char *const *args = startargs_get(&argc);
 
   char **argv = xcalloc((size_t)argc + 3, sizeof(char *));
   size_t i = 0;
   const char *listen_arg = NULL;  // --listen arg given by user, if any.
 
-  // Build args to start the new Nvim, based on the current v:argv.
-  for (const listitem_T *li = l->lv_first; li != NULL; li = li->li_next) {
-    const char *arg = tv_get_string(TV_LIST_ITEM_TV(li));
+  // Build args to start the new Nvim, based on the current ones.
+  for (int a = 0; a < argc; a++) {
+    const char *arg = args[a];
     // Drop "-- [files…]". Usually isn't wanted. User can :mksession instead.
     if (i > 0 && strequal(arg, "--")) {
       break;
     }
     // Drop "-S [file]". It conflicts with :restart and usually isn't wanted for :restart!
     if (i > 0 && strequal(arg, "-S")) {
-      if (li->li_next != NULL) {
-        const char *next_arg = tv_get_string(TV_LIST_ITEM_TV(li->li_next));
-        if (next_arg[0] != '-') {
-          li = li->li_next;
-        }
+      if (a + 1 < argc && args[a + 1][0] != '-') {
+        a++;
       }
       continue;
     }
     // Drop "-s <scriptfile>": skip the scriptfile arg too.
     if (i > 0 && strequal(arg, "-s")) {
-      li = li->li_next;
+      a++;
       continue;
     }
     // The address after --listen may be in use by the current server.
     if (i > 0 && strequal(arg, "--listen")) {
-      const listitem_T *next_li = li->li_next;
-      if (next_li != NULL) {
-        const char *addr = tv_get_string(TV_LIST_ITEM_TV(next_li));
+      if (a + 1 < argc) {
+        const char *addr = args[a + 1];
         if (strstr(addr, ":") || strstr(addr, "/") || strstr(addr, "\\")) {
           XFREE_CLEAR(listen_arg);
           listen_arg = xstrdup(addr);

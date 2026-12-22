@@ -2366,6 +2366,72 @@ void vimvars_sync_exitreason(void)
   set_vim_var_string(VV_EXITREASON, exitreason_name(exitreason_get()), -1);
 }
 
+/// The v: variable that mirrors each string in corestate.zig.
+static const VimVarIndex corestr_vv[] = {
+  [kCoreStrServername] = VV_SEND_SERVER,
+  [kCoreStrProgpath] = VV_PROGPATH,
+  [kCoreStrOperator] = VV_OP,
+  [kCoreStrTermresponse] = VV_TERMRESPONSE,
+  [kCoreStrErrmsg] = VV_ERRMSG,
+  [kCoreStrScrollstart] = VV_SCROLLSTART,
+};
+
+/// The v: variable that mirrors each flag in corestate.zig.
+static const VimVarIndex coreflag_vv[] = {
+  [kCoreFlagTesting] = VV_TESTING,
+  [kCoreFlagCascading] = VV_CASCADING,
+};
+
+/// Mirror a string in corestate.zig to its v: variable. Called by corestate.zig on every change.
+void vimvars_sync_str(CoreStr s)
+{
+  set_vim_var_string(corestr_vv[s], corestr_get(s), -1);
+}
+
+/// Mirror a flag in corestate.zig to its v: variable. Called by corestate.zig on every change.
+void vimvars_sync_flag(CoreFlag f)
+{
+  const VimVarIndex idx = coreflag_vv[f];
+  if (vimvars[idx].vv_type == VAR_BOOL) {
+    set_vim_var_bool(idx, coreflag_get(f) ? kBoolVarTrue : kBoolVarFalse);
+  } else {
+    set_vim_var_nr(idx, coreflag_get(f));
+  }
+}
+
+/// Mirror the startup arguments in corestate.zig to v:argv. Called by corestate.zig on every
+/// change.
+void vimvars_sync_argv(void)
+{
+  int argc;
+  char *const *argv = startargs_get(&argc);
+  list_T *l = tv_list_alloc(argc);
+
+  tv_list_set_lock(l, VAR_FIXED);
+  for (int i = 0; i < argc; i++) {
+    tv_list_append_string(l, argv[i], -1);
+    TV_LIST_ITEM_TV(tv_list_last(l))->v_lock = VAR_FIXED;
+  }
+  set_vim_var_list(VV_ARGV, l);
+}
+
+/// A script set v: variable "di": pass the new value on to corestate.zig if it owns the state.
+static void vimvar_written(const dictitem_T *di)
+{
+  for (size_t i = 0; i < ARRAY_SIZE(corestr_vv); i++) {
+    if (di->di_key == vimvars[corestr_vv[i]].vv_di.di_key) {
+      corestr_set((CoreStr)i, di->di_tv.vval.v_string, -1);
+      return;
+    }
+  }
+  for (size_t i = 0; i < ARRAY_SIZE(coreflag_vv); i++) {
+    if (di->di_key == vimvars[coreflag_vv[i]].vv_di.di_key) {
+      coreflag_set((CoreFlag)i, di->di_tv.vval.v_number != 0);
+      return;
+    }
+  }
+}
+
 /// Get the value of internal variable "name".
 /// Return OK or FAIL.  If OK is returned "rettv" must be cleared.
 ///
@@ -2786,6 +2852,7 @@ bool before_set_vvar(const char *const varname, dictitem_T *const di, typval_T *
       di->di_tv.vval.v_string = tv->vval.v_string;
       tv->vval.v_string = NULL;
     }
+    vimvar_written(di);
     // Notify watchers
     if (watched) {
       tv_dict_watcher_notify(&vimvardict, varname, &di->di_tv, &oldtv);
@@ -2803,6 +2870,8 @@ bool before_set_vvar(const char *const varname, dictitem_T *const di, typval_T *
     } else if (strcmp(varname, "hlsearch") == 0) {
       Search.no_hlsearch = !di->di_tv.vval.v_number;
       redraw_all_later(UPD_SOME_VALID);
+    } else {
+      vimvar_written(di);
     }
     // Notify watchers
     if (watched) {

@@ -19,6 +19,7 @@
 #include "nvim/autocmd.h"
 #include "nvim/buffer.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
 #include "nvim/ex_docmd.h"
@@ -975,7 +976,7 @@ void atom_map_start(const char *lhs, size_t len, bool peeked)
     typed.map_start = kv_size(typed.keys);
     atom_composite_end();
   }
-  const char *op = get_vim_var_str(VV_OP);  // v:operator
+  const char *op = corestr_get(kCoreStrOperator);  // v:operator
   if (get_real_state() == MODE_OP_PENDING && *op != NUL) {
     // Op-pending mapping (:omap) continues the operator (vim-sneak "dz(b").
     assert(lhs[len] == NUL);

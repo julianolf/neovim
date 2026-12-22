@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "nvim/ascii_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
 #include "nvim/eval/encode.h"
@@ -584,7 +585,7 @@ void f_assert_fails(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
         expected_str = expected;
       } else if (tv_list_len(list) == 2) {
         // make a copy, an error in pattern_match() may free it
-        tofree = actual = xstrdup(get_vim_var_str(VV_ERRMSG));
+        tofree = actual = xstrdup(corestr_get(kCoreStrErrmsg));
         tv = TV_LIST_ITEM_TV(tv_list_last(list));
         expected = tv_get_string_buf_chk(tv, buf);
         if (expected == NULL) {
@@ -660,7 +661,7 @@ theend:
   lines_left = Rows;
   XFREE_CLEAR(emsg_assert_fails_msg);
   xfree(tofree);
-  set_vim_var_string(VV_ERRMSG, NULL, 0);
+  corestr_set(kCoreStrErrmsg, NULL, 0);
   if (wrong_arg_msg != NULL) {
     emsg(_(wrong_arg_msg));
   }
@@ -766,7 +767,7 @@ void f_test_garbagecollect_now(typval_T *argvars, typval_T *rettv, EvalFuncData 
 {
   // This is dangerous, any Lists and Dicts used internally may be freed
   // while still in use.
-  if (!get_vim_var_nr(VV_TESTING)) {
+  if (!coreflag_get(kCoreFlagTesting)) {
     emsg(_(e_calling_test_garbagecollect_now_while_v_testing_is_not_set));
   } else {
     garbage_collect(true);

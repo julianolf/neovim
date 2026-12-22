@@ -20,6 +20,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/channel.h"
 #include "nvim/charset.h"
+#include "nvim/corestate.h"
 #include "nvim/dialog.h"
 #include "nvim/drawscreen.h"
 #include "nvim/errors.h"
@@ -828,7 +829,7 @@ bool emsg_multiline(const char *s, const char *kind, int hl_id, bool multiline)
     }
 
     // set "v:errmsg", also when using ":silent! cmd"
-    set_vim_var_string(VV_ERRMSG, s, -1);
+    corestr_set(kCoreStrErrmsg, s, -1);
 
     // When using ":silent! cmd" ignore error messages.
     // But do write it to the redirection file.
@@ -986,7 +987,7 @@ void iemsg(const char *s)
 
   emsg(s);
 #ifdef ABORT_ON_INTERNAL_ERROR
-  set_vim_var_string(VV_ERRMSG, s, -1);
+  corestr_set(kCoreStrErrmsg, s, -1);
   msg_putchar('\n');  // avoid overwriting the error message
   ui_flush();
   abort();
@@ -2805,7 +2806,7 @@ void msg_ui_flush(void)
 /// Increment "msg_scrolled".
 static void inc_msg_scrolled(void)
 {
-  if (*get_vim_var_str(VV_SCROLLSTART) == NUL) {
+  if (*corestr_get(kCoreStrScrollstart) == NUL) {
     String p = { .data = SOURCING_NAME };
     char *tofree = NULL;
 
@@ -2820,7 +2821,7 @@ static void inc_msg_scrolled(void)
                                     p.data, (int64_t)SOURCING_LNUM);
       p.data = tofree;
     }
-    set_vim_var_string(VV_SCROLLSTART, p.data, (ptrdiff_t)p.size);
+    corestr_set(kCoreStrScrollstart, p.data, (ptrdiff_t)p.size);
     xfree(tofree);
   }
   msg_scrolled++;

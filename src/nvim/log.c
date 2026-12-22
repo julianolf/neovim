@@ -18,6 +18,7 @@
 
 #include "auto/config.h"
 #include "nvim/ascii_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/eval/vars.h"
 #include "nvim/globals.h"
 #include "nvim/log.h"
@@ -155,7 +156,7 @@ bool logmsg(int log_level, const char *context, const char *func_name, int line_
 
 #ifdef EXITFREE
   // Logging after we've already started freeing all our memory will only cause
-  // pain.  We need access to VV_PROGPATH, homedir, etc.
+  // pain.  We need access to the progpath, homedir, etc.
   if (entered_free_all_mem) {
     fprintf(stderr, "FATAL: error in free_all_mem\n %s %s %d: ", context, func_name, line_num);
     va_list args;
@@ -344,7 +345,7 @@ static bool v_do_log_to_file(FILE *log_file, int log_level, const char *context,
     // Parent servername ($NVIM).
     const char *parent = path_tail(os_getenv_buf(ENV_NVIM, parent_buf, sizeof(parent_buf)));
     // Servername. Empty until starting=false.
-    const char *serv = path_tail(get_vim_var_str(VV_SEND_SERVER));
+    const char *serv = path_tail(corestr_get(kCoreStrServername));
     if (parent[0] != NUL) {
       snprintf(name, sizeof(name), ui ? "ui/c/%s" : "c/%s", parent);  // "c/" = child of $NVIM.
     } else if (serv[0] != NUL) {

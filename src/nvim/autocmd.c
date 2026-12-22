@@ -14,6 +14,7 @@
 #include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
@@ -1893,7 +1894,7 @@ void unblock_autocmds(void)
   // during startup (nvim -d).
   if (!is_autocmd_blocked() && termresponse_changed && has_event(EVENT_TERMRESPONSE)) {
     // Copied to a new allocation, as termresponse may be freed during the event.
-    const String sequence = cstr_to_string(get_vim_var_str(VV_TERMRESPONSE));
+    const String sequence = cstr_to_string(corestr_get(kCoreStrTermresponse));
     do_termresponse_autocmd(sequence, termresponse_chan_id);
     api_free_string(sequence);
   }

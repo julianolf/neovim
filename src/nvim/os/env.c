@@ -14,6 +14,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/eval.h"
 #include "nvim/eval/fs.h"
 #include "nvim/eval/vars.h"
@@ -725,7 +726,7 @@ void vim_get_prefix_from_exepath(char *exe_name)
 {
   // TODO(bfredl): param could have been written as "char exe_name[MAXPATHL]"
   // but c_grammar.lua does not recognize it (yet).
-  xstrlcpy(exe_name, get_vim_var_str(VV_PROGPATH), MAXPATHL * sizeof(*exe_name));
+  xstrlcpy(exe_name, corestr_get(kCoreStrProgpath), MAXPATHL * sizeof(*exe_name));
   char *path_end = path_tail_with_sep(exe_name);
   *path_end = NUL;  // remove the trailing "nvim.exe"
   path_end = path_tail(exe_name);
@@ -741,7 +742,7 @@ void vim_get_prefix_from_exepath(char *exe_name)
 char *vim_getenv(const char *name)
 {
   // init_path() should have been called before now.
-  assert(get_vim_var_str(VV_PROGPATH)[0] != NUL);
+  assert(corestr_get(kCoreStrProgpath)[0] != NUL);
 
   char *kos_env_path = os_getenv(name);
   if (kos_env_path != NULL) {

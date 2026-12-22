@@ -33,6 +33,7 @@
 #include "nvim/cmdexpand.h"
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/dialog.h"
 #include "nvim/errors.h"
@@ -3181,7 +3182,7 @@ dict_T *create_environment(const dictitem_T *job_env, const bool clear_env, cons
 
   // Set $NVIM (in the child process) to v:servername. #3118
   if (set_nvim_addr) {
-    char *nvim_addr = get_vim_var_str(VV_SEND_SERVER);
+    const char *nvim_addr = corestr_get(kCoreStrServername);
     if (nvim_addr[0] != NUL) {
       dictitem_T *dv = tv_dict_find(env, S_LEN("NVIM"));
       if (dv) {

@@ -5856,19 +5856,6 @@ bool eval_isdictc(int c)
   return ASCII_ISALNUM(c) || c == '_';
 }
 
-/// Set the v:argv list.
-void set_argv_var(char **argv, int argc)
-{
-  list_T *l = tv_list_alloc(argc);
-
-  tv_list_set_lock(l, VAR_FIXED);
-  for (int i = 0; i < argc; i++) {
-    tv_list_append_string(l, (const char *const)argv[i], -1);
-    TV_LIST_ITEM_TV(tv_list_last(l))->v_lock = VAR_FIXED;
-  }
-  set_vim_var_list(VV_ARGV, l);
-}
-
 /// check if special v:lua value for calling lua functions
 bool is_luafunc(partial_T *partial)
   FUNC_ATTR_PURE

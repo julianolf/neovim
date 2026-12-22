@@ -15,6 +15,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/debugger.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
@@ -568,7 +569,7 @@ int get_func_tv(const char *name, int len, typval_T *rettv, char **arg, evalarg_
   if (ret == OK) {
     int i = 0;
 
-    if (get_vim_var_nr(VV_TESTING)) {
+    if (coreflag_get(kCoreFlagTesting)) {
       // Prepare for calling test_garbagecollect_now(), need to know
       // what variables are used on the call stack.
       if (funcargs.ga_itemsize == 0) {

@@ -17,6 +17,7 @@
 #include "nvim/autocmd_defs.h"
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/errors.h"
 #include "nvim/eval/typval.h"
 #include "nvim/eval/vars.h"
@@ -97,7 +98,7 @@ void remote_ui_disconnect(uint64_t channel_id, Error *err, bool send_error_exit)
   if (send_error_exit) {
     Channel *chan = find_channel(channel_id);
     // Client may reattach via this address.
-    char *addr = chan && chan->addr ? chan->addr : get_vim_var_str(VV_SEND_SERVER);
+    const char *addr = chan && chan->addr ? chan->addr : corestr_get(kCoreStrServername);
     MAXSIZE_TEMP_ARRAY(args, 2);
     ADD_C(args, INTEGER_OBJ(0));
     ADD_C(args, CSTR_AS_OBJ(addr));

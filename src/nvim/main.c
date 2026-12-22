@@ -254,7 +254,7 @@ int main(int argc, char **argv)
 
   early_init(&params);
 
-  set_argv_var(argv, argc);  // set v:argv
+  startargs_set(argv, argc);
 
   // Check if we have an interactive window.
   check_and_set_isatty(&params);
@@ -305,7 +305,7 @@ int main(int argc, char **argv)
 
   if (use_builtin_ui && !remote_ui) {
     ui_client_forward_stdin = !stdin_isatty;
-    uint64_t rv = ui_client_start_server(get_vim_var_str(VV_PROGPATH),
+    uint64_t rv = ui_client_start_server(corestr_get(kCoreStrProgpath),
                                          (size_t)params.argc, params.argv);
     if (!rv) {
       fprintf(stderr, "Failed to start Nvim server!\n");
@@ -365,7 +365,7 @@ int main(int argc, char **argv)
   if (use_remote_ui) {
     if (!stdio_rpc) {
       fprintf(stderr, "Nvim server (pid: %" PRId64 ") waiting for UI, listening on: \"%s\"\n",
-              os_get_pid(), get_vim_var_str(VV_SEND_SERVER));
+              os_get_pid(), corestr_get(kCoreStrServername));
     }
     TIME_MSG("waiting for UI");
     remote_ui_wait_for_attach();
@@ -796,7 +796,7 @@ void getout(int exitval)
 
   if (did_emsg) {
     if (!headless_mode && input_unanswerable()) {
-      WLOG("Exiting with error: \"%s\"", get_vim_var_str(VV_ERRMSG));
+      WLOG("Exiting with error: \"%s\"", corestr_get(kCoreStrErrmsg));
     }
     // give the user a chance to read the (error) message
     no_wait_return = false;
@@ -1547,7 +1547,7 @@ static void init_path(const char *exename)
     // Fall back to argv[0]. Missing procfs? #6734
     path_guess_exepath(exename, exepath, sizeof(exepath));
   }
-  set_vim_var_string(VV_PROGPATH, exepath, -1);
+  corestr_set(kCoreStrProgpath, exepath, -1);
   set_vim_var_string(VV_PROGNAME, path_tail(exename), -1);
 }
 

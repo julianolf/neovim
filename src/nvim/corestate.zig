@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+const Allocator = std.mem.Allocator;
 
 /// Counts of the last Normal mode command: `v:count`, `v:count1` and `v:prevcount`.
 pub const Count = extern struct {
@@ -43,13 +44,95 @@ pub const ExitReason = enum(c_int) {
     }
 };
 
+/// String state. Each value is a copy owned here and freed when replaced; `get()` lends it out
+/// until the next `set()` of the same string.
+pub const Str = enum(c_int) {
+    /// `v:servername`: the primary server address.
+    servername,
+    /// `v:progpath`: absolute path of the nvim executable.
+    progpath,
+    /// `v:operator`: the pending operator.
+    operator,
+    /// `v:termresponse`: the last terminal response.
+    termresponse,
+    /// `v:errmsg`: the last error message.
+    errmsg,
+    /// `v:scrollstart`: where the screen first scrolled.
+    scrollstart,
+};
+
+pub const Strings = struct {
+    values: std.EnumArray(Str, ?[:0]u8) = .initFill(null),
+
+    pub fn get(self: *const Strings, s: Str) [:0]const u8 {
+        return self.values.get(s) orelse "";
+    }
+
+    /// Store a copy of `value`, or clear the string when it is null.
+    pub fn set(self: *Strings, gpa: Allocator, s: Str, value: ?[]const u8) Allocator.Error!void {
+        // Copy before freeing: `value` may point into the old string.
+        const new = if (value) |v| try gpa.dupeSentinel(u8, v, 0) else null;
+        if (self.values.get(s)) |old| gpa.free(old);
+        self.values.set(s, new);
+    }
+
+    pub fn deinit(self: *Strings, gpa: Allocator) void {
+        for (&self.values.values) |*v| {
+            if (v.*) |old| gpa.free(old);
+            v.* = null;
+        }
+    }
+};
+
+/// Boolean state.
+pub const Flag = enum(c_int) {
+    /// `v:testing`: running tests, set by test scripts.
+    testing,
+    /// `v:cascading`: multicursor is replaying an edit on the other cursors.
+    cascading,
+};
+
+/// The command line nvim was started with (`v:argv`), copied and owned here.
+pub const Args = struct {
+    items: [][*:0]u8 = &.{},
+
+    pub fn set(self: *Args, gpa: Allocator, argv: []const [*:0]const u8) Allocator.Error!void {
+        const items = try gpa.alloc([*:0]u8, argv.len);
+        var done: usize = 0;
+        errdefer {
+            for (items[0..done]) |a| gpa.free(std.mem.span(a));
+            gpa.free(items);
+        }
+        for (argv, items) |a, *item| {
+            item.* = try gpa.dupeSentinel(u8, std.mem.span(a), 0);
+            done += 1;
+        }
+        self.deinit(gpa);
+        self.items = items;
+    }
+
+    pub fn deinit(self: *Args, gpa: Allocator) void {
+        for (self.items) |a| gpa.free(std.mem.span(a));
+        gpa.free(self.items);
+        self.items = &.{};
+    }
+};
+
 var cmd_count: Count = .{};
 var exit_reason: ExitReason = .none;
+var strings: Strings = .{};
+var flags: std.EnumArray(Flag, bool) = .initFill(false);
+var start_args: Args = .{};
 
 const c = struct {
+    const xalloc = @import("xalloc.zig").allocator;
+
     // eval/vars.c: update the `v:` mirror.
     extern fn vimvars_sync_count() void;
     extern fn vimvars_sync_exitreason() void;
+    extern fn vimvars_sync_str(s: Str) void;
+    extern fn vimvars_sync_flag(f: Flag) void;
+    extern fn vimvars_sync_argv() void;
 
     fn cmdcount_get() callconv(.c) Count {
         return cmd_count;
@@ -77,6 +160,39 @@ const c = struct {
     fn exitreason_name(reason: ExitReason) callconv(.c) [*:0]const u8 {
         return reason.name();
     }
+
+    fn corestr_get(s: Str) callconv(.c) [*:0]const u8 {
+        return strings.get(s);
+    }
+
+    /// `len < 0` means `value` is NUL-terminated.
+    fn corestr_set(s: Str, value: ?[*]const u8, len: isize) callconv(.c) void {
+        const v: ?[]const u8 = if (value) |p|
+            (if (len < 0) std.mem.span(@as([*:0]const u8, @ptrCast(p))) else p[0..@intCast(len)])
+        else
+            null;
+        strings.set(xalloc, s, v) catch unreachable; // xmalloc() doesn't fail
+        vimvars_sync_str(s);
+    }
+
+    fn coreflag_get(f: Flag) callconv(.c) bool {
+        return flags.get(f);
+    }
+
+    fn coreflag_set(f: Flag, value: bool) callconv(.c) void {
+        flags.set(f, value);
+        vimvars_sync_flag(f);
+    }
+
+    fn startargs_set(argv: [*]const [*:0]const u8, argc: c_int) callconv(.c) void {
+        start_args.set(xalloc, argv[0..@intCast(argc)]) catch unreachable; // xmalloc() doesn't fail
+        vimvars_sync_argv();
+    }
+
+    fn startargs_get(argc: *c_int) callconv(.c) [*]const [*:0]const u8 {
+        argc.* = @intCast(start_args.items.len);
+        return start_args.items.ptr;
+    }
 };
 
 comptime {
@@ -88,6 +204,12 @@ comptime {
         @export(&c.exitreason_get, .{ .name = "exitreason_get" });
         @export(&c.exitreason_set, .{ .name = "exitreason_set" });
         @export(&c.exitreason_name, .{ .name = "exitreason_name" });
+        @export(&c.corestr_get, .{ .name = "corestr_get" });
+        @export(&c.corestr_set, .{ .name = "corestr_set" });
+        @export(&c.coreflag_get, .{ .name = "coreflag_get" });
+        @export(&c.coreflag_set, .{ .name = "coreflag_set" });
+        @export(&c.startargs_set, .{ .name = "startargs_set" });
+        @export(&c.startargs_get, .{ .name = "startargs_get" });
     }
 }
 
@@ -111,4 +233,37 @@ test "ExitReason.name" {
     try std.testing.expectEqualStrings("quit", ExitReason.quit.name());
     try std.testing.expectEqualStrings("restart", ExitReason.restart.name());
     try std.testing.expectEqualStrings("restart!", ExitReason.restart_bang.name());
+}
+
+test Strings {
+    const gpa = std.testing.allocator;
+    var strs: Strings = .{};
+    defer strs.deinit(gpa);
+
+    try std.testing.expectEqualStrings("", strs.get(.errmsg));
+    try strs.set(gpa, .errmsg, "E1: one");
+    try std.testing.expectEqualStrings("E1: one", strs.get(.errmsg));
+    try std.testing.expectEqualStrings("", strs.get(.servername));
+
+    // A value taken from the old string itself.
+    try strs.set(gpa, .errmsg, strs.get(.errmsg)[4..]);
+    try std.testing.expectEqualStrings("one", strs.get(.errmsg));
+
+    try strs.set(gpa, .errmsg, null);
+    try std.testing.expectEqualStrings("", strs.get(.errmsg));
+    try strs.set(gpa, .scrollstart, "");
+    try std.testing.expectEqualStrings("", strs.get(.scrollstart));
+}
+
+test Args {
+    const gpa = std.testing.allocator;
+    var args: Args = .{};
+    defer args.deinit(gpa);
+
+    try args.set(gpa, &.{ "nvim", "-u", "NONE" });
+    try std.testing.expectEqual(3, args.items.len);
+    try std.testing.expectEqualStrings("-u", std.mem.span(args.items[1]));
+
+    try args.set(gpa, &.{"nvim"}); // the old copy is freed
+    try std.testing.expectEqual(1, args.items.len);
 }

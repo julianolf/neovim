@@ -24,6 +24,7 @@
 #include "nvim/buffer_updates.h"
 #include "nvim/change.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/dialog.h"
 #include "nvim/diff.h"
@@ -160,7 +161,7 @@ void filemess_bufwrite(buf_T *buf, char *name, const char *msg_id)
 uint64_t slow_io_ns(void)
 {
   // XXX: combine v:testing + $NVIM_TEST. this is a shitty hack but i dont want another gd flag.
-  return nvim_testing && get_vim_var_nr(VV_TESTING) ? 0 : NS_PER_SEC / 2;
+  return nvim_testing && coreflag_get(kCoreFlagTesting) ? 0 : NS_PER_SEC / 2;
 }
 
 /// Shows the progress-message of a slow readfile(). Locks `curbuf` so Progress handlers cannot
