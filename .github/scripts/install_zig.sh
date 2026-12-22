@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Install the Zig version that build.zig.zon requires, from ziglang.org.
-# Used by the BSD and s390x jobs, which run in VMs or containers that can't use setup-zig.
+# Used by the BSD jobs, which run in VMs that can't use setup-zig.
 
 set -eu
 
@@ -11,7 +11,6 @@ zig=zig-$(uname -m | sed 's/^amd64$/x86_64/')-$os-$version
 url=https://ziglang.org/download/$version/$zig.tar.xz
 
 case $os in
-  linux) curl -sSfL -o /tmp/zig.tar.xz "$url" ;;
   freebsd) fetch -o /tmp/zig.tar.xz "$url" ;;
   openbsd) ftp -o /tmp/zig.tar.xz "$url" ;;
   *) echo "unsupported OS: $os" >&2; exit 1 ;;
