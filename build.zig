@@ -57,6 +57,7 @@ pub fn build(b: *std.Build) !void {
     const io = b.graph.io;
 
     const t = target.result;
+    if (t.cpu.arch.endian() == .big) std.debug.panic("big-endian targets are not supported", .{});
     const os_tag = t.os.tag;
     const is_windows = (os_tag == .windows);
     const is_linux = (os_tag == .linux);
@@ -361,9 +362,6 @@ pub fn build(b: *std.Build) !void {
         .HAVE_READV = modern_unix,
         .HAVE_DIRFD_AND_FLOCK = modern_unix,
         .HAVE_FORKPTY = modern_unix and !is_darwin, // also on Darwin but we lack the headers :(
-        .HAVE_BE64TOH = modern_unix and !is_darwin,
-        .ORDER_BIG_ENDIAN = t.cpu.arch.endian() == .big,
-        .ENDIAN_INCLUDE_FILE = "endian.h",
         // backtrace() is in libc only there.
         .HAVE_EXECINFO_BACKTRACE = is_darwin or t.isGnuLibC(),
         .HAVE_BUILTIN_ADD_OVERFLOW = true,

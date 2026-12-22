@@ -24,14 +24,9 @@ void mpack_check_buffer(PackerBuffer *packer)
 
 static void mpack_w8(char **b, const char *data)
 {
-#ifdef ORDER_BIG_ENDIAN
-  memcpy(*b, data, 8);
-  *b += 8;
-#else
   for (int i = 7; i >= 0; i--) {
     *(*b)++ = data[i];
   }
-#endif
 }
 
 void mpack_uint64(char **ptr, uint64_t i)

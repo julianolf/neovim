@@ -65,12 +65,6 @@
 #include "nvim/version.h"
 #include "nvim/vim_defs.h"
 
-#ifdef HAVE_BE64TOH
-# define _BSD_SOURCE 1  // NOLINT(bugprone-reserved-identifier)
-# define _DEFAULT_SOURCE 1  // NOLINT(bugprone-reserved-identifier)
-# include ENDIAN_INCLUDE_FILE
-#endif
-
 #define SEARCH_KEY_MAGIC sm
 #define SEARCH_KEY_SMARTCASE sc
 #define SEARCH_KEY_HAS_LINE_OFFSET sl
@@ -2955,26 +2949,6 @@ static void shada_free_shada_entry(ShadaEntry *const entry)
   XFREE_CLEAR(entry->additional_data);
 }
 
-#ifndef HAVE_BE64TOH
-static inline uint64_t vim_be64toh(uint64_t big_endian_64_bits)
-{
-# ifdef ORDER_BIG_ENDIAN
-  return big_endian_64_bits;
-# else
-  // It may appear that when !defined(ORDER_BIG_ENDIAN) actual order is big
-  // endian. This variant is suboptimal, but it works regardless of actual
-  // order.
-  uint8_t *buf = (uint8_t *)&big_endian_64_bits;
-  uint64_t ret = 0;
-  for (size_t i = 8; i; i--) {
-    ret |= ((uint64_t)buf[i - 1]) << ((8 - i) * 8);
-  }
-  return ret;
-# endif
-}
-# define be64toh vim_be64toh
-#endif
-
 /// Read given number of bytes into given buffer, display error if needed
 ///
 /// @param[in]   sd_reader  Structure containing file reader definition.
@@ -3078,7 +3052,7 @@ static ShaDaReadResult msgpack_read_uint64(FileDescriptor *const sd_reader, bool
         != kSDReadStatusSuccess) {
       return fl_ret;
     }
-    *result = be64toh(buf);
+    *result = __builtin_bswap64(buf);  // host order is little-endian
   }
   return kSDReadStatusSuccess;
 }

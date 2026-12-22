@@ -93,11 +93,7 @@ schar_T schar_from_buf(const char *buf, size_t len)
     MHPutStatus status;
     uint32_t idx = set_put_idx(glyph, &glyph_cache, str, &status);
     assert(idx < 0xFFFFFF);
-#ifdef ORDER_BIG_ENDIAN
-    return idx + ((uint32_t)0xFF << 24);
-#else
     return 0xFF + (idx << 8);
-#endif
   }
 }
 
@@ -133,18 +129,10 @@ void schar_cache_clear(void)
 
 bool schar_high(schar_T sc)
 {
-#ifdef ORDER_BIG_ENDIAN
-  return ((sc & 0xFF000000) == 0xFF000000);
-#else
   return ((sc & 0xFF) == 0xFF);
-#endif
 }
 
-#ifdef ORDER_BIG_ENDIAN
-# define schar_idx(sc) (sc & (0x00FFFFFF))
-#else
-# define schar_idx(sc) (sc >> 8)
-#endif
+#define schar_idx(sc) (sc >> 8)
 
 /// sets final NUL
 size_t schar_get(char *buf_out, schar_T sc)
@@ -207,11 +195,7 @@ int schar_get_first_codepoint(schar_T sc)
 /// @return ascii char or NUL if not ascii
 char schar_get_ascii(schar_T sc)
 {
-#ifdef ORDER_BIG_ENDIAN
-  return (!(sc & 0x80FFFFFF)) ? *(char *)&sc : NUL;
-#else
   return (sc < 0x80) ? (char)sc : NUL;
-#endif
 }
 
 static bool schar_in_arabic_block(schar_T sc)

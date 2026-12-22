@@ -41,13 +41,8 @@ enum {
 ///
 /// If `x` is a compile time constant, schar_from_ascii(x) will also be.
 /// But the specific value varies per platform.
-#ifdef ORDER_BIG_ENDIAN
-# define schar_from_ascii(x) ((schar_T)((x) << 24))
-static const schar_T braille_space = 0xe2a08000;
-#else
-# define schar_from_ascii(x) ((schar_T)(x))
+#define schar_from_ascii(x) ((schar_T)(x))
 static const schar_T braille_space = 0x0080a0e2;
-#endif
 
 #include "grid.h.generated.h"
 

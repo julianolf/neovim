@@ -8,10 +8,6 @@
 #include "nvim/base64.h"
 #include "nvim/memory.h"
 
-#ifdef HAVE_BE64TOH
-# include ENDIAN_INCLUDE_FILE
-#endif
-
 #include "base64.c.generated.h"
 
 static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -27,38 +23,6 @@ static const uint8_t char_to_index[256] = {
   ['w'] = 49, ['x'] = 50, ['y'] = 51, ['z'] = 52, ['0'] = 53, ['1'] = 54, ['2'] = 55, ['3'] = 56,
   ['4'] = 57, ['5'] = 58, ['6'] = 59, ['7'] = 60, ['8'] = 61, ['9'] = 62, ['+'] = 63, ['/'] = 64,
 };
-
-#ifndef HAVE_BE64TOH
-static inline uint64_t vim_htobe64(uint64_t host_64bits)
-{
-# ifdef ORDER_BIG_ENDIAN
-  return host_64bits;
-# else
-  uint8_t *buf = (uint8_t *)&host_64bits;
-  uint64_t ret = 0;
-  for (size_t i = 8; i; i--) {
-    ret |= ((uint64_t)buf[i - 1]) << ((8 - i) * 8);
-  }
-  return ret;
-# endif
-}
-
-static inline uint32_t vim_htobe32(uint32_t host_32bits)
-{
-# ifdef ORDER_BIG_ENDIAN
-  return host_32bits;
-# else
-  uint8_t *buf = (uint8_t *)&host_32bits;
-  uint32_t ret = 0;
-  for (size_t i = 4; i; i--) {
-    ret |= ((uint32_t)buf[i - 1]) << ((4 - i) * 8);
-  }
-  return ret;
-# endif
-}
-# define htobe64 vim_htobe64
-# define htobe32 vim_htobe32
-#endif
 
 /// Encode a string using Base64.
 ///
@@ -82,7 +46,7 @@ char *base64_encode(const char *src, size_t src_len)
   for (; src_i + 7 < src_len; src_i += 6) {
     uint64_t bits_h;
     memcpy(&bits_h, &s[src_i], sizeof(uint64_t));
-    const uint64_t bits_be = htobe64(bits_h);
+    const uint64_t bits_be = __builtin_bswap64(bits_h);  // host order is little-endian
     dest[out_i + 0] = alphabet[(bits_be >> 58) & 0x3F];
     dest[out_i + 1] = alphabet[(bits_be >> 52) & 0x3F];
     dest[out_i + 2] = alphabet[(bits_be >> 46) & 0x3F];
@@ -97,7 +61,7 @@ char *base64_encode(const char *src, size_t src_len)
   for (; src_i + 3 < src_len; src_i += 3) {
     uint32_t bits_h;
     memcpy(&bits_h, &s[src_i], sizeof(uint32_t));
-    const uint32_t bits_be = htobe32(bits_h);
+    const uint32_t bits_be = __builtin_bswap32(bits_h);
     dest[out_i + 0] = alphabet[(bits_be >> 26) & 0x3F];
     dest[out_i + 1] = alphabet[(bits_be >> 20) & 0x3F];
     dest[out_i + 2] = alphabet[(bits_be >> 14) & 0x3F];
