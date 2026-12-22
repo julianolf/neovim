@@ -2374,12 +2374,35 @@ static const VimVarIndex corestr_vv[] = {
   [kCoreStrTermresponse] = VV_TERMRESPONSE,
   [kCoreStrErrmsg] = VV_ERRMSG,
   [kCoreStrScrollstart] = VV_SCROLLSTART,
+  [kCoreStrWarningmsg] = VV_WARNINGMSG,
+  [kCoreStrStatusmsg] = VV_STATUSMSG,
+  [kCoreStrThisSession] = VV_THIS_SESSION,
+  [kCoreStrProgname] = VV_PROGNAME,
+  [kCoreStrLang] = VV_LANG,
+  [kCoreStrLcTime] = VV_LC_TIME,
+  [kCoreStrCtype] = VV_CTYPE,
+  [kCoreStrCollate] = VV_COLLATE,
 };
 
 /// The v: variable that mirrors each flag in corestate.zig.
 static const VimVarIndex coreflag_vv[] = {
   [kCoreFlagTesting] = VV_TESTING,
   [kCoreFlagCascading] = VV_CASCADING,
+  [kCoreFlagVimDidInit] = VV_VIM_DID_INIT,
+  [kCoreFlagVimDidEnter] = VV_VIM_DID_ENTER,
+};
+
+/// The v: variable that mirrors each number in corestate.zig.
+static const VimVarIndex corenum_vv[] = {
+  [kCoreNumShellError] = VV_SHELL_ERROR,
+  [kCoreNumStarttime] = VV_STARTTIME,
+  [kCoreNumUseractive] = VV_USERACTIVE,
+};
+
+/// The v: variable that mirrors each argument list in corestate.zig.
+static const VimVarIndex coreargs_vv[] = {
+  [kCoreArgsStart] = VV_ARGV,
+  [kCoreArgsFiles] = VV_ARGF,
 };
 
 /// Mirror a string in corestate.zig to its v: variable. Called by corestate.zig on every change.
@@ -2399,12 +2422,18 @@ void vimvars_sync_flag(CoreFlag f)
   }
 }
 
-/// Mirror the startup arguments in corestate.zig to v:argv. Called by corestate.zig on every
-/// change.
-void vimvars_sync_argv(void)
+/// Mirror a number in corestate.zig to its v: variable. Called by corestate.zig on every change.
+void vimvars_sync_num(CoreNum n)
+{
+  set_vim_var_nr(corenum_vv[n], corenum_get(n));
+}
+
+/// Mirror an argument list in corestate.zig to its locked v: list. Called by corestate.zig on
+/// every change.
+void vimvars_sync_args(CoreArgs a)
 {
   int argc;
-  char *const *argv = startargs_get(&argc);
+  char *const *argv = coreargs_get(a, &argc);
   list_T *l = tv_list_alloc(argc);
 
   tv_list_set_lock(l, VAR_FIXED);
@@ -2412,7 +2441,7 @@ void vimvars_sync_argv(void)
     tv_list_append_string(l, argv[i], -1);
     TV_LIST_ITEM_TV(tv_list_last(l))->v_lock = VAR_FIXED;
   }
-  set_vim_var_list(VV_ARGV, l);
+  set_vim_var_list(coreargs_vv[a], l);
 }
 
 /// A script set v: variable "di": pass the new value on to corestate.zig if it owns the state.
@@ -2427,6 +2456,12 @@ static void vimvar_written(const dictitem_T *di)
   for (size_t i = 0; i < ARRAY_SIZE(coreflag_vv); i++) {
     if (di->di_key == vimvars[coreflag_vv[i]].vv_di.di_key) {
       coreflag_set((CoreFlag)i, di->di_tv.vval.v_number != 0);
+      return;
+    }
+  }
+  for (size_t i = 0; i < ARRAY_SIZE(corenum_vv); i++) {
+    if (di->di_key == vimvars[corenum_vv[i]].vv_di.di_key) {
+      corenum_set((CoreNum)i, di->di_tv.vval.v_number);
       return;
     }
   }

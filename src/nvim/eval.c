@@ -21,6 +21,7 @@
 #include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
@@ -4818,7 +4819,7 @@ static void get_system_output_as_rettv(typval_T *argvars, typval_T *rettv, bool 
   char **argv = tv_to_argv(&argvars[0], NULL, &executable);
   if (!argv) {
     if (!executable) {
-      set_vim_var_nr(VV_SHELL_ERROR, -1);
+      corenum_set(kCoreNumShellError, -1);
     }
     xfree(input);
     return;  // Already did emsg.
@@ -4848,7 +4849,7 @@ static void get_system_output_as_rettv(typval_T *argvars, typval_T *rettv, bool 
 
   xfree(input);
 
-  set_vim_var_nr(VV_SHELL_ERROR, status);
+  corenum_set(kCoreNumShellError, status);
 
   if (res == NULL) {
     if (retlist) {

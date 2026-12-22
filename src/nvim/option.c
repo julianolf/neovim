@@ -43,6 +43,7 @@
 #include "nvim/cmdexpand.h"
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor_shape.h"
 #include "nvim/decoration_defs.h"
 #include "nvim/decoration_provider.h"
@@ -2154,7 +2155,7 @@ static const char *did_set_arabic(optset_T *args)
 
       msg_source(HLF_W);
       msg(_(w_arabic), HLF_W);
-      set_vim_var_string(VV_WARNINGMSG, _(w_arabic), -1);
+      corestr_set(kCoreStrWarningmsg, _(w_arabic), -1);
     }
 
     // set 'delcombine'

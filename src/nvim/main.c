@@ -180,7 +180,7 @@ static void early_init(mparm_T *paramp)
   estack_init();
   cmdline_init();
   eval_init();          // init global variables
-  set_vim_var_nr(VV_STARTTIME, (varnumber_T)os_realtime());
+  corenum_set(kCoreNumStarttime, (varnumber_T)os_realtime());
   init_path(argv0 ? argv0 : "nvim");
   init_normal_cmds();   // Init the table of Normal mode commands.
   runtime_init();
@@ -254,7 +254,7 @@ int main(int argc, char **argv)
 
   early_init(&params);
 
-  startargs_set(argv, argc);
+  coreargs_set(kCoreArgsStart, argv, argc);
 
   // Check if we have an interactive window.
   check_and_set_isatty(&params);
@@ -263,7 +263,7 @@ int main(int argc, char **argv)
   // argument list "global_alist".
   command_line_scan(&params);
 
-  set_argf_var();
+  set_file_args();
 
   nlua_init(argv, argc, params.lua_arg0);
   TIME_MSG("init lua interpreter");
@@ -433,7 +433,7 @@ int main(int argc, char **argv)
     syn_maybe_enable();
   }
 
-  set_vim_var_nr(VV_VIM_DID_INIT, 1);
+  coreflag_set(kCoreFlagVimDidInit, true);
 
   // Read all the plugin files.
   load_plugins();
@@ -560,7 +560,7 @@ int main(int argc, char **argv)
   // 'autochdir' has been postponed.
   do_autochdir();
 
-  set_vim_var_nr(VV_VIM_DID_ENTER, 1);
+  coreflag_set(kCoreFlagVimDidEnter, true);
   apply_autocmds(EVENT_VIMENTER, NULL, NULL, false, curbuf);
   TIME_MSG("VimEnter autocommands");
   if (use_remote_ui) {
@@ -1476,20 +1476,24 @@ scripterror:
   TIME_MSG("parsing arguments");
 }
 
-static void set_argf_var(void)
+/// Store the full paths of the file arguments.
+static void set_file_args(void)
 {
-  list_T *list = tv_list_alloc(kListLenMayKnow);
+  char **names = xcalloc((size_t)GARGCOUNT + 1, sizeof(char *));
+  int n = 0;
 
   for (int i = 0; i < GARGCOUNT; i++) {
     char *fname = alist_name(&GARGLIST[i]);
     if (fname != NULL) {
-      (void)vim_FullName(fname, NameBuff, sizeof(NameBuff), false);
-      tv_list_append_string(list, NameBuff, -1);
+      names[n++] = FullName_save(fname, false);
     }
   }
 
-  tv_list_set_lock(list, VAR_FIXED);
-  set_vim_var_list(VV_ARGF, list);
+  coreargs_set(kCoreArgsFiles, names, n);
+  for (int i = 0; i < n; i++) {
+    xfree(names[i]);
+  }
+  xfree(names);
 }
 
 // Many variables are in "params" so that we can pass them to invoked
@@ -1548,7 +1552,7 @@ static void init_path(const char *exename)
     path_guess_exepath(exename, exepath, sizeof(exepath));
   }
   corestr_set(kCoreStrProgpath, exepath, -1);
-  set_vim_var_string(VV_PROGNAME, path_tail(exename), -1);
+  corestr_set(kCoreStrProgname, path_tail(exename), -1);
 }
 
 /// Get filename from command line, if any.

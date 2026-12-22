@@ -14,6 +14,7 @@
 #include "nvim/buffer_updates.h"
 #include "nvim/change.h"
 #include "nvim/charset.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/diff.h"
 #include "nvim/drawscreen.h"
@@ -90,7 +91,7 @@ void change_warning(buf_T *buf, int col)
     msg_source(HLF_W);
     msg_ext_set_kind("wmsg");
     msg_puts_hl(_(w_readonly), HLF_W, true);
-    set_vim_var_string(VV_WARNINGMSG, _(w_readonly), -1);
+    corestr_set(kCoreStrWarningmsg, _(w_readonly), -1);
     msg_clr_eos();
     msg_end();
     if (msg_silent == 0 && !silent_mode && ui_active()) {

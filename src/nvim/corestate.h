@@ -38,6 +38,14 @@ typedef enum {
   kCoreStrTermresponse,  ///< v:termresponse: the last terminal response.
   kCoreStrErrmsg,        ///< v:errmsg: the last error message.
   kCoreStrScrollstart,   ///< v:scrollstart: where the screen first scrolled.
+  kCoreStrWarningmsg,    ///< v:warningmsg: the last warning message.
+  kCoreStrStatusmsg,     ///< v:statusmsg: the last status message.
+  kCoreStrThisSession,   ///< v:this_session: the file of the last :mksession.
+  kCoreStrProgname,      ///< v:progname: the name nvim was started with.
+  kCoreStrLang,          ///< v:lang: the locale for messages.
+  kCoreStrLcTime,        ///< v:lc_time: the locale for time messages.
+  kCoreStrCtype,         ///< v:ctype: the locale for character types.
+  kCoreStrCollate,       ///< v:collate: the locale for collation order.
 } CoreStr;
 
 /// Never NULL; "" when unset. Valid until the next corestr_set() of the same string.
@@ -48,13 +56,31 @@ void corestr_set(CoreStr s, const char *value, ptrdiff_t len);
 /// Boolean state.
 typedef enum {
   kCoreFlagTesting,    ///< v:testing: running tests, set by test scripts.
-  kCoreFlagCascading,  ///< v:cascading: multicursor is replaying an edit on the other cursors.
+  kCoreFlagCascading,    ///< v:cascading: multicursor is replaying an edit on the other cursors.
+  kCoreFlagVimDidInit,   ///< v:vim_did_init: startup scripts have run, plugins are next.
+  kCoreFlagVimDidEnter,  ///< v:vim_did_enter: startup is done, just before VimEnter.
 } CoreFlag;
 
 bool coreflag_get(CoreFlag f);
 void coreflag_set(CoreFlag f, bool value);
 
-/// Store a copy of the command line nvim was started with (v:argv).
-void startargs_set(char **argv, int argc);
+/// Number state.
+typedef enum {
+  kCoreNumShellError,  ///< v:shell_error: exit status of the last shell command.
+  kCoreNumStarttime,   ///< v:starttime: when nvim started, in ns.
+  kCoreNumUseractive,  ///< v:useractive: when the user last typed, in ns.
+} CoreNum;
+
+int64_t corenum_get(CoreNum n);
+void corenum_set(CoreNum n, int64_t value);
+
+/// Argument lists.
+typedef enum {
+  kCoreArgsStart,  ///< v:argv: the command line nvim was started with.
+  kCoreArgsFiles,  ///< v:argf: the full paths of the file arguments.
+} CoreArgs;
+
+/// Store a copy of "argc" arguments.
+void coreargs_set(CoreArgs l, char **argv, int argc);
 /// Returns the stored arguments, and their count in "argc".
-char *const *startargs_get(int *argc);
+char *const *coreargs_get(CoreArgs l, int *argc);

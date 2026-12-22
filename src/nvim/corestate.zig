@@ -59,6 +59,22 @@ pub const Str = enum(c_int) {
     errmsg,
     /// `v:scrollstart`: where the screen first scrolled.
     scrollstart,
+    /// `v:warningmsg`: the last warning message.
+    warningmsg,
+    /// `v:statusmsg`: the last status message.
+    statusmsg,
+    /// `v:this_session`: the file of the last `:mksession`.
+    this_session,
+    /// `v:progname`: the name nvim was started with.
+    progname,
+    /// `v:lang`: the locale for messages.
+    lang,
+    /// `v:lc_time`: the locale for time messages.
+    lc_time,
+    /// `v:ctype`: the locale for character types.
+    ctype,
+    /// `v:collate`: the locale for collation order.
+    collate,
 };
 
 pub const Strings = struct {
@@ -90,9 +106,31 @@ pub const Flag = enum(c_int) {
     testing,
     /// `v:cascading`: multicursor is replaying an edit on the other cursors.
     cascading,
+    /// `v:vim_did_init`: startup scripts have run, plugins are next.
+    vim_did_init,
+    /// `v:vim_did_enter`: startup is done, just before VimEnter.
+    vim_did_enter,
 };
 
-/// The command line nvim was started with (`v:argv`), copied and owned here.
+/// Number state.
+pub const Num = enum(c_int) {
+    /// `v:shell_error`: exit status of the last shell command.
+    shell_error,
+    /// `v:starttime`: when nvim started, in ns.
+    starttime,
+    /// `v:useractive`: when the user last typed, in ns.
+    useractive,
+};
+
+/// Argument lists, copied and owned here.
+pub const ArgList = enum(c_int) {
+    /// `v:argv`: the command line nvim was started with.
+    start,
+    /// `v:argf`: the full paths of the file arguments.
+    files,
+};
+
+/// An argument list, copied and owned here.
 pub const Args = struct {
     items: [][*:0]u8 = &.{},
 
@@ -122,7 +160,8 @@ var cmd_count: Count = .{};
 var exit_reason: ExitReason = .none;
 var strings: Strings = .{};
 var flags: std.EnumArray(Flag, bool) = .initFill(false);
-var start_args: Args = .{};
+var nums: std.EnumArray(Num, i64) = .initFill(0);
+var arg_lists: std.EnumArray(ArgList, Args) = .initFill(.{});
 
 const c = struct {
     const xalloc = @import("xalloc.zig").allocator;
@@ -132,7 +171,8 @@ const c = struct {
     extern fn vimvars_sync_exitreason() void;
     extern fn vimvars_sync_str(s: Str) void;
     extern fn vimvars_sync_flag(f: Flag) void;
-    extern fn vimvars_sync_argv() void;
+    extern fn vimvars_sync_num(n: Num) void;
+    extern fn vimvars_sync_args(l: ArgList) void;
 
     fn cmdcount_get() callconv(.c) Count {
         return cmd_count;
@@ -184,14 +224,25 @@ const c = struct {
         vimvars_sync_flag(f);
     }
 
-    fn startargs_set(argv: [*]const [*:0]const u8, argc: c_int) callconv(.c) void {
-        start_args.set(xalloc, argv[0..@intCast(argc)]) catch unreachable; // xmalloc() doesn't fail
-        vimvars_sync_argv();
+    fn corenum_get(n: Num) callconv(.c) i64 {
+        return nums.get(n);
     }
 
-    fn startargs_get(argc: *c_int) callconv(.c) [*]const [*:0]const u8 {
-        argc.* = @intCast(start_args.items.len);
-        return start_args.items.ptr;
+    fn corenum_set(n: Num, value: i64) callconv(.c) void {
+        nums.set(n, value);
+        vimvars_sync_num(n);
+    }
+
+    fn coreargs_set(l: ArgList, argv: [*]const [*:0]const u8, argc: c_int) callconv(.c) void {
+        // xmalloc() doesn't fail
+        arg_lists.getPtr(l).set(xalloc, argv[0..@intCast(argc)]) catch unreachable;
+        vimvars_sync_args(l);
+    }
+
+    fn coreargs_get(l: ArgList, argc: *c_int) callconv(.c) [*]const [*:0]const u8 {
+        const items = arg_lists.get(l).items;
+        argc.* = @intCast(items.len);
+        return items.ptr;
     }
 };
 
@@ -208,8 +259,10 @@ comptime {
         @export(&c.corestr_set, .{ .name = "corestr_set" });
         @export(&c.coreflag_get, .{ .name = "coreflag_get" });
         @export(&c.coreflag_set, .{ .name = "coreflag_set" });
-        @export(&c.startargs_set, .{ .name = "startargs_set" });
-        @export(&c.startargs_get, .{ .name = "startargs_get" });
+        @export(&c.corenum_get, .{ .name = "corenum_get" });
+        @export(&c.corenum_set, .{ .name = "corenum_set" });
+        @export(&c.coreargs_set, .{ .name = "coreargs_set" });
+        @export(&c.coreargs_get, .{ .name = "coreargs_get" });
     }
 }
 

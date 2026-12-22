@@ -6,6 +6,7 @@
 #include "nvim/buffer.h"
 #include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/eval/vars.h"
 #include "nvim/ex_cmds_defs.h"
 #include "nvim/garray.h"
@@ -88,21 +89,21 @@ static char *get_mess_env(void)
 #endif
 }
 
-/// Set the "v:lang" variable according to the current locale setting.
-/// Also do "v:lc_time"and "v:ctype".
+/// Store the locale for messages according to the current locale setting.
+/// Also the locales for time, character types and collation.
 void set_lang_var(void)
 {
   const char *loc = get_locale_val(LC_CTYPE);
-  set_vim_var_string(VV_CTYPE, loc, -1);
+  corestr_set(kCoreStrCtype, loc, -1);
 
   loc = get_mess_env();
-  set_vim_var_string(VV_LANG, loc, -1);
+  corestr_set(kCoreStrLang, loc, -1);
 
   loc = get_locale_val(LC_TIME);
-  set_vim_var_string(VV_LC_TIME, loc, -1);
+  corestr_set(kCoreStrLcTime, loc, -1);
 
   loc = get_locale_val(LC_COLLATE);
-  set_vim_var_string(VV_COLLATE, loc, -1);
+  corestr_set(kCoreStrCollate, loc, -1);
 }
 
 /// Setup to use the current locale (for ctype() and many other things).

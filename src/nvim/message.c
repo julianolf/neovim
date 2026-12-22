@@ -460,7 +460,7 @@ bool msg_keep(const char *s, int hl_id, bool keep, bool multiline)
   }
 
   if (hl_id == 0) {
-    set_vim_var_string(VV_STATUSMSG, s, -1);
+    corestr_set(kCoreStrStatusmsg, s, -1);
   }
 
   // It is possible that displaying a messages causes a problem (e.g.,
@@ -3698,7 +3698,7 @@ void give_warning(const char *message, bool hl, bool hist)
   // Don't want a hit-enter prompt here.
   no_wait_return++;
 
-  set_vim_var_string(VV_WARNINGMSG, message, -1);
+  corestr_set(kCoreStrWarningmsg, message, -1);
   XFREE_CLEAR(keep_msg);
   if (hl) {
     keep_msg_hl_id = HLF_W;

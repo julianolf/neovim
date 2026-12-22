@@ -11,6 +11,7 @@
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/eval.h"
 #include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
@@ -291,7 +292,7 @@ size_t input_enqueue(uint64_t chan_id, String keys)
   const size_t old_available = input_available();
 
   if (keys.size > 0) {
-    set_vim_var_nr(VV_USERACTIVE, (varnumber_T)os_realtime());
+    corenum_set(kCoreNumUseractive, (varnumber_T)os_realtime());
   }
 
   const char *ptr = keys.data;

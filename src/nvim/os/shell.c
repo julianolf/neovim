@@ -11,6 +11,7 @@
 #include "nvim/ascii_defs.h"
 #include "nvim/buffer.h"
 #include "nvim/charset.h"
+#include "nvim/corestate.h"
 #include "nvim/errors.h"
 #include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
@@ -748,7 +749,7 @@ int call_shell(char *cmd, int opts, char *extra_shell_arg)
     retval = os_call_shell(cmd, opts, extra_shell_arg);
   }
 
-  set_vim_var_nr(VV_SHELL_ERROR, (varnumber_T)retval);
+  corenum_set(kCoreNumShellError, (varnumber_T)retval);
   if (do_profiling == PROF_YES) {
     prof_child_exit(&wait_time);
   }

@@ -4901,7 +4901,7 @@ static void ex_restart(exarg_T *eap)
   const bool no_ui = !ui_active();
   const char *exepath = corestr_get(kCoreStrProgpath);
   int argc;
-  char *const *args = startargs_get(&argc);
+  char *const *args = coreargs_get(kCoreArgsStart, &argc);
 
   char **argv = xcalloc((size_t)argc + 3, sizeof(char *));
   size_t i = 0;

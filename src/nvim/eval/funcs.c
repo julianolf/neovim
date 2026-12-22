@@ -2619,7 +2619,7 @@ static void f_has(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 
   if (!x) {
     // XXX: eval_has_provider() may shell out :(
-    const int save_shell_error = (int)get_vim_var_nr(VV_SHELL_ERROR);
+    const int save_shell_error = (int)corenum_get(kCoreNumShellError);
 
     if (STRICMP(name, "clipboard_working") == 0) {
       n = eval_has_provider("clipboard", true);
@@ -2631,7 +2631,7 @@ static void f_has(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       n = true;
     }
 
-    set_vim_var_nr(VV_SHELL_ERROR, save_shell_error);
+    corenum_set(kCoreNumShellError, save_shell_error);
   }
 
   rettv->vval.v_number = n;

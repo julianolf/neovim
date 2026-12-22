@@ -3231,7 +3231,7 @@ int buf_check_timestamp(buf_T *buf)
     int tbuflen = snprintf(tbuf, tbufsize, mesg, path);
     // Set warningmsg here, before the unimportant and output-specific
     // mesg2 has been appended.
-    set_vim_var_string(VV_WARNINGMSG, tbuf, tbuflen);
+    corestr_set(kCoreStrWarningmsg, tbuf, tbuflen);
     if (can_reload) {
       if (*mesg2 != NUL) {
         snprintf(tbuf + tbuflen, tbufsize - (size_t)tbuflen, "\n%s", mesg2);
