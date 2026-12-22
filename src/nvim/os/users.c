@@ -17,12 +17,6 @@
 #ifdef HAVE_PWD_FUNCS
 # include <pwd.h>
 #endif
-#ifdef MSWIN
-# include <lm.h>
-
-# include "nvim/mbyte.h"
-# include "nvim/message.h"
-#endif
 
 #include "os/users.c.generated.h"
 
@@ -63,26 +57,6 @@ int os_get_usernames(garray_T *users)
       add_user(users, pw->pw_name, true);
     }
     endpwent();
-  }
-#elif defined(MSWIN)
-  {
-    DWORD nusers = 0, ntotal = 0, i;
-    PUSER_INFO_0 uinfo;
-
-    if (NetUserEnum(NULL, 0, 0, (LPBYTE *)&uinfo, MAX_PREFERRED_LENGTH,
-                    &nusers, &ntotal, NULL) == NERR_Success) {
-      for (i = 0; i < nusers; i++) {
-        char *user;
-        int conversion_result = utf16_to_utf8(uinfo[i].usri0_name, -1, &user);
-        if (conversion_result != 0) {
-          semsg("utf16_to_utf8 failed: %d", conversion_result);
-          break;
-        }
-        add_user(users, user, false);
-      }
-
-      NetApiBufferFree(uinfo);
-    }
   }
 #endif
 #ifdef HAVE_PWD_FUNCS

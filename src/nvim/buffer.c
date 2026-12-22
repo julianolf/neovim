@@ -2080,7 +2080,6 @@ buf_T *buflist_new(char *ffname_arg, char *sfname_arg, linenr_T lnum, int flags)
     assert(sfname != NULL);
     buf->b_ffname = ffname;
     buf->b_sfname = xstrdup(sfname);
-    TO_SLASH(buf->b_sfname);
   }
 
   clear_wininfo(buf);
@@ -2244,9 +2243,6 @@ void free_buf_options(buf_T *buf, bool free_p_ff)
   clear_string_option(&buf->b_p_cinw);
   clear_string_option(&buf->b_p_cot);
   clear_string_option(&buf->b_p_cpt);
-#ifdef BACKSLASH_IN_FILENAME
-  clear_string_option(&buf->b_p_csl);
-#endif
   callback_free(&buf->b_p_cfu);
   callback_free(&buf->b_p_ofu);
   callback_free(&buf->b_p_tsrfu);
@@ -2462,7 +2458,7 @@ int buflist_findpat(const char *pattern, const char *pattern_end, bool unlisted,
     // Repeat this for finding an unlisted buffer if there was no matching
     // listed buffer.
 
-    char *pat = file_pat_to_reg_pat(pattern, pattern_end, NULL, false);
+    char *pat = file_pat_to_reg_pat(pattern, pattern_end, NULL);
     if (pat == NULL) {
       return -1;
     }
@@ -3162,7 +3158,6 @@ int setfname(buf_T *buf, char *ffname_arg, char *sfname_arg, bool message)
     }
     sfname = xstrdup(sfname);
 #ifdef CASE_INSENSITIVE_FILENAME
-    TO_SLASH(sfname);
     path_fix_case(sfname);            // set correct case for short file name
 #endif
     if (buf->b_sfname != buf->b_ffname) {
@@ -3500,17 +3495,10 @@ void maketitle(void)
       }
     } else {
       // Format: "fname + (path) (1 of 2) - Nvim".
-#ifdef MSWIN
-      int p_ssl_save = p_ssl;
-      p_ssl = true;
-#endif
       char *default_titlestring = "%t%( %M%)%( (%{expand('%:p:~:h')})%)%a - Nvim";
       build_stl_str_hl(curwin, outbuf, default_titlestring,
                        kOptTitlestring, 0, 0, maxlen, NULL, NULL, NULL, NULL);
       title_str = buf;
-#ifdef MSWIN
-      p_ssl = p_ssl_save;
-#endif
     }
   }
   bool mustset = value_change(title_str, &lasttitle);
@@ -3687,18 +3675,6 @@ void fname_expand(buf_T *buf, char **ffname, char **sfname)
     }
     *ffname = concat_fnames_realloc(*ffname, "", true);
   }
-
-#ifdef MSWIN
-  if (!buf->b_p_bin) {
-    // If the file name is a shortcut file, use the file it links to.
-    char *rfname = os_resolve_shortcut(*ffname);
-    if (rfname != NULL) {
-      xfree(*ffname);
-      *ffname = rfname;
-      *sfname = rfname;
-    }
-  }
-#endif
 }
 
 /// @return  true if "buf" is a prompt buffer.

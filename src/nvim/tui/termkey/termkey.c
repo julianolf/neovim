@@ -12,22 +12,14 @@
 #include "nvim/tui/termkey/termkey.h"
 #include "nvim/tui/termkey/termkey_defs.h"
 
-#ifndef _WIN32
 // Include these directly instead of <termios.h> which is system-dependent. #31704
-# include <poll.h>  // IWYU pragma: keep
-# include <strings.h>  // IWYU pragma: keep
-# include <unistd.h>  // IWYU pragma: keep
-#else
-# include <io.h>
-#endif
+#include <poll.h>  // IWYU pragma: keep
+#include <strings.h>  // IWYU pragma: keep
+#include <unistd.h>  // IWYU pragma: keep
 
 #include "tui/termkey/termkey.c.generated.h"
 
-#ifdef _MSC_VER
-# define strcaseeq(a, b) (_stricmp(a, b) == 0)
-#else
-# define strcaseeq(a, b) (strcasecmp(a, b) == 0)
-#endif
+#define strcaseeq(a, b) (strcasecmp(a, b) == 0)
 
 static struct TermKeyDriver termkey_driver_ti = {
   .name = "terminfo",

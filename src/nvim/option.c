@@ -118,10 +118,6 @@
 #include "nvim/window.h"
 #include "nvim/winfloat.h"
 
-#ifdef BACKSLASH_IN_FILENAME
-# include "nvim/arglist.h"
-#endif
-
 static const char e_unknown_option[]
   = N_("E518: Unknown option");
 static const char e_not_allowed_in_modeline[]
@@ -635,10 +631,6 @@ static const struct {
   const char *srr;
   const char *sxq;
 } shell_rules[] = {
-#ifdef MSWIN
-  { "cmd",        "/s /c",    NULL,        NULL,       "\"" },
-  { "powershell", "-Command", NULL,        NULL,       NULL },
-#endif
   { "csh",        NULL,       "|& tee",    ">&",       NULL },
   { "sh",         NULL,       "2>&1| tee", ">%s 2>&1", NULL },
 };
@@ -670,13 +662,6 @@ void set_init_3(void)
     change_option_and_default_if_unset(kOptShellpipe, shell_rules[i].sp);
     change_option_and_default_if_unset(kOptShellredir, shell_rules[i].srr);
     change_option_and_default_if_unset(kOptShellxquote, shell_rules[i].sxq);
-#ifdef MSWIN
-    if (i > 0 && !(options[kOptShellslash].flags & kOptFlagWasSet)) {
-      // Use `/` as path separator on Unix-like shells or powershell on Windows
-      set_option_direct(kOptShellslash, BOOLEAN_OBJ(true), 0, SID_NONE);
-      change_option_default(kOptShellslash, BOOLEAN_OBJ(true));
-    }
-#endif
     break;
   }
 
@@ -776,15 +761,7 @@ static char *stropt_copy_value(const char *origval, char **argp, set_op_T op,
   // but do remove it for "\\\\machine\\path".
   // The reverse is found in escape_option_str_cmdline().
   while (*arg != NUL && !ascii_iswhite(*arg)) {
-    if (*arg == '\\' && arg[1] != NUL
-#ifdef BACKSLASH_IN_FILENAME
-        && !((flags & kOptFlagExpand)
-             && vim_isfilec((uint8_t)arg[1])
-             && !ascii_iswhite(arg[1])
-             && (arg[1] != '\\'
-                 || (s == newval && arg[2] != '\\')))
-#endif
-        ) {
+    if (*arg == '\\' && arg[1] != NUL) {
       arg++;  // remove backslash
     }
     int i = utfc_ptr2len(arg);
@@ -4261,30 +4238,6 @@ static const char *set_option(const OptIndex opt_idx, Object value, int opt_flag
     return errmsg;
   }
 
-#ifdef BACKSLASH_IN_FILENAME
-  // Ensure "/" slashes in various options.
-  uint32_t flags = options[opt_idx].flags;
-  if (value.type == kObjectTypeString
-      && (flags & kOptFlagExpand)
-      && opt_idx != kOptEqualprg
-      && opt_idx != kOptFormatprg
-      && opt_idx != kOptGrepprg
-      && opt_idx != kOptKeywordprg
-      && opt_idx != kOptMakeprg
-      && opt_idx != kOptShell) {
-    bool allow_comma = flags & kOptFlagComma;
-    bool allow_space = (opt_idx == kOptCdpath || opt_idx == kOptPath || opt_idx == kOptTags);
-    for (char *p = value.data.string.data; *p; p++) {
-      if (*p != '\\'
-          || (p[1] == ',' && allow_comma)
-          || (p[1] == ' ' && allow_space)) {
-        continue;
-      }
-      *p = '/';
-    }
-  }
-#endif
-
   vimoption_T *opt = &options[opt_idx];
   const bool scope_local = opt_flags & OPT_LOCAL;
   const bool scope_global = opt_flags & OPT_GLOBAL;
@@ -5385,10 +5338,6 @@ void *get_varp_from(vimoption_T *p, buf_T *buf, win_T *win)
     return &(buf->b_p_cms);
   case kOptComplete:
     return &(buf->b_p_cpt);
-#ifdef BACKSLASH_IN_FILENAME
-  case kOptCompleteslash:
-    return &(buf->b_p_csl);
-#endif
   case kOptCompletefunc:
     return &(buf->b_p_cfu);
   case kOptOmnifunc:
@@ -5825,10 +5774,6 @@ void buf_copy_options(buf_T *buf, int flags)
       COPY_OPT_SCTX(buf, kBufOptComplete);
       COPY_OPT_INSECURE(buf->b_p_cpt_flags, kBufOptComplete);
       set_buflocal_cpt_callbacks(buf);
-#ifdef BACKSLASH_IN_FILENAME
-      buf->b_p_csl = xstrdup(p_csl);
-      COPY_OPT_SCTX(buf, kBufOptCompleteslash);
-#endif
       callback_copy(&buf->b_p_cfu, &p_cfu);
       COPY_OPT_SCTX(buf, kBufOptCompletefunc);
       callback_copy(&buf->b_p_ofu, &p_ofu);
@@ -6234,11 +6179,7 @@ void set_context_in_set_cmd(expand_T *xp, char *arg, int opt_flags)
           s--;
         }
         if ((*p == ' ' && ((xp->xp_backslash & XP_BS_THREE) && (p - s) < 3))
-#ifdef BACKSLASH_IN_FILENAME
-            || (*p == ',' && (flags & kOptFlagComma) && (p - s) < 1)
-#else
             || (*p == ',' && (flags & kOptFlagComma) && (p - s) < 2)
-#endif
             || (*p == ':' && (flags & kOptFlagColon))) {
           xp->xp_pattern = p + 1;
           break;
@@ -6395,20 +6336,6 @@ char *escape_option_str_cmdline(char *var)
   // what happens in do_set().
   char *buf = vim_strsave_escaped(var, escape_chars);
 
-#ifdef BACKSLASH_IN_FILENAME
-  // For MS-Windows et al. we don't double backslashes at the start and
-  // before a file name character.
-  // The reverse is found at stropt_copy_value().
-  for (var = buf; *var != NUL; MB_PTR_ADV(var)) {
-    if (var[0] == '\\' && var[1] == '\\'
-        && expand_option_idx != kOptInvalid
-        && (options[expand_option_idx].flags & kOptFlagExpand)
-        && vim_isfilec((uint8_t)var[2])
-        && (var[2] != '\\' || (var == buf && var[4] != '\\'))) {
-      STRMOVE(var, var + 1);
-    }
-  }
-#endif
   return buf;
 }
 

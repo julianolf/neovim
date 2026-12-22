@@ -1,15 +1,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#ifdef MSWIN
-# include <windows.h>
-# define usleep(usecs) Sleep((usecs) / 1000)
-#else
-# include <stdlib.h>
-# include <termios.h>
-# include <unistd.h>
-#endif
+#include <termios.h>
+#include <unistd.h>
 
 static void flush_wait(void)
 {
@@ -47,27 +42,23 @@ static void help(void)
   puts("  shell-test INTERACT");
   puts("    Prints \"interact $ \" to stderr, and waits for \"exit\" input.");
   puts("  shell-test HOLD");
-  puts("    Prints \"holding $ \" to stderr, and waits indefinitely (without reading stdin, unlike INTERACT).");
+  puts(
+      "    Prints \"holding $ \" to stderr, and waits indefinitely (without reading stdin, unlike INTERACT).");
   puts("  shell-test EXIT {code}");
   puts("    Exits immediately with exit code \"{code}\".");
 }
 
-#ifndef MSWIN
-static void drain_tty(void) {
+static void drain_tty(void)
+{
   // Sometimes the final output to TTY can be lost (at least on FreeBSD).
   // Call tcdrain() to ensure all output has been transmitted to host terminal.
   tcdrain(STDOUT_FILENO);
   tcdrain(STDERR_FILENO);
 }
-#endif
 
 int main(int argc, char **argv)
 {
-#ifdef MSWIN
-  SetConsoleOutputCP(CP_UTF8);
-#else
   atexit(drain_tty);
-#endif
 
   if (argc == 2 && strcmp(argv[1], "--help") == 0) {
     help();
@@ -90,14 +81,12 @@ int main(int argc, char **argv)
       } else {
         fprintf(stderr, "ready $ ");
       }
-#ifndef MSWIN
     } else if (strcmp(argv[1], "EXECVP") == 0) {
       if (argc < 4) {
         fprintf(stderr, "Not enough arguments for EXECVP\n");
         return 6;
       }
       execvp(argv[2], argv + 3);
-#endif
     } else if (strcmp(argv[1], "REP") == 0 || strcmp(argv[1], "REPFAST") == 0) {
       bool fast = strcmp(argv[1], "REPFAST") == 0;
       if (argc != 4) {
@@ -157,11 +146,7 @@ int main(int argc, char **argv)
       fprintf(stderr, "holding $ ");
       fflush(NULL);
       while (true) {
-#ifdef MSWIN
-        Sleep(1000);
-#else
         pause();
-#endif
       }
     } else if (strcmp(argv[1], "EXIT") == 0) {
       int code = 1;

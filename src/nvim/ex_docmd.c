@@ -93,9 +93,6 @@
 #include "nvim/os/input.h"
 #include "nvim/os/os.h"
 #include "nvim/os/os_defs.h"
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-#endif
 #include "nvim/os/shell.h"
 #include "nvim/path.h"
 #include "nvim/plines.h"
@@ -3963,14 +3960,7 @@ int expand_filename(exarg_T *eap, char **cmdlinep, const char **errormsgp)
         && eap->cmdidx != CMD_terminal
         && !(eap->argt & EX_NOSPC)) {
       char *l;
-#ifdef BACKSLASH_IN_FILENAME
-      // Don't escape a backslash here, because rem_backslash() doesn't
-      // remove it later.
-      static char *nobslash = " \t\"|";
-# define ESCAPE_CHARS nobslash
-#else
-# define ESCAPE_CHARS escape_chars
-#endif
+#define ESCAPE_CHARS escape_chars
 
       for (l = repl; *l; l++) {
         if (vim_strchr(ESCAPE_CHARS, (uint8_t)(*l)) != NULL) {
@@ -4046,8 +4036,6 @@ int expand_filename(exarg_T *eap, char **cmdlinep, const char **errormsgp)
       }
       repl_cmdline(eap, eap->arg, strlen(eap->arg), p, cmdlinep);
       xfree(p);
-    } else {
-      TO_SLASH(eap->arg);
     }
   }
   return OK;
@@ -4947,13 +4935,7 @@ static void ex_restart(exarg_T *eap)
         const char *addr = tv_get_string(TV_LIST_ITEM_TV(next_li));
         if (strstr(addr, ":") || strstr(addr, "/") || strstr(addr, "\\")) {
           XFREE_CLEAR(listen_arg);
-          listen_arg = TO_SLASH_SAVE(addr);
-#ifdef MSWIN
-          // On Windows, don't pass --listen to new server (named pipe can't be reused immediately).
-          // Instead pass the address via RPC; new server rebinds after startup.
-          li = next_li;
-          continue;
-#endif
+          listen_arg = xstrdup(addr);
         }
       }
     }
@@ -4973,25 +4955,8 @@ static void ex_restart(exarg_T *eap)
     }
   }
 
-#ifdef MSWIN
-  // On Windows, --listen is omitted from child argv because the named pipe can't be reused immediately.
-  // Recover the canonical address from the Lua module state (set by the previous rebind_after_restart() call),
-  // and keep the current listener alive (new server reclaims it).
-  if (listen_arg == NULL) {
-    Error lua_err = ERROR_INIT;
-    Object rv = NLUA_EXEC_STATIC("return require('vim._core.server').restart_canonical_addr",
-                                 (Array)ARRAY_DICT_INIT, kRetObject, NULL, &lua_err);
-    if (!ERROR_SET(&lua_err) && rv.type == kObjectTypeString && rv.data.string.size > 0) {
-      listen_arg = xstrdup(rv.data.string.data);
-    }
-    api_free_object(rv);
-    api_clear_error(&lua_err);
-  }
-  bool server_stopped = false;
-#else
   // Stop listening on the --listen address so that the new server can listen.
   bool server_stopped = listen_arg ? server_stop(listen_arg, true) : false;
-#endif
 
   dict_T *env = create_environment(NULL, false, false, false, NULL);
   tv_dict_add_str(env, S_LEN(ENV_STARTREASON), startreason);
@@ -4999,19 +4964,14 @@ static void ex_restart(exarg_T *eap)
   refresh_cwd(cwd);  // The new server will use `globaldir` as its CWD.
 
   CallbackReader on_err = CALLBACK_READER_INIT;
-#ifdef MSWIN
-  // On Windows, don't forward stderr as it won't work after the current server exits.
-  on_err.fwd_err = false;
-#else
   // On Unix, stderr fd is inherited, so it works even after the current server exits.
   on_err.fwd_err = true;
-#endif
   bool detach = true;
   varnumber_T exit_status;
 
   Channel *channel = channel_job_start(argv, exepath,
                                        CALLBACK_READER_INIT, on_err, CALLBACK_NONE,
-                                       false, true, true, detach, kChannelStdinPipe,
+                                       false, true, detach, kChannelStdinPipe,
                                        globaldir, 0, 0, env, &exit_status);
   if (!channel) {
     emsg("cannot create a channel job");
@@ -5066,26 +5026,6 @@ static void ex_restart(exarg_T *eap)
   arena_mem_free(result_mem);
   result_mem = NULL;
 
-#ifdef MSWIN
-  if (listen_arg != NULL) {
-    // Tell the new server to reclaim the canonical --listen address once the old listener exits,
-    // then retire the bootstrap address after all UIs have reattached (or timeout).
-    MAXSIZE_TEMP_ARRAY(lua_args, 2);
-    ADD_C(lua_args,
-          CSTR_AS_OBJ("return require('vim._core.server').rebind_after_restart(...)"));
-    MAXSIZE_TEMP_ARRAY(handoff_params, 3);
-    ADD_C(handoff_params, CSTR_AS_OBJ(listen_arg));
-    ADD_C(handoff_params, INTEGER_OBJ((Integer)ui_active()));
-    ADD_C(lua_args, ARRAY_OBJ(handoff_params));
-    rpc_send_call(channel->id, "nvim_exec_lua", lua_args, -1, &result_mem, &err);
-    if (ERROR_SET(&err)) {
-      goto fail_2;
-    }
-    arena_mem_free(result_mem);
-    result_mem = NULL;
-  }
-#endif
-
   // Send restart event with new listen address to all UIs.
   // If the new server reused the --listen address (TODO: not on Windows, it rebinds on exit), UI
   // reconnects through the `addr` (e.g. a tunnel) stored on its channel (nvim_chan_set).
@@ -5123,14 +5063,12 @@ fail_2:
   arena_mem_free(result_mem);
   result_mem = NULL;
 
-#ifndef MSWIN
   // Before killing the new server, close its stderr to avoid polluting the current UI.
   MAXSIZE_TEMP_ARRAY(chanclose_expr_args, 1);
   ADD_C(chanclose_expr_args, CSTR_AS_OBJ("chanclose(v:stderr)"));
   rpc_send_call(channel->id, "nvim_eval", chanclose_expr_args, -1, &result_mem, &err);
   api_clear_error(&err);
   arena_mem_free(result_mem);
-#endif
 
   // Kill the new Nvim server.
   proc_stop(&channel->stream.proc);
@@ -5627,7 +5565,6 @@ static char *findfunc_find_file(char *findarg, size_t findarg_len, int count)
 
   findarg[findarg_len] = cc;
 
-  TO_SLASH(ret_fname);
   return ret_fname;
 }
 
@@ -6417,7 +6354,7 @@ bool do_chdir(char *new_dir, CdScope scope)
     new_dir = NameBuff;
   }
 
-  new_dir = TO_SLASH_SAVE(new_dir);
+  new_dir = xstrdup(new_dir);
 
   // Buffer-local CWD is never "cleared" by :lcd/:tcd/:cd, so it stays in effect.
   const bool bcd_active = scope != kCdScopeBuffer && curbuf->b_localdir != NULL;
@@ -6517,9 +6454,6 @@ void ex_cd(exarg_T *eap)
 static void ex_pwd(exarg_T *eap)
 {
   if (os_dirname(NameBuff, MAXPATHL) == OK) {
-#ifdef BACKSLASH_IN_FILENAME
-    slash_adjust(NameBuff);
-#endif
     if (p_verbose > 0) {
       char *context = "global";
       if (last_chdir_reason != NULL) {

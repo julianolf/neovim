@@ -45,12 +45,6 @@
 #include "nvim/types_defs.h"
 #include "nvim/ui_client.h"
 
-#ifdef MSWIN
-# include "nvim/os/fs.h"
-# include "nvim/os/os_win_console.h"
-# include "nvim/os/pty_conpty_win.h"
-#endif
-
 static bool did_stdio = false;
 
 /// next free id for a job or rpc channel
@@ -170,11 +164,7 @@ bool channel_close(uint64_t id, ChannelPart part, const char **error)
       if (!exiting) {
         // Don't close the file descriptor, as that may cause later writes to stderr
         // to go to an unrelated file. Redirect it to NUL or /dev/null instead.
-#ifdef MSWIN
-        freopen("NUL:", "w", stderr);
-#else
         freopen("/dev/null", "w", stderr);
-#endif
       }
       channel_decref(chan);
     }
@@ -372,8 +362,8 @@ static void close_cb(Stream *stream, void *data)
 /// @returns [allocated] channel
 Channel *channel_job_start(char **argv, const char *exepath, CallbackReader on_stdout,
                            CallbackReader on_stderr, Callback on_exit, bool pty, bool rpc,
-                           bool overlapped, bool detach, ChannelStdinMode stdin_mode,
-                           const char *cwd, uint16_t pty_width, uint16_t pty_height, dict_T *env,
+                           bool detach, ChannelStdinMode stdin_mode, const char *cwd,
+                           uint16_t pty_width, uint16_t pty_height, dict_T *env,
                            varnumber_T *status_out)
 {
   Channel *chan = channel_alloc(kChannelStreamProc);
@@ -412,11 +402,6 @@ Channel *channel_job_start(char **argv, const char *exepath, CallbackReader on_s
   proc->detach = detach;
   proc->cwd = cwd;
   proc->env = env;
-  proc->overlapped = overlapped;
-#ifdef MSWIN
-  // Windows: spawn channel jobs with noinherit (so writes don't leak to TUI #40074).
-  proc->stdio_noinherit = true;
-#endif
 
   char *cmd = xstrdup(proc_get_exepath(proc));
   bool has_out, has_err;
@@ -427,14 +412,6 @@ Channel *channel_job_start(char **argv, const char *exepath, CallbackReader on_s
     has_out = rpc || callback_reader_set(chan->on_data);
     has_err = callback_reader_set(chan->on_stderr);
     proc->fwd_err = chan->on_stderr.fwd_err;
-#ifdef MSWIN
-    // DETACHED_PROCESS can't inherit console handles (like ConPTY stderr).
-    // Use a pipe relay: libuv creates a pipe, on_channel_output writes to stderr.
-    if (!has_err && proc->fwd_err && proc->detach) {
-      has_err = true;
-      proc->fwd_err = false;
-    }
-#endif
   }
 
   bool has_in = stdin_mode == kChannelStdinPipe;
@@ -565,15 +542,6 @@ uint64_t channel_from_stdio(bool rpc, CallbackReader on_output, const char **err
 
   int stdin_dup_fd = STDIN_FILENO;
   int stdout_dup_fd = STDOUT_FILENO;
-#ifdef MSWIN
-  // Strangely, ConPTY doesn't work if stdin and stdout are pipes. So replace
-  // stdin and stdout with CONIN$ and CONOUT$, respectively.
-  if (embedded_mode && os_has_conpty_working()) {
-    stdin_dup_fd = os_dup_cloexec(STDIN_FILENO);
-    stdout_dup_fd = os_dup_cloexec(STDOUT_FILENO);
-    os_attach_parent_console();
-  }
-#else
   if (embedded_mode) {
     // Redirect stdout/stdin (the UI channel) to stderr. Use fnctl(F_DUPFD_CLOEXEC) instead of dup()
     // to prevent child processes from inheriting the file descriptors, which are used by UIs to
@@ -583,7 +551,6 @@ uint64_t channel_from_stdio(bool rpc, CallbackReader on_output, const char **err
     dup2(STDERR_FILENO, STDOUT_FILENO);
     dup2(STDERR_FILENO, STDIN_FILENO);
   }
-#endif
   rstream_init_fd(&main_loop, &channel->stream.stdio.in, stdin_dup_fd);
   wstream_init_fd(&main_loop, &channel->stream.stdio.out, stdout_dup_fd, 0);
 
@@ -706,17 +673,6 @@ static size_t on_channel_output(RStream *stream, Channel *chan, const char *buf,
   if (eof) {
     reader->eof = true;
   }
-
-#ifdef MSWIN
-  // Pipe relay for fwd_err on Windows: relay server stderr to stdout.
-  // DETACHED_PROCESS prevents inheriting console handles, so channel_job_start
-  // creates a pipe instead. Write to stdout because ConPTY only captures stdout.
-  // On non-Windows, fwd_err uses UV_INHERIT_FD directly; this path is never reached.
-  if (reader->fwd_err && count > 0) {
-    ptrdiff_t wres = os_write(STDOUT_FILENO, buf, count, false);
-    return (size_t)MAX(wres, 0);
-  }
-#endif
 
   if (callback_reader_set(*reader)) {
     ga_concat_len(&reader->buffer, buf, count);

@@ -48,10 +48,6 @@
 #include "nvim/ui_defs.h"
 #include "nvim/vim_defs.h"
 
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-#endif
-
 // Maximum amount of time (in ms) to wait to receive a Device Attributes
 // response before exiting.
 #define EXIT_TIMEOUT_MS 1000
@@ -496,15 +492,6 @@ static void terminfo_start(TUIData *tui)
   assert(tui->term == NULL);
 
   char *term = os_getenv("TERM");
-#ifdef MSWIN
-  const char *guessed_term = NULL;
-  os_tty_guess_term(&guessed_term, tui->out_fd);
-  if (term == NULL && guessed_term != NULL) {
-    // TODO(bfredl): should be arena_strdup, make os_getenv ready for the BIG STAGE?
-    term = xstrdup(guessed_term);
-    os_setenv("TERM", guessed_term, 1);
-  }
-#endif
 
   // Set up terminfo.
   tui->terminfo_found_in_db = false;
@@ -616,7 +603,6 @@ static void terminfo_start(TUIData *tui)
     if (ret) {
       ELOG("uv_tty_init failed: %s", uv_strerror(ret));
     }
-#ifndef MSWIN
     int retry_count = 10;
     // A signal may cause uv_tty_set_mode() to fail (e.g., SIGCONT). Retry a
     // few times. #12322
@@ -627,7 +613,6 @@ static void terminfo_start(TUIData *tui)
     if (ret) {
       ELOG("uv_tty_set_mode failed: %s", uv_strerror(ret));
     }
-#endif
   } else {
     ret = uv_pipe_init(&tui->write_loop, &tui->output_handle.pipe, 0);
     if (ret) {
@@ -2295,11 +2280,6 @@ static void patch_terminfo_bugs(TUIData *tui, const char *term, const char *colo
     // 2025: This are not supported by all xterm-alikes, but it is only
     // used when kTermModeLeftAndRightMargins is detected
     terminfo_set_if_empty(tui, kTerm_set_lr_margin, "\x1b[%i%p1%d;%p2%ds");
-
-#ifdef MSWIN
-    // XXX: workaround libuv implicit LF => CRLF conversion. #10558
-    terminfo_set_str(tui, kTerm_cursor_down, "\x1b[B");
-#endif
   } else if (rxvt) {
     // 2017-04 terminfo.src lacks these.  Unicode rxvt has them.
     terminfo_set_if_empty(tui, kTerm_enter_italics_mode, "\x1b[3m");
@@ -2712,14 +2692,6 @@ static const char *tui_get_stty_erase(TermInput *input)
     stty_erase[0] = (char)t.c_cc[VERASE];
     stty_erase[1] = NUL;
     DLOG("stty/termios:erase=%s", stty_erase);
-  }
-#elif defined(MSWIN)
-  DWORD dwMode;
-  if (((uv_handle_t *)&input->read_stream.s.uv)->type == UV_TTY
-      && GetConsoleMode(input->read_stream.s.uv.tty.handle, &dwMode)
-      && (dwMode & ENABLE_VIRTUAL_TERMINAL_INPUT)) {
-    stty_erase[0] = '\x7f';
-    stty_erase[1] = NUL;
   }
 #endif
   return stty_erase;

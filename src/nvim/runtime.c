@@ -64,9 +64,6 @@
 #include "nvim/types_defs.h"
 #include "nvim/usercmd.h"
 #include "nvim/vim_defs.h"
-#ifdef USE_CRNL
-# include "nvim/highlight.h"
-#endif
 
 /// Structure used to store info for each sourced file.
 /// It is shared between do_source() and getsourceline().
@@ -80,10 +77,6 @@ typedef struct {
   bool source_from_buf_or_str;  ///< true if sourcing from a buffer or string
   int buf_lnum;                 ///< line number in the buffer or string
   garray_T buflines;            ///< lines in the buffer or string
-#ifdef USE_CRNL
-  int fileformat;               ///< EOL_UNKNOWN, EOL_UNIX or EOL_DOS
-  bool error;                   ///< true if LF found after CR-LF
-#endif
   linenr_T breakpoint;          ///< next line with breakpoint or zero
   char *fname;                  ///< name of sourced file
   int dbg_tick;                 ///< debug_tick when breakpoint was set
@@ -709,7 +702,6 @@ static ArrayOf(String) runtime_get_named_common(bool lua, Array pat, bool all,
                                        item->path, pat_item.data.string.data);
         if (size < buf_len) {
           if (os_file_is_readable(buf)) {
-            TO_SLASH(buf);
             ADD_C(rv, CSTR_TO_ARENA_OBJ(arena, buf));
             if (!all) {
               goto done;
@@ -1787,12 +1779,6 @@ static inline char *add_dir(char *dest, const char *const dir, const size_t dir_
     size_t appname_len = strlen(appname);
     assert(appname_len < (IOSIZE - sizeof("-data")));
     xmemcpyz(IObuff, appname, appname_len);
-#ifdef MSWIN
-    if (type == kXDGDataHome || type == kXDGStateHome) {
-      xstrlcat(IObuff, "-data", IOSIZE);
-      appname_len += 5;
-    }
-#endif
     xmemcpyz(dest, IObuff, appname_len);
     dest += appname_len;
     if (suf1 != NULL) {
@@ -1858,9 +1844,6 @@ char *runtimepath_default(bool clean_arg)
   if (data_home != NULL) {
     data_len = strlen(data_home);
     size_t nvim_data_size = appname_len;
-#ifdef MSWIN
-    nvim_data_size += sizeof("-data") - 1;  // -1: NULL byte should be ignored
-#endif
     if (data_len != 0) {
       rtp_size += ((data_len + memcnt(data_home, ',', data_len)
                     + nvim_data_size + 1 + SITE_SIZE + 1
@@ -2011,11 +1994,7 @@ int source_level(void *cookie)
 /// If possible the handle is closed on exec().
 static FILE *fopen_noinh_readbin(char *filename)
 {
-#ifdef MSWIN
-  int fd_tmp = os_open(filename, O_RDONLY | O_BINARY | O_NOINHERIT, 0);
-#else
   int fd_tmp = os_open(filename, O_RDONLY, 0);
-#endif
 
   if (fd_tmp < 0) {
     return NULL;
@@ -2295,15 +2274,6 @@ static int do_source_ext(char *const fname, const bool check_other, const int is
     vimrc_found(fname_exp, "MYVIMRC");
   }
 
-#ifdef USE_CRNL
-  // If no automatic file format: Set default to CR-NL.
-  if (*p_ffs == NUL) {
-    cookie.fileformat = EOL_DOS;
-  } else {
-    cookie.fileformat = EOL_UNKNOWN;
-  }
-#endif
-
   // Check if this script has a breakpoint.
   cookie.breakpoint = dbg_find_breakpoint(true, fname_exp, 0);
   cookie.fname = fname_exp;
@@ -2543,7 +2513,6 @@ void ex_scriptnames(exarg_T *eap)
       } else {
         expand_env(eap->arg, NameBuff, MAXPATHL);
         eap->arg = NameBuff;
-        TO_SLASH(eap->arg);
       }
       do_exedit(eap, NULL);
     }
@@ -2833,9 +2802,6 @@ static char *get_one_sourceline(source_cookie_T *sp)
   int len;
   int c;
   char *buf;
-#ifdef USE_CRNL
-  bool has_cr;                           // CR-LF found
-#endif
   bool have_read = false;
 
   // use a growarray to store the sourced line
@@ -2868,16 +2834,6 @@ retry:
       }
       len = ga.ga_len + (int)strlen(buf + ga.ga_len);
     }
-#ifdef USE_CRNL
-    // Ignore a trailing CTRL-Z, when in Dos mode. Only recognize the
-    // CTRL-Z by its own, or after a NL.
-    if ((len == 1 || (len >= 2 && buf[len - 2] == '\n'))
-        && sp->fileformat == EOL_DOS
-        && buf[len - 1] == Ctrl_Z) {
-      buf[len - 1] = NUL;
-      break;
-    }
-#endif
 
     have_read = true;
     ga.ga_len = len;
@@ -2889,31 +2845,6 @@ retry:
     }
 
     if (len >= 1 && buf[len - 1] == '\n') {     // remove trailing NL
-#ifdef USE_CRNL
-      has_cr = (len >= 2 && buf[len - 2] == '\r');
-      if (sp->fileformat == EOL_UNKNOWN) {
-        if (has_cr) {
-          sp->fileformat = EOL_DOS;
-        } else {
-          sp->fileformat = EOL_UNIX;
-        }
-      }
-
-      if (sp->fileformat == EOL_DOS) {
-        if (has_cr) {               // replace trailing CR
-          buf[len - 2] = '\n';
-          len--;
-          ga.ga_len--;
-        } else {          // lines like ":map xx yy^M" will have failed
-          if (!sp->error) {
-            msg_source(HL_ATTR(HLF_W));
-            emsg(_("W15: Warning: Wrong line separator, ^M may be missing"));
-          }
-          sp->error = true;
-          sp->fileformat = EOL_UNIX;
-        }
-      }
-#endif
       // The '\n' is escaped if there is an odd number of ^V's just
       // before it, first set "c" just before the 'V's and then check
       // len&c parities (is faster than ((len-c)%2 == 0)) -- Acevedo

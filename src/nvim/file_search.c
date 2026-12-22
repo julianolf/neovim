@@ -311,20 +311,6 @@ void *vim_findfile_init(char *path, char *filename, size_t filenamelen, char *st
       path++;
     }
   } else if (*path == NUL || !vim_isAbsName(path)) {
-#ifdef BACKSLASH_IN_FILENAME
-    // "c:dir" needs "c:" to be expanded, otherwise use current dir
-    if (*path != NUL && path[1] == ':') {
-      char drive[3];
-
-      drive[0] = path[0];
-      drive[1] = ':';
-      drive[2] = NUL;
-      if (vim_FullName(drive, ff_expand_buffer.data, MAXPATHL, true) == FAIL) {
-        goto error_return;
-      }
-      path += 2;
-    } else
-#endif
     if (os_dirname(ff_expand_buffer.data, MAXPATHL) == FAIL) {
       goto error_return;
     }
@@ -1464,14 +1450,7 @@ char *find_file_in_path_option(char *ptr, size_t len, int options, int first, ch
                                     || vim_ispathsep((*file_to_find)[2])))));
   if (vim_isAbsName(*file_to_find)
       // "..", "../path", "." and "./path": don't use the path_option
-      || rel_to_curdir
-#ifdef MSWIN
-      // handle "\tmp" as absolute path
-      || vim_ispathsep((*file_to_find)[0])
-      // handle "c:name" as absolute path
-      || ((*file_to_find)[0] != NUL && (*file_to_find)[1] == ':')
-#endif
-      ) {
+      || rel_to_curdir) {
     // Absolute path, no need to use "path_option".
     // If this is not a first call, return NULL.  We already returned a
     // filename on the first call.
@@ -1611,7 +1590,6 @@ char *grab_file_name(int count, linenr_T *file_lnum)
   } else {
     fname = file_name_at_cursor(options | FNAME_HYP, count, file_lnum);
   }
-  TO_SLASH(fname);
   return fname;
 }
 

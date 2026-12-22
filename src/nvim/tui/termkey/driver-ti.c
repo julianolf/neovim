@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <uv.h>
 
 #include "nvim/charset.h"
@@ -12,12 +13,6 @@
 #include "nvim/tui/termkey/driver-ti.h"
 #include "nvim/tui/termkey/termkey-internal.h"
 #include "nvim/tui/termkey/termkey_defs.h"
-
-#ifndef _WIN32
-# include <unistd.h>
-#else
-# include <io.h>
-#endif
 
 #include "tui/termkey/driver-ti.c.generated.h"
 
@@ -376,11 +371,9 @@ int start_driver_ti(TermKey *tk, void *info)
     return 0;
   }
 
-#ifndef _WIN32
   if (S_ISFIFO(statbuf.st_mode)) {
     return 1;
   }
-#endif
 
   // Can't call putp or tputs because they suck and don't give us fd control
   len = strlen(start_string);
@@ -412,11 +405,9 @@ int stop_driver_ti(TermKey *tk, void *info)
     return 0;
   }
 
-#ifndef _WIN32
   if (S_ISFIFO(statbuf.st_mode)) {
     return 1;
   }
-#endif
 
   // The terminfo database will contain keys in application cursor key mode.
   // We may need to enable that mode

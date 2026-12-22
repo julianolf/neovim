@@ -11,10 +11,6 @@
 #include <stddef.h>
 #include <uv.h>
 
-#ifdef MSWIN
-# include <tlhelp32.h>
-#endif
-
 #ifdef __FreeBSD__
 # include <string.h>
 # include <sys/types.h>
@@ -41,59 +37,8 @@
 #include "nvim/memory.h"
 #include "nvim/os/proc.h"
 
-#ifdef MSWIN
-# include "nvim/api/private/helpers.h"
-#endif
-
 #include "os/proc.c.generated.h"
 
-#ifdef MSWIN
-static bool os_proc_tree_kill_rec(void *proc, int sig)
-{
-  if (proc == NULL) {
-    return false;
-  }
-  PROCESSENTRY32 pe;
-  DWORD pid = GetProcessId(proc);
-
-  if (pid != 0) {
-    HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (h != INVALID_HANDLE_VALUE) {
-      pe.dwSize = sizeof(PROCESSENTRY32);
-      if (!Process32First(h, &pe)) {
-        goto theend;
-      }
-      do {
-        if (pe.th32ParentProcessID == pid) {
-          HANDLE ph = OpenProcess(PROCESS_ALL_ACCESS, false, pe.th32ProcessID);
-          if (ph != NULL) {
-            os_proc_tree_kill_rec(ph, sig);
-            CloseHandle(ph);
-          }
-        }
-      } while (Process32Next(h, &pe));
-      CloseHandle(h);
-    }
-  }
-
-theend:
-  return (bool)TerminateProcess(proc, (unsigned)sig);
-}
-/// Kills process `pid` and its descendants recursively.
-bool os_proc_tree_kill(int pid, int sig)
-{
-  assert(sig >= 0);
-  assert(sig == SIGTERM || sig == SIGKILL);
-  if (pid > 0) {
-    ILOG("terminating process tree: %d", pid);
-    HANDLE h = OpenProcess(PROCESS_ALL_ACCESS, false, (DWORD)pid);
-    return os_proc_tree_kill_rec(h, sig);
-  } else {
-    ELOG("invalid pid: %d", pid);
-  }
-  return false;
-}
-#else
 /// Kills process group where `pid` is the process group leader.
 bool os_proc_tree_kill(int pid, int sig)
 {
@@ -106,7 +51,6 @@ bool os_proc_tree_kill(int pid, int sig)
        sig == SIGINT ? "SIGINT" : sig == SIGTERM ? "SIGTERM" : "SIGKILL", -pid);
   return uv_kill(-pid, sig) == 0;
 }
-#endif
 
 /// Gets the process ids of the immediate children of process `ppid`.
 ///
@@ -125,32 +69,7 @@ int os_proc_children(int ppid, int **proc_list, size_t *proc_count)
   *proc_list = NULL;
   *proc_count = 0;
 
-#ifdef MSWIN
-  PROCESSENTRY32 pe;
-
-  // Snapshot of all processes.
-  HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (h == INVALID_HANDLE_VALUE) {
-    return 2;
-  }
-
-  pe.dwSize = sizeof(PROCESSENTRY32);
-  // Get root process.
-  if (!Process32First(h, &pe)) {
-    CloseHandle(h);
-    return 2;
-  }
-  // Collect processes whose parent matches `ppid`.
-  do {
-    if (pe.th32ParentProcessID == (DWORD)ppid) {
-      temp = xrealloc(temp, (*proc_count + 1) * sizeof(*temp));
-      temp[*proc_count] = (int)pe.th32ProcessID;
-      (*proc_count)++;
-    }
-  } while (Process32Next(h, &pe));
-  CloseHandle(h);
-
-#elif defined(__APPLE__) || (defined(BSD) && !defined(__gnu_hurd__))
+#if   defined(__APPLE__) || (defined(BSD) && !defined(__gnu_hurd__))
 # if defined(__APPLE__)
 #  define KP_PID(o) o.kp_proc.p_pid
 #  define KP_PPID(o) o.kp_eproc.e_ppid
@@ -225,49 +144,6 @@ int os_proc_children(int ppid, int **proc_list, size_t *proc_count)
   *proc_list = temp;
   return 0;
 }
-
-#ifdef MSWIN
-/// Gets various properties of the process identified by `pid`.
-///
-/// @param pid Process to inspect.
-/// @return Map of process properties, empty on error.
-Dict os_proc_info(int pid, Arena *arena)
-{
-  Dict pinfo = ARRAY_DICT_INIT;
-  PROCESSENTRY32 pe;
-
-  // Snapshot of all processes.  This is used instead of:
-  //    OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, …)
-  // to avoid ERROR_PARTIAL_COPY.  https://stackoverflow.com/a/29942376
-  HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (h == INVALID_HANDLE_VALUE) {
-    return pinfo;  // Return empty.
-  }
-
-  pe.dwSize = sizeof(PROCESSENTRY32);
-  // Get root process.
-  if (!Process32First(h, &pe)) {
-    CloseHandle(h);
-    return pinfo;  // Return empty.
-  }
-  // Find the process.
-  do {
-    if (pe.th32ProcessID == (DWORD)pid) {
-      break;
-    }
-  } while (Process32Next(h, &pe));
-  CloseHandle(h);
-
-  if (pe.th32ProcessID == (DWORD)pid) {
-    pinfo = arena_dict(arena, 3);
-    PUT_C(pinfo, "pid", INTEGER_OBJ(pid));
-    PUT_C(pinfo, "ppid", INTEGER_OBJ((int)pe.th32ParentProcessID));
-    PUT_C(pinfo, "name", CSTR_TO_ARENA_OBJ(arena, pe.szExeFile));
-  }
-
-  return pinfo;
-}
-#endif
 
 /// Return true if process `pid` is running.
 bool os_proc_running(int pid)

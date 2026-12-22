@@ -48,11 +48,6 @@
             .url = "git+https://codeberg.org/allyourcodebase/uncrustify#ac65f4ab0786196f89ff03a3fc6328315edae29b",
             .hash = "uncrustify-0.83.0-qkVd7WhCAACgSQizwSXaihK0_y8RYtX8kgEeKR4-aXNi",
         },
-        .libiconv = .{
-            .url = "git+https://github.com/allyourcodebase/libiconv#a244cea3e4f7a0962158307b0e09e656306f4936",
-            .hash = "libiconv-1.19.0-p9sJweX8AAAjGeVgi3PLprwy3KBn28SPkZRPXNKXpeNN",
-            .lazy = true,
-        },
         .treesitter_c = .{
             .url = "git+https://github.com/tree-sitter-grammars/tree-sitter-c?ref=v0.24.3#f3202ac4f1041e0b0a2b908147d5dd0e951da7b1",
             .hash = "N-V-__8AAKCLSADrSe-FxKXKw7DrCFBZb78ggafFhppAxuQC",
@@ -76,12 +71,6 @@
         .treesitter_diff = .{
             .url = "git+https://github.com/tree-sitter-grammars/tree-sitter-diff?ref=v0.2.0#ada384ac7bfc1307f32de474620120add29998fb",
             .hash = "N-V-__8AAPUcFACL4N4XTVUilDAwPIkX8066VSaipW5tYXDT",
-        },
-        .win32yank = .{
-            .url = "https://github.com/equalsraf/win32yank/releases/download/v0.1.1/win32yank-x64.zip",
-            .hash = "N-V-__8AALldEQCgHoihcUDjl0hYT0DAgjNI_PqJqkMNQ3lT",
-            // Clipboard tool shipped in the Windows packages (x86_64 binary, also used on arm64).
-            .lazy = true,
         },
     },
     .paths = .{

@@ -5260,9 +5260,6 @@ function vim.fn.jobsend(...) end
 ---         stdout data.
 ---   |on_stderr|:  (function) Callback invoked when the job emits
 ---         stderr data.
----   overlapped: (boolean) Sets FILE_FLAG_OVERLAPPED for the
----         stdio passed to the child process. Only on
----         MS-Windows; ignored on other platforms.
 ---   pty:        (boolean) Connect the job to a new pseudo
 ---         terminal, and its streams to the master file
 ---         descriptor. `on_stdout` receives all output,

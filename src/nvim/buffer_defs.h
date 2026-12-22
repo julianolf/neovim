@@ -558,9 +558,6 @@ struct file_buffer {
   char *b_p_cot;                ///< 'completeopt' local value
   unsigned b_cot_flags;         ///< flags for 'completeopt'
   char *b_p_cpt;                ///< 'complete'
-#ifdef BACKSLASH_IN_FILENAME
-  char *b_p_csl;                ///< 'completeslash'
-#endif
   uint32_t b_p_cpt_flags;       ///< flags for 'complete'
   Callback *b_p_cpt_cb;         ///< F{func} in 'complete' callback
   int b_p_cpt_count;            ///< Count of values in 'complete'

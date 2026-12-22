@@ -2944,7 +2944,7 @@ static char *expand_tag_fname(char *fname, char *const tag_fname, const bool exp
   char *expanded_fname = NULL;
   expand_T xpc;
 
-  fname = TO_SLASH_SAVE(fname);
+  fname = xstrdup(fname);
 
   // Expand file name (for environment variables) when needed.
   // Disallow backticks, they could execute arbitrary shell

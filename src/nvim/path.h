@@ -39,22 +39,7 @@ typedef enum {
   kPathCmpFull    = 1 << 2,  ///< Compare full names when FileIds are unavailable.
 } PathCmpFlags;
 
-#ifdef BACKSLASH_IN_FILENAME
-# define TO_SLASH(p) path_to_slash(p)
-# define TO_SLASH_SAVE(p) path_to_slash_save(p)
-# define TO_BACKSLASH(p) path_to_backslash(p)
-#else
-# define TO_SLASH(...)
-# define TO_SLASH_SAVE(p) xstrdup(p)
-# define TO_BACKSLASH(...)
-#endif
-
-#ifdef MSWIN
-# define PATH_ESC_WILDCARDS "*?["
-# define PATH_ALL_WILDCARDS "*?[`$"
-#else
-# define PATH_ESC_WILDCARDS "*?[{"
-# define PATH_ALL_WILDCARDS "*?[{`'$"
-#endif
+#define PATH_ESC_WILDCARDS "*?[{"
+#define PATH_ALL_WILDCARDS "*?[{`'$"
 
 #include "path.h.generated.h"

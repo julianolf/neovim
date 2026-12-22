@@ -748,9 +748,7 @@ static uint8_t *command_line_enter(int firstc, int count, int indent, bool clear
   }
   s->xpc.xp_context = EXPAND_NOTHING;
   s->xpc.xp_backslash = XP_BS_NONE;
-#ifndef BACKSLASH_IN_FILENAME
   s->xpc.xp_shell = false;
-#endif
 
   if (ccline.input_fn) {
     s->xpc.xp_context = ccline.xp_context;
@@ -4028,29 +4026,9 @@ static int ccheck_abbr(int c)
 char *vim_strsave_fnameescape(const char *const fname, const int what)
   FUNC_ATTR_NONNULL_RET FUNC_ATTR_MALLOC FUNC_ATTR_NONNULL_ALL
 {
-#ifdef BACKSLASH_IN_FILENAME
-# define PATH_ESC_CHARS " \t\n*?[{`%#'\"|!<"
-// '%' and '#' are not escaped for ":buffer": it has no EX_XFILE, so they are
-// not expanded, and escaping them as "\%"/"\#" breaks buffer name matching
-// when '%'/'#' is in 'isfname' (backslash treated as a path separator).
-# define BUFFER_ESC_CHARS (" \t\n*?[`'\"|!<")
-  char buf[sizeof(PATH_ESC_CHARS)];
-  int j = 0;
-
-  // Don't escape '[', '{' and '!' if they are in 'isfname' and for the
-  // ":buffer" command.
-  for (const char *p = what == VSE_BUFFER ? BUFFER_ESC_CHARS : PATH_ESC_CHARS;
-       *p != NUL; p++) {
-    if ((*p != '[' && *p != '{' && *p != '!') || !vim_isfilec((uint8_t)(*p))) {
-      buf[j++] = *p;
-    }
-  }
-  buf[j] = NUL;
-  char *p = vim_strsave_escaped(fname, buf);
-#else
-# define PATH_ESC_CHARS " \t\n*?[{`$\\%#'\"|!<"
-# define SHELL_ESC_CHARS " \t\n*?[{`$\\%#'\"|!<>();&"
-# define BUFFER_ESC_CHARS " \t\n*?[`$\\%#'\"|!<"
+#define PATH_ESC_CHARS " \t\n*?[{`$\\%#'\"|!<"
+#define SHELL_ESC_CHARS " \t\n*?[{`$\\%#'\"|!<>();&"
+#define BUFFER_ESC_CHARS " \t\n*?[`$\\%#'\"|!<"
   char *p = vim_strsave_escaped(fname,
                                 what == VSE_SHELL ? SHELL_ESC_CHARS : what ==
                                 VSE_BUFFER ? BUFFER_ESC_CHARS : PATH_ESC_CHARS);
@@ -4061,7 +4039,6 @@ char *vim_strsave_fnameescape(const char *const fname, const int what)
     xfree(p);
     p = s;
   }
-#endif
 
   // '>' and '+' are special at the start of some commands, e.g. ":edit" and
   // ":write".  "cd -" has a special meaning.

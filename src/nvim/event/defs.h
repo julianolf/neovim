@@ -82,9 +82,6 @@ struct stream {
     uv_pipe_t pipe;
     uv_tcp_t tcp;
     uv_idle_t idle;
-#ifdef MSWIN
-    uv_tty_t tty;
-#endif
   } uv;
   uv_stream_t *uvstream;  ///< NULL when the stream is a file
   uv_file fd;    ///< When the stream is a file, this is its file descriptor
@@ -169,9 +166,8 @@ struct proc {
   proc_exit_cb cb;
   proc_state_cb state_cb;
   internal_proc_cb internal_exit_cb, internal_close_cb;
-  bool closed, detach, overlapped, fwd_err;
+  bool closed, detach, fwd_err;
   bool interrupt;         ///< Enables sending CTRL-C as SIGINT to the process tree. #8678
-  bool stdio_noinherit;   ///< MSWIN: don't share parent console w/ child (prevent leaking to TUI).
                           ///< No equivalent on Unix (inherited stdio is a pipe, not terminal).
   MultiQueue *events;
 };

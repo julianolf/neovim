@@ -442,15 +442,6 @@ static char *efmpat_to_regpat(const char *efmpat, char *regpat, efm_T *efminfo, 
   efminfo->addr[idx] = (char)++round;
   *regpat++ = '\\';
   *regpat++ = '(';
-#ifdef BACKSLASH_IN_FILENAME
-  if (*efmpat == 'f') {
-    // Also match "c:" in the file name, even when
-    // checking for a colon next: "%f:".
-    // "\%(\a:\)\="
-    STRCPY(regpat, "\\%(\\a:\\)\\=");
-    regpat += 10;
-  }
-#endif
   if (*efmpat == 'f' && efmpat[1] != NUL) {
     if (efmpat[1] != '\\' && efmpat[1] != '%') {
       // A file name may contain spaces, but this isn't
@@ -614,11 +605,7 @@ static size_t efm_regpat_bufsz(char *efm)
   for (int i = FMT_PATTERNS - 1; i >= 0;) {
     sz += strlen(fmt_pat[i--].pattern);
   }
-#ifdef BACKSLASH_IN_FILENAME
-  sz += 12;  // "%f" can become twelve chars longer (see efm_to_regpat)
-#else
   sz += 2;  // "%f" can become two chars longer
-#endif
 
   return sz;
 }
@@ -906,11 +893,6 @@ static int qf_get_nextline(qfstate_T *state)
 
   if (state->linelen > 0 && state->linebuf[state->linelen - 1] == '\n') {
     state->linebuf[state->linelen - 1] = NUL;
-#ifdef USE_CRNL
-    if (state->linelen > 1 && state->linebuf[state->linelen - 2] == '\r') {
-      state->linebuf[state->linelen - 2] = NUL;
-    }
-#endif
   }
 
   remove_bom(state->linebuf);
@@ -2339,7 +2321,6 @@ static int qf_get_fnum(qf_list_T *qfl, char *directory, char *fname)
   } else {
     bufname = fname_str;
   }
-  TO_SLASH(bufname.data);
 
   if (qf_last_bufname != NULL && strcmp(bufname.data, qf_last_bufname) == 0
       && bufref_valid(&qf_last_bufref)) {

@@ -34,10 +34,6 @@
 #include "nvim/ui_client.h"
 #include "nvim/ui_defs.h"
 
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-#endif
-
 static TUIData *tui = NULL;
 static int tui_width = 0;
 static int tui_height = 0;
@@ -68,7 +64,7 @@ uint64_t ui_client_start_server(const char *exepath, size_t argc, char **argv)
   varnumber_T exit_status;
   Channel *channel = channel_job_start(args, exepath,
                                        CALLBACK_READER_INIT, on_err, CALLBACK_NONE,
-                                       false, true, true, detach, kChannelStdinPipe,
+                                       false, true, detach, kChannelStdinPipe,
                                        NULL, 0, 0, NULL, &exit_status);
   if (!channel) {
     return 0;
@@ -79,11 +75,7 @@ uint64_t ui_client_start_server(const char *exepath, size_t argc, char **argv)
   // Replace stdin in the TUI process with the tty fd.
   if (ui_client_forward_stdin) {
     close(0);
-#ifdef MSWIN
-    os_open_conin_fd();
-#else
     dup(stderr_isatty ? STDERR_FILENO : STDOUT_FILENO);
-#endif
   }
 
   return channel->id;

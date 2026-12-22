@@ -1020,19 +1020,6 @@ const char *did_set_completeopt(optset_T *args FUNC_ATTR_UNUSED)
   return opt_strings_flags(cot, opt_cot_values, flags, true, args->os_errbuf);
 }
 
-#ifdef BACKSLASH_IN_FILENAME
-/// The 'completeslash' option is changed.
-const char *did_set_completeslash(optset_T *args)
-{
-  buf_T *buf = args->os_buf;
-  const char *errmsg = opt_strings_flags(p_csl, opt_csl_values, NULL, false, args->os_errbuf);
-  if (errmsg != NULL) {
-    return errmsg;
-  }
-  return opt_strings_flags(buf->b_p_csl, opt_csl_values, NULL, false, args->os_errbuf);
-}
-#endif
-
 /// Validate the 'concealcursor' option.
 const char *validate_concealcursor(optset_T *args)
 {

@@ -5,9 +5,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef MSWIN
-# include <direct.h>
-#endif
 
 #include "auto/config.h"
 #include "nvim/ascii_defs.h"
@@ -218,11 +215,7 @@ char *path_skip_sep(const char *path, bool colon)
 ///   - 1 otherwise
 int path_head_length(void)
 {
-#ifdef MSWIN
-  return 3;
-#else
   return 1;
-#endif
 }
 
 /// Returns true if path begins with characters denoting the head of a path
@@ -234,11 +227,7 @@ int path_head_length(void)
 bool is_path_head(const char *path)
   FUNC_ATTR_NONNULL_ALL
 {
-#ifdef MSWIN
-  return ASCII_ISALPHA(path[0]) && path[1] == ':';
-#else
   return vim_ispathsep(*path);
-#endif
 }
 
 /// Get a pointer to one character past the head of a path name.
@@ -248,13 +237,6 @@ char *get_past_head(const char *path)
   FUNC_ATTR_NONNULL_ALL
 {
   const char *retval = path;
-
-#ifdef MSWIN
-  // May skip "c:"
-  if (is_path_head(path)) {
-    retval = path + 2;
-  }
-#endif
 
   retval = path_skip_sep(retval, false);
 
@@ -268,11 +250,7 @@ bool vim_ispathsep(int c)
 #ifdef UNIX
   return c == '/';          // Unix has ':' inside file names
 #else
-# ifdef BACKSLASH_IN_FILENAME
-  return c == ':' || c == '/' || c == '\\';
-# else
   return c == ':' || c == '/';
-# endif
 #endif
 }
 
@@ -280,9 +258,6 @@ bool vim_ispathsep(int c)
 bool vim_ispathsep_nocolon(int c)
 {
   return vim_ispathsep(c)
-#ifdef BACKSLASH_IN_FILENAME
-         && c != ':'
-#endif
   ;
 }
 
@@ -465,7 +440,7 @@ char *FullName_save(const char *fname, bool force)
   char *buf = xmalloc(MAXPATHL);
   if (vim_FullName(fname, buf, MAXPATHL, force) == FAIL) {
     xfree(buf);
-    return TO_SLASH_SAVE(fname);
+    return xstrdup(fname);
   }
   return buf;
 }
@@ -479,7 +454,7 @@ char *save_abs_path(const char *name)
   if (!path_is_absolute(name)) {
     return FullName_save(name, true);
   }
-  return TO_SLASH_SAVE(name);
+  return xstrdup(name);
 }
 
 /// Checks if a path has an unescaped wildcard requiring expansion (path_expand).
@@ -591,9 +566,7 @@ static size_t do_path_expand(garray_T *gap, const char *path, size_t wildoff, in
                // "~" not included here, we want to treat it as literal.
                // "~/", "~user/" and env expansion are already handled in `gen_expand_wildcards`.
                && (vim_strchr(PATH_ESC_WILDCARDS, (uint8_t)(*path_end)) != NULL
-#ifndef MSWIN
                    || (!p_fic && (flags & EW_ICASE) && mb_isalpha(utf_ptr2char(path_end)))
-#endif
                    )
                ) {
       e = p;
@@ -626,7 +599,7 @@ static size_t do_path_expand(garray_T *gap, const char *path, size_t wildoff, in
 
   // convert the file pattern to a regexp pattern
   int starts_with_dot = *s == '.';
-  char *pat = file_pat_to_reg_pat(s, e, NULL, false);
+  char *pat = file_pat_to_reg_pat(s, e, NULL);
   if (pat == NULL) {
     xfree(buf);
     return 0;
@@ -982,9 +955,6 @@ static char *get_path_cutoff(char *fname, garray_T *gap)
     int j = 0;
 
     while ((fname[j] == path_part[i][j]
-#ifdef MSWIN
-            || (vim_ispathsep(fname[j]) && vim_ispathsep(path_part[i][j]))
-#endif
             )
            && fname[j] != NUL && path_part[i][j] != NUL) {
       j++;
@@ -1029,7 +999,7 @@ static void uniquefy_paths(garray_T *gap, char *pattern, char *path_option)
   file_pattern[0] = '*';
   file_pattern[1] = NUL;
   STRCPY(file_pattern + 1, pattern);
-  char *pat = file_pat_to_reg_pat(file_pattern, NULL, NULL, false);
+  char *pat = file_pat_to_reg_pat(file_pattern, NULL, NULL);
   xfree(file_pattern);
   if (pat == NULL) {
     return;
@@ -1499,36 +1469,6 @@ static int expand_backtick(garray_T *gap, char *pat, int flags)
   return cnt;
 }
 
-#ifdef BACKSLASH_IN_FILENAME
-/// Replace all slashes by backslashes.
-/// This used to be the other way around, but MS-DOS sometimes has problems
-/// with slashes (e.g. in a command name).  We can't have mixed slashes and
-/// backslashes, because comparing file names will not work correctly.  The
-/// commands that use a file name should try to avoid the need to type a
-/// backslash twice.
-/// When 'shellslash' set do it the other way around.
-/// When the path looks like a URL leave it unmodified.
-void slash_adjust(char *p)
-  FUNC_ATTR_NONNULL_ALL
-{
-  if (path_with_url(p)) {
-    return;
-  }
-
-  if (*p == '`') {
-    // don't replace backslash in backtick quoted strings
-    const size_t len = strlen(p);
-    if (len > 2 && *(p + len - 1) == '`') {
-      return;
-    }
-  }
-
-  char from = p_ssl ? '\\' : PATHSEP;
-  char to = p_ssl ? PATHSEP : '\\';
-  strchrsub(p, from, to);
-}
-#endif
-
 /// Convert all slashes to backslashes in-place.
 char *path_to_backslash(char *p)
 {
@@ -1599,7 +1539,6 @@ void addfile(garray_T *gap, char *f, int flags)
   char *p = xmalloc(strlen(f) + 1 + isdir);
 
   STRCPY(p, f);
-  TO_SLASH(p);
   // Append a slash or backslash after directory names if none is present.
   if (isdir && (flags & EW_ADDSLASH)) {
     add_pathsep(p);
@@ -1619,11 +1558,6 @@ size_t simplify_filename(char *filename)
   bool relative = true;
 
   char *p = filename;
-#ifdef BACKSLASH_IN_FILENAME
-  if (p[0] != NUL && p[1] == ':') {        // skip "x:"
-    p += 2;
-  }
-#endif
 
   if (vim_ispathsep(*p)) {
     relative = false;
@@ -1871,7 +1805,6 @@ int vim_FullName(const char *fname, char *buf, size_t len, bool force)
 
   if (strlen(fname) > (len - 1)) {
     xstrlcpy(buf, fname, len);  // truncate
-    TO_SLASH(buf);
     return FAIL;
   }
 
@@ -1884,7 +1817,6 @@ int vim_FullName(const char *fname, char *buf, size_t len, bool force)
   if (rv == FAIL) {
     xstrlcpy(buf, fname, len);  // something failed; use the filename
   }
-  TO_SLASH(buf);
   return rv;
 }
 
@@ -1905,19 +1837,11 @@ char *fix_fname(const char *fname)
 #else
   if (!vim_isAbsName(fname)
       || strstr(fname, "..") != NULL
-      || strstr(fname, "//") != NULL
-# ifdef BACKSLASH_IN_FILENAME
-      || strstr(fname, "\\\\") != NULL
-# endif
-# ifdef MSWIN
-      || fname[0] == '/'
-      || fname[0] == '\\'
-# endif
-      ) {
+      || strstr(fname, "//") != NULL) {
     return FullName_save(fname, false);
   }
 
-  fname = TO_SLASH_SAVE(fname);
+  fname = xstrdup(fname);
 
 # ifdef CASE_INSENSITIVE_FILENAME
   path_fix_case((char *)fname);  // set correct case for file name
@@ -2051,18 +1975,6 @@ int path_cmp(bool ic, const char *p, const char *q, size_t maxlen)
   int c1 = NUL;
   int c2 = NUL;
   size_t len = 0;
-
-#ifdef MSWIN
-  const char **pp = NULL;
-  if (vim_ispathsep_nocolon(*p) && ASCII_ISALPHA(*q) && q[1] == ':') {
-    pp = &q;
-  } else if (vim_ispathsep_nocolon(*q) && ASCII_ISALPHA(*p) && p[1] == ':') {
-    pp = &p;
-  }
-  if (pp && TOLOWER_ASC(**pp) == _getdrive() + 'a' - 1) {
-    *pp += 2;  // advance the pointer of the explicit one, to skip the drive
-  }
-#endif
 
   for (int i = 0, j = 0; len < maxlen; len += (size_t)i) {
     c1 = path_fold_char(ic, p, &i);
@@ -2401,11 +2313,7 @@ static int path_to_absolute(const char *fname, char *buf, size_t len, int force)
 {
   *buf = NUL;
 
-  if (!force && path_is_absolute(fname)
-#ifdef MSWIN  // Enforce drive letter on Windows paths.
-      && !vim_ispathsep_nocolon(fname[0])
-#endif
-      ) {
+  if (!force && path_is_absolute(fname)) {
     return append_path(buf, fname, len);
   }
 
@@ -2429,18 +2337,8 @@ static int path_to_absolute(const char *fname, char *buf, size_t len, int force)
 bool path_is_absolute(const char *fname)
   FUNC_ATTR_NONNULL_ALL
 {
-#ifdef MSWIN
-  if (*fname == NUL) {
-    return false;
-  }
-  // A name like "d:/foo" and "//server/share" is absolute
-  // /foo and \foo are absolute too because Windows keeps a current drive.
-  return ((ASCII_ISALPHA(fname[0]) && fname[1] == ':' && vim_ispathsep_nocolon(fname[2]))
-          || vim_ispathsep_nocolon(fname[0]));
-#else
   // UNIX: This just checks if the file name starts with '/' or '~'.
   return *fname == '/' || *fname == '~';
-#endif
 }
 
 /// Builds a full path from an invocation name `argv0`, based on heuristics.
@@ -2482,7 +2380,6 @@ void path_guess_exepath(const char *argv0, char *buf, size_t bufsize)
       xstrlcat(NameBuff, argv0, sizeof(NameBuff));
       if (os_can_exe(NameBuff, NULL, false)) {
         xstrlcpy(buf, NameBuff, bufsize);
-        TO_SLASH(buf);
         return;
       }
     } while (iter != NULL);

@@ -12,11 +12,6 @@
 #include <sys/types.h>
 #include <uv.h>
 
-#ifdef MSWIN
-# include <io.h>
-# include <shlobj.h>
-#endif
-
 #include "auto/config.h"
 #include "nvim/os/fs.h"
 #include "nvim/os/os_defs.h"
@@ -51,14 +46,6 @@
 
 #ifdef HAVE_SYS_UIO_H
 # include <sys/uio.h>
-#endif
-
-#ifdef MSWIN
-# include "nvim/mbyte.h"
-# include "nvim/option.h"
-# include "nvim/os/os_win_console.h"
-# include "nvim/os/time.h"
-# include "nvim/strings.h"
 #endif
 
 #include "os/fs.c.generated.h"
@@ -109,7 +96,6 @@ int os_dirname(char *buf, size_t len)
     xstrlcpy(buf, uv_strerror(error_number), len);
     return FAIL;
   }
-  TO_SLASH(buf);
   return OK;
 }
 
@@ -150,7 +136,6 @@ bool os_isdir(const char *name)
 int os_nodetype(const char *name)
   FUNC_ATTR_NONNULL_ALL
 {
-#ifndef MSWIN  // Unix
   uv_stat_t statbuf;
   if (0 != os_stat(name, &statbuf)) {
     return NODE_NORMAL;  // File doesn't exist.
@@ -166,48 +151,6 @@ int os_nodetype(const char *name)
   // Everything else is writable?
   // buf_write() expects NODE_WRITABLE for char device /dev/stderr.
   return NODE_WRITABLE;
-#else  // Windows
-  // Edge case from Vim os_win32.c:
-  // We can't open a file with a name "\\.\con" or "\\.\prn", trying to read
-  // from it later will cause Vim to hang. Thus return NODE_WRITABLE here.
-  if (strncmp(name, "\\\\.\\", 4) == 0) {
-    return NODE_WRITABLE;
-  }
-
-  // Vim os_win32.c:mch_nodetype does (since 7.4.015):
-  //    wn = enc_to_utf16(name, NULL);
-  //    hFile = CreatFile(wn, ...)
-  // to get a HANDLE. Whereas libuv just calls _get_osfhandle() on the fd we
-  // give it. But uv_fs_open later calls fs__capture_path which does a similar
-  // utf8-to-utf16 dance and saves us the hassle.
-
-  // macOS: os_open(/dev/stderr) would return UV_EACCES.
-  int fd = os_open(name, O_RDONLY
-# ifdef O_NONBLOCK
-                   | O_NONBLOCK
-# endif
-                   , 0);
-  if (fd < 0) {  // open() failed.
-    return NODE_NORMAL;
-  }
-  int guess = uv_guess_handle(fd);
-  if (close(fd) == -1) {
-    ELOG("close(%d) failed. name='%s'", fd, name);
-  }
-
-  switch (guess) {
-  case UV_TTY:          // FILE_TYPE_CHAR
-    return NODE_WRITABLE;
-  case UV_FILE:         // FILE_TYPE_DISK
-    return NODE_NORMAL;
-  case UV_NAMED_PIPE:   // not handled explicitly in Vim os_win32.c
-  case UV_UDP:          // unix only
-  case UV_TCP:          // unix only
-  case UV_UNKNOWN_HANDLE:
-  default:
-    return NODE_OTHER;  // Vim os_win32.c default
-  }
-#endif
 }
 
 /// Gets the absolute path of the currently running executable.
@@ -222,7 +165,6 @@ int os_exepath(char *buffer, size_t *size)
   FUNC_ATTR_NONNULL_ALL
 {
   int r = uv_exepath(buffer, size);
-  TO_SLASH(buffer);
   return r;
 }
 
@@ -242,13 +184,9 @@ bool os_can_exe(const char *name, char **abspath, bool use_path)
   FUNC_ATTR_NONNULL_ARG(1)
 {
   if (!use_path || gettail_dir(name) != name) {
-#ifdef MSWIN
-    return is_executable_ext(name, abspath);
-#else
     // Must have path separator, cannot execute files in the current directory.
     return ((use_path || gettail_dir(name) != name)
             && is_executable(name, abspath));
-#endif
     return false;
   }
 
@@ -268,76 +206,18 @@ static bool is_executable(const char *name, char **abspath)
     return false;
   }
 
-#ifdef MSWIN
-  // Windows does not have exec bit; just check if the file exists and is not
-  // a directory.
-  const bool ok = S_ISREG(mode);
-#else
   int r = -1;
   if (S_ISREG(mode)) {
     RUN_UV_FS_FUNC(r, uv_fs_access, name, X_OK, NULL);
   }
   const bool ok = (r == 0);
-#endif
   if (ok && abspath != NULL) {
     *abspath = save_abs_path(name);
   }
   return ok;
 }
 
-#ifdef MSWIN
-/// Checks if file `name` is executable under any of these conditions:
-/// - extension is in $PATHEXT and `name` is executable
-/// - result of any $PATHEXT extension appended to `name` is executable
-static bool is_executable_ext(const char *name, char **abspath)
-  FUNC_ATTR_NONNULL_ARG(1)
-{
-  const bool is_unix_shell = strstr(path_tail(p_sh), "powershell") == NULL
-                             && strstr(path_tail(p_sh), "pwsh") == NULL
-                             && strstr(path_tail(p_sh), "sh") != NULL;
-  char *nameext = strrchr(name, '.');
-  size_t nameext_len = nameext ? strlen(nameext) : 0;
-  xstrlcpy(os_buf, name, sizeof(os_buf));
-  char *buf_end = xstrchrnul(os_buf, NUL);
-  const char *pathext = os_getenv_noalloc("PATHEXT");
-  if (!pathext) {
-    pathext = ".com;.exe;.bat;.cmd";
-  }
-  const char *ext = pathext;
-  while (*ext) {
-    // If $PATHEXT itself contains dot:
-    if (ext[0] == '.' && (ext[1] == NUL || ext[1] == ENV_SEPCHAR)) {
-      if (is_executable(name, abspath)) {
-        return true;
-      }
-      // Skip it.
-      ext++;
-      if (*ext) {
-        ext++;
-      }
-      continue;
-    }
-
-    const char *ext_end = ext;
-    size_t ext_len =
-      copy_option_part((char **)&ext_end, buf_end,
-                       sizeof(os_buf) - (size_t)(buf_end - os_buf), ENV_SEPSTR);
-    if (ext_len != 0) {
-      bool in_pathext = nameext_len == ext_len
-                        && 0 == mb_strnicmp(nameext, ext, ext_len);
-
-      if (((in_pathext || is_unix_shell) && is_executable(name, abspath))
-          || is_executable(os_buf, abspath)) {
-        return true;
-      }
-    }
-    ext = ext_end;
-  }
-  return false;
-}
-#else
-# define is_executable_ext is_executable
-#endif
+#define is_executable_ext is_executable
 
 /// Checks if a file is in `$PATH` and is executable.
 ///
@@ -353,21 +233,7 @@ static bool is_executable_in_path(const char *name, char **abspath)
     return false;
   }
 
-#ifdef MSWIN
-  char *path = NULL;
-  if (!os_env_exists("NoDefaultCurrentDirectoryInExePath", false)
-      && strstr(path_tail(p_sh), "cmd.exe") != NULL) {
-    // Prepend ".;" to $PATH.
-    size_t pathlen = strlen(path_env);
-    path = xmallocz(pathlen + 2);
-    memcpy(path, "." ENV_SEPSTR, 2);
-    memcpy(path + 2, path_env, pathlen);
-  } else {
-    path = xstrdup(path_env);
-  }
-#else
   char *path = xstrdup(path_env);
-#endif
 
   const size_t bufsize = strlen(name) + strlen(path) + 2;
   char *buf = xmalloc(bufsize);
@@ -452,11 +318,6 @@ FILE *os_fopen(const char *path, const char *flags)
     default:
       abort();
     }
-#ifdef MSWIN
-    if (flags[1] == 'b') {
-      iflags |= O_BINARY;
-    }
-#endif
   } else {
     // char 0 must be one of ('r','w','a').
     // char 1 is always '+' ('b' is handled above).
@@ -502,13 +363,6 @@ int os_set_cloexec(const int fd)
     e = errno;
     ELOG("Failed to set CLOEXEC on descriptor %d: %s", fd, strerror(e));
     errno = e;
-    return -1;
-  }
-  return 0;
-#elif defined(MSWIN)
-  HANDLE h = (HANDLE)_get_osfhandle(fd);
-  if (h == INVALID_HANDLE_VALUE
-      || !SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0)) {
     return -1;
   }
   return 0;
@@ -572,10 +426,6 @@ int os_open_stdin_fd(void)
     stdin_dup_fd = stdin_fd;
   } else {
     stdin_dup_fd = os_dup(STDIN_FILENO);
-#ifdef MSWIN
-    // Replace the original stdin with the console input handle.
-    os_redirect_stdin_to_conin();
-#endif
   }
   return stdin_dup_fd;
 }
@@ -1018,13 +868,6 @@ int os_rename(const char *path, const char *new_path)
 {
   int r;
   RUN_UV_FS_FUNC(r, uv_fs_rename, path, new_path, NULL);
-#ifdef MSWIN
-  // Retry a few times, in case another process (AV, indexer, another Nvim) has the file open.
-  for (uint64_t ms = 1; (r == UV_EPERM || r == UV_EBUSY) && ms <= 64; ms *= 4) {
-    os_sleep(ms);
-    RUN_UV_FS_FUNC(r, uv_fs_rename, path, new_path, NULL);
-  }
-#endif
   return (r == kLibuvSuccess ? OK : FAIL);
 }
 
@@ -1142,7 +985,6 @@ int os_mkdtemp(const char *templ, char *path)
   int result = uv_fs_mkdtemp(NULL, &request, templ, NULL);
   if (result == kLibuvSuccess) {
     xstrlcpy(path, request.path, TEMP_FILE_PATH_MAXLEN);
-    TO_SLASH(path);
   }
   uv_fs_req_cleanup(&request);
   return result;
@@ -1233,43 +1075,6 @@ bool os_fileinfo2(const char *path, FileInfo *info)
   // kPathDeviceUNC, where the leading "//" is significant.
   const char *p = path_skip_sep(path, false);
   size_t leading_slashes = (size_t)(p - path);
-#ifdef MSWIN
-  if (leading_slashes == 0 && ASCII_ISALPHA(p[0]) && p[1] == ':') {
-    info->type = kPathDrive;
-    p = path_skip_sep(p + 2, false);
-    info->rest_off = (size_t)(p - path);
-    return true;
-  }
-  if (leading_slashes >= 2 && (p[0] == '?' || p[0] == '.')) {
-    if (!vim_ispathsep_nocolon(p[1])) {
-      return true;
-    }
-    info->type = kPathDevice;
-    info->prefix_off = leading_slashes - 2;
-    p = path_skip_sep(p + 2, false);
-    if (vim_strnicmp_asc(p, "unc", 3) == 0 && vim_ispathsep_nocolon(p[3])) {
-      info->type = kPathDeviceUNC;
-      p = path_skip_sep(p + 4, false);
-      info->root_off = (size_t)(p - path);
-      goto server;
-    }
-    info->root_off = (size_t)(p - path);
-    if (ASCII_ISALPHA(p[0]) && p[1] == ':') {
-      p += 2;
-    }
-    p = path_skip_sep(path_next_component(p), false);
-    info->rest_off = (size_t)(p - path);
-    return true;
-  }
-  if (leading_slashes == 2) {
-    info->type = kPathUNC;
-  server:
-    p = path_skip_sep(path_next_component(p), false);
-    p = path_skip_sep(path_next_component(p), false);
-    info->rest_off = (size_t)(p - path);
-    return true;
-  }
-#endif
   info->type = kPathGeneric;
   info->rest_off = leading_slashes;
   info->root_off = leading_slashes > 2 ? leading_slashes - 1 : 0;
@@ -1426,139 +1231,7 @@ char *os_realpath(const char *name, char *buf, size_t len)
       buf = xmalloc(len);
     }
     xstrlcpy(buf, request.ptr, len);
-    TO_SLASH(buf);
   }
   uv_fs_req_cleanup(&request);
   return result == kLibuvSuccess ? buf : NULL;
 }
-
-#ifdef MSWIN
-/// When "fname" is the name of a shortcut (*.lnk) resolve the file it points
-/// to and return that name in allocated memory.
-/// Otherwise NULL is returned.
-char *os_resolve_shortcut(const char *fname)
-  FUNC_ATTR_WARN_UNUSED_RESULT FUNC_ATTR_MALLOC
-{
-  HRESULT hr;
-  IPersistFile *ppf = NULL;
-  OLECHAR wsz[MAX_PATH];
-  char *rfname = NULL;
-  IShellLinkW *pslw = NULL;
-  WIN32_FIND_DATAW ffdw;
-
-  // Check if the file name ends in ".lnk". Avoid calling CoCreateInstance(),
-  // it's quite slow.
-  if (fname == NULL) {
-    return rfname;
-  }
-  const size_t len = strlen(fname);
-  if (len <= 4 || STRNICMP(fname + len - 4, ".lnk", 4) != 0) {
-    return rfname;
-  }
-
-  CoInitialize(NULL);
-
-  // create a link manager object and request its interface
-  hr = CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER,
-                        &IID_IShellLinkW, (void **)&pslw);
-  if (hr == S_OK) {
-    wchar_t *p;
-    const int r = utf8_to_utf16(fname, -1, &p);
-    if (r != 0) {
-      semsg("utf8_to_utf16 failed: %d", r);
-    } else if (p != NULL) {
-      // Get a pointer to the IPersistFile interface.
-      hr = pslw->lpVtbl->QueryInterface(pslw, &IID_IPersistFile, (void **)&ppf);
-      if (hr != S_OK) {
-        goto shortcut_errorw;
-      }
-
-      // "load" the name and resolve the link
-      hr = ppf->lpVtbl->Load(ppf, p, STGM_READ);
-      if (hr != S_OK) {
-        goto shortcut_errorw;
-      }
-
-# if 0  // This makes Vim wait a long time if the target does not exist.
-      hr = pslw->lpVtbl->Resolve(pslw, NULL, SLR_NO_UI);
-      if (hr != S_OK) {
-        goto shortcut_errorw;
-      }
-# endif
-
-      // Get the path to the link target.
-      ZeroMemory(wsz, MAX_PATH * sizeof(wchar_t));
-      hr = pslw->lpVtbl->GetPath(pslw, wsz, MAX_PATH, &ffdw, 0);
-      if (hr == S_OK && wsz[0] != NUL) {
-        const int r2 = utf16_to_utf8(wsz, -1, &rfname);
-        if (r2 != 0) {
-          semsg("utf16_to_utf8 failed: %d", r2);
-        }
-      }
-
-shortcut_errorw:
-      xfree(p);
-      goto shortcut_end;
-    }
-  }
-
-shortcut_end:
-  // Release all interface pointers (both belong to the same object)
-  if (ppf != NULL) {
-    ppf->lpVtbl->Release(ppf);
-  }
-  if (pslw != NULL) {
-    pslw->lpVtbl->Release(pslw);
-  }
-
-  CoUninitialize();
-  TO_SLASH(rfname);
-  return rfname;
-}
-
-# define IS_PATH_SEP(c) ((c) == L'\\' || (c) == L'/')
-/// Returns true if the path contains a reparse point (junction or symbolic
-/// link). Otherwise false in returned.
-bool os_is_reparse_point_include(const char *path)
-{
-  wchar_t *p, *q, *utf16_path;
-  wchar_t buf[MAX_PATH];
-  DWORD attr;
-  bool result = false;
-
-  const int r = utf8_to_utf16(path, -1, &utf16_path);
-  if (r != 0) {
-    semsg("utf8_to_utf16 failed: %d", r);
-    return false;
-  }
-
-  p = utf16_path;
-  if (isalpha((uint8_t)p[0]) && p[1] == L':' && IS_PATH_SEP(p[2])) {
-    p += 3;
-  } else if (IS_PATH_SEP(p[0]) && IS_PATH_SEP(p[1])) {
-    p += 2;
-  }
-
-  while (*p != L'\0') {
-    q = wcspbrk(p, L"\\/");
-    if (q == NULL) {
-      p = q = utf16_path + wcslen(utf16_path);
-    } else {
-      p = q + 1;
-    }
-    if (q - utf16_path >= MAX_PATH) {
-      break;
-    }
-    wcsncpy(buf, utf16_path, (size_t)(q - utf16_path));
-    buf[q - utf16_path] = L'\0';
-    attr = GetFileAttributesW(buf);
-    if (attr != INVALID_FILE_ATTRIBUTES
-        && (attr & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
-      result = true;
-      break;
-    }
-  }
-  xfree(utf16_path);
-  return result;
-}
-#endif

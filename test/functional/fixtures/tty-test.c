@@ -2,12 +2,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <uv.h>
-#ifdef MSWIN
-# include <windows.h>
-#else
-# include <unistd.h>
-#endif
 
 #define is_terminal(stream) (uv_guess_handle(fileno(stream)) == UV_TTY)
 #define BUF_SIZE 0xfff
@@ -31,29 +27,16 @@ static void say(const char *fmt, ...)
 bool owns_tty(void);  // silence -Wmissing-prototypes
 bool owns_tty(void)
 {
-#ifdef MSWIN
-  // XXX: We need to make proper detect owns tty
-  // HWND consoleWnd = GetConsoleWindow();
-  // DWORD dwProcessId;
-  // GetWindowThreadProcessId(consoleWnd, &dwProcessId);
-  // return GetCurrentProcessId() == dwProcessId;
-  return true;
-#else
   return getsid(0) == getpid();
-#endif
 }
 
 static void walk_cb(uv_handle_t *handle, void *arg)
 {
   if (!uv_is_closing(handle)) {
-#ifdef MSWIN
-    uv_tty_set_mode(&tty, UV_TTY_MODE_NORMAL);
-#endif
     uv_close(handle, NULL);
   }
 }
 
-#ifndef MSWIN
 static void sig_handler(int signum)
 {
   switch (signum) {
@@ -70,16 +53,6 @@ static void sig_handler(int signum)
     return;
   }
 }
-#endif
-
-#ifdef MSWIN
-static void sigwinch_cb(uv_signal_t *handle, int signum)
-{
-  int width, height;
-  uv_tty_get_winsize(&tty_out, &width, &height);
-  say("rows: %d, cols: %d\n", height, width);
-}
-#endif
 
 static void alloc_cb(uv_handle_t *handle, size_t suggested, uv_buf_t *buf)
 {
@@ -110,11 +83,7 @@ static void read_cb(uv_stream_t *stream, ssize_t cnt, const uv_buf_t *buf)
   uv_write_t req;
   uv_buf_t b = {
     .base = buf->base,
-#ifdef MSWIN
-    .len = (ULONG)cnt
-#else
     .len = (size_t)cnt
-#endif
   };
   uv_write(&req, (uv_stream_t *)&out, &b, 1, NULL);
   uv_run(&write_loop, UV_RUN_DEFAULT);
@@ -181,46 +150,20 @@ int main(int argc, char **argv)
   uv_prepare_t prepare;
   uv_prepare_init(uv_default_loop(), &prepare);
   uv_prepare_start(&prepare, prepare_cb);
-#ifndef MSWIN
   uv_tty_init(uv_default_loop(), &tty, fileno(stderr), 1);
-#else
-  uv_tty_init(uv_default_loop(), &tty, fileno(stdin), 1);
-  uv_tty_init(uv_default_loop(), &tty_out, fileno(stdout), 0);
-  int width, height;
-  uv_tty_get_winsize(&tty_out, &width, &height);
-#endif
   uv_tty_set_mode(&tty, UV_TTY_MODE_RAW);
-#ifdef MSWIN
-  DWORD dwMode;
-  if (GetConsoleMode(tty.handle, &dwMode)) {
-    dwMode |= ENABLE_VIRTUAL_TERMINAL_INPUT;
-    SetConsoleMode(tty.handle, dwMode);
-  }
-  if (GetConsoleMode(tty_out.handle, &dwMode)) {
-    dwMode |= ENABLE_VIRTUAL_TERMINAL_PROCESSING;
-    SetConsoleMode(tty_out.handle, dwMode);
-  }
-#endif
   tty.data = &interrupted;
   uv_read_start((uv_stream_t *)&tty, alloc_cb, read_cb);
-#ifndef MSWIN
   struct sigaction sa;
   sigemptyset(&sa.sa_mask);
   sa.sa_flags = 0;
   sa.sa_handler = sig_handler;
   sigaction(SIGHUP, &sa, NULL);
   sigaction(SIGWINCH, &sa, NULL);
-#else
-  uv_signal_t sigwinch_watcher;
-  uv_signal_init(uv_default_loop(), &sigwinch_watcher);
-  uv_signal_start(&sigwinch_watcher, sigwinch_cb, SIGWINCH);
-#endif
   uv_run(uv_default_loop(), UV_RUN_DEFAULT);
 
-#ifndef MSWIN
   // XXX: Without this the SIGHUP handler is skipped on some systems.
   sleep(100);
-#endif
 
   return 0;
 }

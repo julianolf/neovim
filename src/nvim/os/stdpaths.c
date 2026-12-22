@@ -27,31 +27,10 @@ static const char *xdg_env_vars[] = {
   [kXDGDataDirs] = "XDG_DATA_DIRS",
 };
 
-#ifdef MSWIN
-static const char *const xdg_defaults_env_vars[] = {
-  [kXDGConfigHome] = "LOCALAPPDATA",
-  [kXDGDataHome] = "LOCALAPPDATA",
-  [kXDGCacheHome] = "TEMP",
-  [kXDGStateHome] = "LOCALAPPDATA",
-  [kXDGRuntimeDir] = NULL,  // Decided by vim_mktempdir().
-  [kXDGConfigDirs] = NULL,
-  [kXDGDataDirs] = NULL,
-};
-#endif
-
 /// Defaults for XDGVarType values
 ///
 /// Used in case environment variables contain nothing. Need to be expanded.
 static const char *const xdg_defaults[] = {
-#ifdef MSWIN
-  [kXDGConfigHome] = "~/AppData/Local",
-  [kXDGDataHome] = "~/AppData/Local",
-  [kXDGCacheHome] = "~/AppData/Local/Temp",
-  [kXDGStateHome] = "~/AppData/Local",
-  [kXDGRuntimeDir] = NULL,  // Decided by vim_mktempdir().
-  [kXDGConfigDirs] = NULL,
-  [kXDGDataDirs] = NULL,
-#else
   [kXDGConfigHome] = "~/.config",
   [kXDGDataHome] = "~/.local/share",
   [kXDGCacheHome] = "~/.cache",
@@ -59,7 +38,6 @@ static const char *const xdg_defaults[] = {
   [kXDGRuntimeDir] = NULL,  // Decided by vim_mktempdir().
   [kXDGConfigDirs] = "/etc/xdg/",
   [kXDGDataDirs] = "/usr/local/share/:/usr/share/",
-#endif
 };
 
 /// Gets the value of $NVIM_APPNAME, or "nvim" if not set.
@@ -74,8 +52,6 @@ const char *get_appname(bool namelike)
   if (!env_val) {
     xstrlcpy(NameBuff, "nvim", sizeof(NameBuff));
   }
-
-  TO_SLASH(NameBuff);
 
   if (namelike) {
     // Appname may be a relative path, replace slashes to make it name-like.
@@ -156,23 +132,9 @@ char *stdpaths_get_xdg_var(const XDGVarType idx)
 
   char *env_val = os_getenv(env);
 
-#ifdef MSWIN
-  if (env_val == NULL && xdg_defaults_env_vars[idx] != NULL) {
-    env_val = os_getenv(xdg_defaults_env_vars[idx]);
-  }
-  if (env_val != NULL && idx == kXDGCacheHome) {
-    char *real_path = os_realpath(env_val, NULL, MAXPATHL);
-    if (real_path != NULL) {
-      xfree(env_val);
-      env_val = real_path;
-    }
-  }
-#else
   if (env_val == NULL && os_env_exists(env, false)) {
     env_val = xstrdup("");
   }
-#endif
-  TO_SLASH(env_val);
 
   char *ret = NULL;
   if (env_val != NULL) {
@@ -214,11 +176,6 @@ char *get_xdg_home(const XDGVarType idx)
 
   if (dir) {
     xmemcpyz(IObuff, appname, appname_len);
-#ifdef MSWIN
-    if (idx == kXDGDataHome || idx == kXDGStateHome) {
-      xstrlcat(IObuff, "-data", IOSIZE);
-    }
-#endif
     dir = concat_fnames_realloc(dir, IObuff, true);
   }
   return dir;

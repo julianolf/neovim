@@ -1041,7 +1041,7 @@ int autocmd_register(int64_t id, event_T event, const char *pat, int patlen, int
       ap->reg_prog = NULL;
     } else {
       ap->buflocal_nr = 0;
-      char *reg_pat = file_pat_to_reg_pat(pat, pat + patlen, &ap->allow_dirs, true);
+      char *reg_pat = file_pat_to_reg_pat(pat, pat + patlen, &ap->allow_dirs);
       if (reg_pat != NULL) {
         // RE_NOBREAK: autocmd-pattern matching (aucmd_next()) must not os_breakcheck(). #35071
         ap->reg_prog = vim_regcomp(reg_pat, RE_MAGIC | RE_NOBREAK);
@@ -1616,7 +1616,7 @@ bool apply_autocmds_group(event_T event, char *fname, char *fname_io, bool force
     }
     fname = xstrdup(fname);  // make a copy, so we can change it
   } else {
-    sfname = TO_SLASH_SAVE(fname);
+    sfname = xstrdup(fname);
     // Don't try expanding the following events.
     if (event == EVENT_CMDATOM
         || event == EVENT_CMDLINECHANGED
@@ -1650,7 +1650,7 @@ bool apply_autocmds_group(event_T event, char *fname, char *fname_io, bool force
         || event == EVENT_WINCLOSED
         || event == EVENT_WINRESIZED
         || event == EVENT_WINSCROLLED) {
-      fname = TO_SLASH_SAVE(fname);
+      fname = xstrdup(fname);
       autocmd_fname_full = true;  // don't expand it later
     } else {
       fname = FullName_save(fname, false);

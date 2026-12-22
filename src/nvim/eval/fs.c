@@ -88,9 +88,6 @@ repeat:
     if ((*fnamep)[0] == '~'
 #ifndef UNIX
         && ((*fnamep)[1] == '/'
-# ifdef BACKSLASH_IN_FILENAME
-            || (*fnamep)[1] == '\\'
-# endif
             || (*fnamep)[1] == NUL)
 #endif
         && !(tilde_file && (*fnamep)[1] == NUL)) {
@@ -115,11 +112,7 @@ repeat:
     }
 
     // FullName_save() is slow, don't use it when not needed.
-    if (*p != NUL || !vim_isAbsName(*fnamep)
-#ifdef MSWIN  // enforce drive letter on Windows paths
-        || **fnamep == '/' || **fnamep == '\\'
-#endif
-        ) {
+    if (*p != NUL || !vim_isAbsName(*fnamep)) {
       *fnamep = FullName_save(*fnamep, *p != NUL);
       xfree(*bufp);          // free any allocated file name
       *bufp = *fnamep;
@@ -307,15 +300,6 @@ repeat:
     *usedlen += 2;
   }
 
-#ifdef BACKSLASH_IN_FILENAME
-  if (!didit && use_shellslash && *fnamep != NULL) {
-    *fnamep = xstrdup(*fnamep);
-    slash_adjust(*fnamep);
-    xfree(*bufp);
-    *bufp = *fnamep;
-  }
-#endif
-
   // ":s?pat?foo?" - substitute
   // ":gs?pat?foo?" - global substitute
   if (src[*usedlen] == ':'
@@ -398,9 +382,6 @@ void f_chdir(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   // Return the current directory
   char *cwd = xmalloc(MAXPATHL);
   if (os_dirname(cwd, MAXPATHL) != FAIL) {
-#ifdef BACKSLASH_IN_FILENAME
-    slash_adjust(cwd);
-#endif
     rettv->vval.v_string = xstrdup(cwd);
   }
   xfree(cwd);
@@ -491,12 +472,6 @@ void f_exepath(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   char *path = NULL;
 
   os_can_exe(tv_get_string(&argvars[0]), &path, true);
-
-#ifdef BACKSLASH_IN_FILENAME
-  if (path != NULL) {
-    slash_adjust(path);
-  }
-#endif
 
   rettv->v_type = VAR_STRING;
   rettv->vval.v_string = path;
@@ -627,7 +602,7 @@ void f_fnamemodify(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   if (mods == NULL || fname == NULL) {
     fname = NULL;
   } else {
-    fbuf = TO_SLASH_SAVE(fname);
+    fbuf = xstrdup(fname);
     fname = fbuf;
     len = strlen(fname);
     if (*mods != NUL) {
@@ -827,9 +802,6 @@ void f_getcwd(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   }
 
   rettv->vval.v_string = xstrdup(cwd);
-#ifdef BACKSLASH_IN_FILENAME
-  slash_adjust(rettv->vval.v_string);
-#endif
 
   xfree(cwd);
 }
@@ -1028,7 +1000,7 @@ void f_glob2regpat(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   const char *const pat = tv_get_string_chk(&argvars[0]);  // NULL on type error
 
   rettv->v_type = VAR_STRING;
-  rettv->vval.v_string = pat == NULL ? NULL : file_pat_to_reg_pat(pat, NULL, NULL, false);
+  rettv->vval.v_string = pat == NULL ? NULL : file_pat_to_reg_pat(pat, NULL, NULL);
 }
 
 /// `haslocaldir([{win}[, {tab}[, {buf}]]])` function
@@ -1529,16 +1501,7 @@ void f_resolve(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
   rettv->v_type = VAR_STRING;
   const char *fname = tv_get_string(&argvars[0]);
-#ifdef MSWIN
-  char *v = os_resolve_shortcut(fname);
-  if (v == NULL) {
-    if (os_is_reparse_point_include(fname)) {
-      v = os_realpath(fname, NULL, MAXPATHL + 1);
-    }
-  }
-  rettv->vval.v_string = (v == NULL ? xstrdup(fname) : v);
-#else
-# ifdef HAVE_READLINK
+#ifdef HAVE_READLINK
   {
     bool is_relative_to_current = false;
     bool has_trailing_pathsep = false;
@@ -1682,10 +1645,9 @@ void f_resolve(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     rettv->vval.v_string = p;
     xfree(buf);
   }
-# else
+#else
   char *v = os_realpath(fname, NULL, MAXPATHL + 1);
   rettv->vval.v_string = v == NULL ? xstrdup(fname) : v;
-# endif
 #endif
 
   simplify_filename(rettv->vval.v_string);

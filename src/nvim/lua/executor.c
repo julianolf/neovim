@@ -4,6 +4,7 @@
 #include <lua.h>
 #include <lualib.h>
 #include <math.h>
+#include <pthread.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,10 +73,6 @@
 #include "nvim/usercmd.h"
 #include "nvim/vim_defs.h"
 #include "nvim/window.h"
-
-#ifndef MSWIN
-# include <pthread.h>
-#endif
 
 static int in_fast_callback = 0;
 
@@ -443,11 +440,7 @@ static int nlua_luv_thread_common_cfpcall(lua_State *lstate, int nargs, int nres
       // execution.
       fprintf(stderr, "%s\n", e_outofmem);
       lua_close(lstate);
-#ifdef MSWIN
-      ExitThread(0);
-#else
       pthread_exit(0);
-#endif
     }
     size_t len;
     const char *error = nlua_get_error(lstate, &len);
@@ -900,14 +893,6 @@ static bool nlua_state_init(lua_State *const lstate) FUNC_ATTR_NONNULL_ALL
   lua_pushcfunction(lstate, &nlua_debug);
   lua_setfield(lstate, -2, "debug");
   lua_pop(lstate, 1);
-
-#ifdef MSWIN
-  // os.getenv
-  lua_getglobal(lstate, "os");
-  lua_pushcfunction(lstate, &nlua_getenv);
-  lua_setfield(lstate, -2, "getenv");
-  lua_pop(lstate, 1);
-#endif
 
   // os.exit()
   lua_getglobal(lstate, "os");
@@ -1460,19 +1445,6 @@ static int nlua_empty_dict_tostring(lua_State *lstate)
   lua_pushstring(lstate, "vim.empty_dict()");
   return 1;
 }
-
-#ifdef MSWIN
-/// os.getenv: override os.getenv to maintain coherency. #9681
-///
-/// uv_os_setenv uses SetEnvironmentVariableW which does not update _environ.
-///
-/// @param  lstate  Lua interpreter state.
-static int nlua_getenv(lua_State *lstate)
-{
-  lua_pushstring(lstate, os_getenv_noalloc(luaL_checkstring(lstate, 1)));
-  return 1;
-}
-#endif
 
 /// add the value to the registry
 /// The current implementation does not support calls from threads.

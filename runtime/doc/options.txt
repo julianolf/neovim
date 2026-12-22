@@ -1342,7 +1342,7 @@ A jump table for the options with a short description can be found at |Q_op|.
 			This probably only matters for Turkish.
 
 				*'cdhome'* *'cdh'* *'nocdhome'* *'nocdh'*
-'cdhome' 'cdh'		boolean	(default on on Unix, off on Windows)
+'cdhome' 'cdh'		boolean	(default on)
 			global
 			Disallowed in |modeline|. |no-modeline-option|
 	When on, |:cd|, |:tcd|, |:lcd| and |:bcd| without an argument changes the
@@ -3843,9 +3843,7 @@ A jump table for the options with a short description can be found at |Q_op|.
 	With 'noinfercase' the match is used as-is.
 
 						*'isfname'* *'isf'*
-'isfname' 'isf'		string	(default for Windows:
-                             "@,48-57,/,\,.,-,_,+,,,#,$,%,{,},[,],@-@,!,~,="
-                            otherwise: "@,48-57,/,.,-,_,+,,,#,$,%,~,=")
+'isfname' 'isf'		string	(default "@,48-57,/,.,-,_,+,,,#,$,%,~,=")
 			global
 	The characters specified by this option are included in file names and
 	path names.  Filenames are used for commands like "gf", "[i" and in
@@ -3970,7 +3968,7 @@ A jump table for the options with a short description can be found at |Q_op|.
 	<PageUp> and <PageDown>.
 
 						*'keywordprg'* *'kp'*
-'keywordprg' 'kp'	string	(default ":Man", Windows: ":help")
+'keywordprg' 'kp'	string	(default ":Man")
 			global or local to buffer |global-local|
 			Disallowed in |modeline|. |no-modeline-option|
 	Program to use for the |K| command.  Environment variables are
@@ -5669,7 +5667,7 @@ A jump table for the options with a short description can be found at |Q_op|.
 	Environment variables are expanded |:set_env|.
 
 						*'shell'* *'sh'* *E91*
-'shell' 'sh'		string	(default $SHELL or "sh", Win32: "cmd.exe")
+'shell' 'sh'		string	(default $SHELL or "sh")
 			global
 			Disallowed in |modeline|. |no-modeline-option|
 	Name of the shell to use for ! and :! commands.  When changing the
@@ -5818,8 +5816,7 @@ A jump table for the options with a short description can be found at |Q_op|.
 	Only a single "%s" item is allowed in the option value.
 
 			*'shellslash'* *'ssl'* *'noshellslash'* *'nossl'*
-'shellslash' 'ssl'	boolean	(default on; Windows: off, except when 'shell'
-                                         contains "sh" somewhere)
+'shellslash' 'ssl'	boolean	(default on)
 			global
 			only modifiable in MS-Windows
 	When set, a forward slash is used when expanding file names.  This is

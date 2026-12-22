@@ -30,38 +30,17 @@
 ///
 /// Records any fd the parent must close after spawn in `to_close[idx]`.
 static void libuv_proc_stdio(LibuvProc *uvproc, int idx, uv_pipe_t *parent_pipe,
-                             bool child_readable, bool overlapped, bool win_create_pipe,
-                             int *to_close)
+                             bool child_readable, int *to_close)
 {
-#ifdef MSWIN
-  if (win_create_pipe) {
-    uvproc->uvstdio[idx].flags = UV_CREATE_PIPE
-                                 | (child_readable ? UV_READABLE_PIPE : UV_WRITABLE_PIPE);
-    if (overlapped) {
-      // Pipe must also be readable for IOCP to work on Windows.
-      uvproc->uvstdio[idx].flags |= UV_OVERLAPPED_PIPE | UV_READABLE_PIPE;
-    }
-    uvproc->uvstdio[idx].data.stream = (uv_stream_t *)parent_pipe;
-    return;
-  }
-#endif
-
   // Inherited-fd pipe: create a uv_pipe() pair, hand one end to child via UV_INHERIT_FD and keep
   // other for parent.
   //
-  // On non-Windows uv_pipe() is preferred over UV_CREATE_PIPE: as of libuv 1.51, UV_CREATE_PIPE
-  // uses socketpair() (behaves confusingly on Linux: breaks /proc/<pid>/fd/0, which the Linux
-  // socket maintainer disowned).
-  int child_flags = 0;
-#ifdef MSWIN
-  // Overlapped child stdin must be non-blocking.
-  child_flags = (child_readable && overlapped) ? UV_NONBLOCK_PIPE : 0;
-#endif
+  // uv_pipe() is preferred over UV_CREATE_PIPE: as of libuv 1.51, UV_CREATE_PIPE uses
+  // socketpair() (behaves confusingly on Linux: breaks /proc/<pid>/fd/0, which the Linux socket
+  // maintainer disowned).
   // pipe_pair[0] is the read end, pipe_pair[1] the write end; the parent end is non-blocking.
   uv_file pipe_pair[2];
-  uv_pipe(pipe_pair,
-          child_readable ? child_flags : UV_NONBLOCK_PIPE,
-          child_readable ? UV_NONBLOCK_PIPE : child_flags);
+  uv_pipe(pipe_pair, child_readable ? 0 : UV_NONBLOCK_PIPE, child_readable ? UV_NONBLOCK_PIPE : 0);
 
   // child_readable: child reads pipe_pair[0], parent writes pipe_pair[1].
   // else:           child writes pipe_pair[1], parent reads pipe_pair[0].
@@ -81,21 +60,8 @@ int libuv_proc_spawn(LibuvProc *uvproc)
   uvproc->uvopts.file = proc_get_exepath(proc);
   uvproc->uvopts.args = proc->argv;
   uvproc->uvopts.flags = UV_PROCESS_WINDOWS_HIDE;
-#ifdef MSWIN
-  // libuv collapses the argv to a CommandLineToArgvW()-style string. cmd.exe
-  // expects a different syntax (must be prepared by the caller before now).
-  if (os_shell_is_cmdexe(proc->argv[0])) {
-    uvproc->uvopts.flags |= UV_PROCESS_WINDOWS_VERBATIM_ARGUMENTS;
-    // cmd.exe compatibility: backslashes required for path.
-    TO_BACKSLASH(proc->argv[0]);
-  }
-  if (proc->detach) {
-    uvproc->uvopts.flags |= UV_PROCESS_DETACHED;
-  }
-#else
   // Always setsid() on unix-likes. #8107
   uvproc->uvopts.flags |= UV_PROCESS_DETACHED;
-#endif
   uvproc->uvopts.exit_cb = exit_cb;
   uvproc->uvopts.cwd = proc->cwd;
 
@@ -122,18 +88,15 @@ int libuv_proc_spawn(LibuvProc *uvproc)
   int to_close[3] = { -1, -1, -1 };
 
   if (!proc->in.closed) {
-    libuv_proc_stdio(uvproc, 0, &proc->in.uv.pipe, true, proc->overlapped, proc->stdio_noinherit,
-                     to_close);
+    libuv_proc_stdio(uvproc, 0, &proc->in.uv.pipe, true, to_close);
   }
 
   if (!proc->out.s.closed) {
-    // Windows: stdout always uses a non-inherited pipe (IOCP).
-    libuv_proc_stdio(uvproc, 1, &proc->out.s.uv.pipe, false, proc->overlapped, true, to_close);
+    libuv_proc_stdio(uvproc, 1, &proc->out.s.uv.pipe, false, to_close);
   }
 
   if (!proc->err.s.closed) {
-    libuv_proc_stdio(uvproc, 2, &proc->err.s.uv.pipe, false, proc->overlapped,
-                     proc->stdio_noinherit, to_close);
+    libuv_proc_stdio(uvproc, 2, &proc->err.s.uv.pipe, false, to_close);
   } else if (proc->fwd_err) {
     uvproc->uvstdio[2].flags = UV_INHERIT_FD;
     uvproc->uvstdio[2].data.fd = STDERR_FILENO;
@@ -179,10 +142,6 @@ static void close_cb(uv_handle_t *handle)
 static void exit_cb(uv_process_t *handle, int64_t status, int term_signal)
 {
   Proc *proc = handle->data;
-#ifdef MSWIN
-  // Use stored/expected signal.
-  term_signal = proc->exit_signal;
-#endif
   proc->status = term_signal ? 128 + term_signal : (int)status;
   proc->internal_exit_cb(proc);
 }

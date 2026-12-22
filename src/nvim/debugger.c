@@ -602,7 +602,7 @@ void ex_breakadd(exarg_T *eap)
   bp->dbg_forceit = eap->forceit;
 
   if (bp->dbg_type != DBG_EXPR) {
-    char *pat = file_pat_to_reg_pat(bp->dbg_name, NULL, NULL, false);
+    char *pat = file_pat_to_reg_pat(bp->dbg_name, NULL, NULL);
     if (pat != NULL) {
       bp->dbg_prog = vim_regcomp(pat, RE_MAGIC + RE_STRING);
       xfree(pat);

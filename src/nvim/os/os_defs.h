@@ -14,17 +14,7 @@
 # include <strings.h>  // IWYU pragma: export
 #endif
 
-#ifdef MSWIN
-# include "nvim/os/win_defs.h"
-#else
-# include "nvim/os/unix_defs.h"
-#endif
-
-#ifdef BACKSLASH_IN_FILENAME
-# define BACKSLASH_IN_FILENAME_BOOL true
-#else
-# define BACKSLASH_IN_FILENAME_BOOL false
-#endif
+#include "nvim/os/unix_defs.h"
 
 #if !defined(NAME_MAX) && defined(_XOPEN_NAME_MAX)
 # define NAME_MAX _XOPEN_NAME_MAX
@@ -51,11 +41,7 @@
 /// Converts system error code to libuv error code.
 #define os_translate_sys_error uv_translate_sys_error
 
-#ifdef MSWIN
-# define os_strtok strtok_s
-#else
-# define os_strtok strtok_r
-#endif
+#define os_strtok strtok_r
 
 // stat macros
 #ifndef S_ISDIR
@@ -118,20 +104,13 @@
 // off_t instead of long, which helps if long is 32 bit and off_t is 64 bit.
 // We assume that when fseeko() is available then ftello() is too.
 // Note that Windows has different function names.
-#ifdef _MSC_VER
-typedef __int64 off_T;
-# define vim_lseek _lseeki64
-# define vim_fseek _fseeki64
-# define vim_ftell _ftelli64
-#else
 typedef off_t off_T;
-# ifdef HAVE_FSEEKO
-#  define vim_lseek lseek
-#  define vim_ftell ftello
-#  define vim_fseek fseeko
-# else
-#  define vim_lseek lseek
-#  define vim_ftell ftell
-#  define vim_fseek(a, b, c) fseek(a, (long)b, c)
-# endif
+#ifdef HAVE_FSEEKO
+# define vim_lseek lseek
+# define vim_ftell ftello
+# define vim_fseek fseeko
+#else
+# define vim_lseek lseek
+# define vim_ftell ftell
+# define vim_fseek(a, b, c) fseek(a, (long)b, c)
 #endif

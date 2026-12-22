@@ -26,10 +26,8 @@ typedef struct {
   LuaRef xp_luaref;             ///< Ref to Lua completion function
   sctx_T xp_script_ctx;         ///< SCTX for completion function
   int xp_backslash;             ///< one of the XP_BS_ values
-#ifndef BACKSLASH_IN_FILENAME
   bool xp_shell;                ///< true for a shell command, more
                                 ///< characters need to be escaped
-#endif
   int xp_numfiles;              ///< number of files found by file name completion
   int xp_col;                   ///< cursor position in line
   int xp_selected;              ///< selected index in completion

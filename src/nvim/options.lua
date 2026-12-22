@@ -1104,12 +1104,7 @@ local options = {
     },
     {
       abbreviation = 'cdh',
-      defaults = {
-        condition = 'MSWIN',
-        if_false = true,
-        if_true = false,
-        doc = [[on on Unix, off on Windows]],
-      },
+      defaults = true,
       desc = [=[
         When on, |:cd|, |:tcd|, |:lcd| and |:bcd| without an argument changes the
         current working directory to the |$HOME| directory like in Unix.
@@ -4077,9 +4072,7 @@ local options = {
     {
       abbreviation = 'gp',
       defaults = {
-        condition = 'MSWIN',
-        if_false = 'grep -HIn $* /dev/null',
-        if_true = 'findstr /n $* nul',
+        if_true = 'grep -HIn $* /dev/null',
         doc = [[see below]],
       },
       desc = [=[
@@ -5027,14 +5020,7 @@ local options = {
       abbreviation = 'isf',
       cb = 'did_set_isopt',
       validation_cb = 'validate_isopt',
-      defaults = {
-        condition = 'BACKSLASH_IN_FILENAME',
-        if_false = '@,48-57,/,.,-,_,+,,,#,$,%,~,=',
-        if_true = '@,48-57,/,\\,.,-,_,+,,,#,$,%,{,},[,],@-@,!,~,=',
-        doc = [[for Windows:
-      "@,48-57,/,\,.,-,_,+,,,#,$,%,{,},[,],@-@,!,~,="
-     otherwise: "@,48-57,/,.,-,_,+,,,#,$,%,~,="]],
-      },
+      defaults = '@,48-57,/,.,-,_,+,,,#,$,%,~,=',
       deny_duplicates = true,
       desc = [=[
         The characters specified by this option are included in file names and
@@ -5249,12 +5235,7 @@ local options = {
     },
     {
       abbreviation = 'kp',
-      defaults = {
-        condition = 'MSWIN',
-        if_true = ':help!',
-        if_false = ':Man',
-        doc = '":Man", Windows: ":help"',
-      },
+      defaults = ':Man',
       desc = [=[
         Program to use for the |K| command.  Environment variables are
         expanded |:set_env|.
@@ -7993,10 +7974,8 @@ local options = {
     {
       abbreviation = 'sh',
       defaults = {
-        condition = 'MSWIN',
-        if_false = 'sh',
-        if_true = 'cmd.exe',
-        doc = '$SHELL or "sh", Win32: "cmd.exe"',
+        if_true = 'sh',
+        doc = '$SHELL or "sh"',
         meta = 'sh',
       },
       desc = [=[
@@ -8092,9 +8071,7 @@ local options = {
       abbreviation = 'sp',
       validation_cb = 'validate_shellpipe_redir',
       defaults = {
-        condition = 'MSWIN',
-        if_false = '| tee',
-        if_true = '2>&1| tee',
+        if_true = '| tee',
         doc = '">", "| tee", "|& tee" or "2>&1| tee"',
       },
       desc = [=[
@@ -8165,9 +8142,7 @@ local options = {
       abbreviation = 'srr',
       validation_cb = 'validate_shellpipe_redir',
       defaults = {
-        condition = 'MSWIN',
-        if_false = '>',
-        if_true = '>%s 2>&1',
+        if_true = '>',
         doc = '">", ">&" or ">%s 2>&1"',
       },
       desc = [=[
@@ -8202,13 +8177,7 @@ local options = {
     },
     {
       abbreviation = 'ssl',
-      defaults = {
-        condition = 'MSWIN',
-        if_true = false,
-        if_false = true,
-        doc = [[on; Windows: off, except when 'shell'
-               contains "sh" somewhere]],
-      },
+      defaults = true,
       desc = [=[
         		only modifiable in MS-Windows
         When set, a forward slash is used when expanding file names.  This is

@@ -865,19 +865,6 @@ static int do_os_system(char **argv, const char *input, size_t len, char **outpu
 {
   int exitcode = -1;
 
-#ifdef MSWIN
-  // do not execute anything from the current directory by setting the
-  // environment variable $NoDefaultCurrentDirectoryInExePath
-  char *oldval = os_getenv("NoDefaultCurrentDirectoryInExePath");
-  os_setenv("NoDefaultCurrentDirectoryInExePath", "1", true);
-
-  UINT old_output_cp = GetConsoleOutputCP();
-  UINT old_input_cp = GetConsoleCP();
-  // Force console codepage to UTF-8 before spawning child process. #33480
-  SetConsoleOutputCP(CP_UTF8);
-  SetConsoleCP(CP_UTF8);
-#endif
-
   out_data_decide_throttle(0);  // Initialize throttle decider.
   out_data_ring(NULL, 0);       // Initialize output ring-buffer.
   bool has_input = (input != NULL && len > 0);
@@ -988,13 +975,6 @@ static int do_os_system(char **argv, const char *input, size_t len, char **outpu
   assert(multiqueue_empty(events));
 end:
   multiqueue_free(events);
-
-#ifdef MSWIN
-  // Restore original value of NoDefaultCurrentDirectoryInExePath
-  restore_env_var("NoDefaultCurrentDirectoryInExePath", oldval, true);
-  SetConsoleOutputCP(old_output_cp);
-  SetConsoleCP(old_input_cp);
-#endif
 
   return exitcode;
 }

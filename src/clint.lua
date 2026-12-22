@@ -776,8 +776,6 @@ local function check_includes(filename, lines, error)
     'src/nvim/msgpack_rpc/channel_defs.h',
     'src/nvim/msgpack_rpc/unpacker.h',
     'src/nvim/option.h',
-    'src/nvim/os/pty_conpty_win.h',
-    'src/nvim/os/pty_proc_win.h',
   }
 
   local skip_headers = {

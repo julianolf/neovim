@@ -108,17 +108,6 @@
 #include "nvim/window.h"
 #include "nvim/winfloat.h"
 
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-# ifndef _UCRT
-#  error UCRT is the only supported C runtime on windows
-# endif
-#endif
-
-#ifdef MSWIN
-# include "nvim/mbyte.h"
-#endif
-
 // values for "window_layout"
 enum {
   WIN_HOR = 1,   // "-o" horizontally split windows
@@ -197,21 +186,6 @@ static void early_init(mparm_T *paramp)
   highlight_init();
   mc_init();
 
-#ifdef MSWIN
-  OSVERSIONINFO ovi;
-  ovi.dwOSVersionInfoSize = sizeof(ovi);
-  // Disable warning about GetVersionExA being deprecated. There doesn't seem to be a convenient
-  // replacement that doesn't add a ton of extra code as of writing this.
-# ifdef _MSC_VER
-#  pragma warning(suppress : 4996)
-  GetVersionEx(&ovi);
-# else
-  GetVersionEx(&ovi);
-# endif
-  snprintf(windowsVersion, sizeof(windowsVersion), "%d.%d",
-           (int)ovi.dwMajorVersion, (int)ovi.dwMinorVersion);
-#endif
-
   TIME_MSG("early init");
 
   // Setup to use the current locale (for ctype() and many other things).
@@ -251,7 +225,6 @@ static void early_init(mparm_T *paramp)
 int main(int argc, char **argv)
 {
   argv0 = argv[0];
-  TO_SLASH(argv0);
 
   if (!appname_is_valid()) {
     fprintf(stderr, "$NVIM_APPNAME must be a name or relative path.\n");
@@ -297,12 +270,6 @@ int main(int argc, char **argv)
   // On Windows, channel_from_stdio() replaces fd 2 with CONOUT$ (for ConPTY
   // support). Save a dup of the original stderr first so that if server_init()
   // fails, print_mainerr() can write through the pipe to the TUI client's relay.
-#ifdef MSWIN
-  int startup_stderr_fd = -1;
-  if (embedded_mode) {
-    startup_stderr_fd = os_dup_cloexec(STDERR_FILENO);
-  }
-#endif
 
   // "--embed --listen …": use stdio as RPC chan only if stdin is a pipe/socket.
   // Otherwise (tty, /dev/null, EOF) wait for a UI.
@@ -325,12 +292,7 @@ int main(int argc, char **argv)
     headless_mode = true;
   }
 
-#ifdef MSWIN
-  // on windows we use CONIN special file, thus we don't know this yet.
-  bool has_term = true;
-#else
   bool has_term = (stdin_isatty || stdout_isatty || stderr_isatty);
-#endif
   bool use_builtin_ui = (has_term && !headless_mode && !embedded_mode && !silent_mode);
 
   if (params.remote) {
@@ -359,26 +321,8 @@ int main(int argc, char **argv)
   // Nvim server...
 
   if (!server_init(params.listen_addr)) {
-#ifdef MSWIN
-    // Restore the original stderr (pipe to TUI client) so print_mainerr()
-    // output is visible in the TUI terminal via the relay in on_channel_output.
-    if (startup_stderr_fd >= 0) {
-      dup2(startup_stderr_fd, STDERR_FILENO);
-      close(startup_stderr_fd);
-      startup_stderr_fd = -1;
-    }
-#endif
     mainerr(IObuff, NULL, NULL);
   }
-
-#ifdef MSWIN
-  // Server started successfully. Close the saved fd so the pipe write end is
-  // fully released — child processes inherit CONOUT$ (fd 2), not the pipe.
-  if (startup_stderr_fd >= 0) {
-    close(startup_stderr_fd);
-    startup_stderr_fd = -1;
-  }
-#endif
 
   TIME_MSG("expanding arguments");
 
@@ -623,13 +567,6 @@ int main(int argc, char **argv)
     TIME_MSG("UIEnter autocommands");
   }
 
-#ifdef MSWIN
-  if (use_remote_ui) {
-    os_icon_init();
-  }
-  os_title_save();
-#endif
-
   // Adjust default register name for "unnamed" in 'clipboard'. Can only be
   // done after the clipboard is available and all initial commands that may
   // modify the 'clipboard' setting have run; i.e. just before entering the
@@ -695,9 +632,6 @@ int main(int argc, char **argv)
   // Main loop: never returns.
   normal_enter();
 
-#ifdef MSWIN
-  xfree(argv);
-#endif
   return 0;
 }
 
@@ -878,12 +812,6 @@ void getout(int exitval)
     garbage_collect(false);
   }
 
-#ifdef MSWIN
-  // Restore Windows console icon before exiting.
-  os_icon_reset();
-  os_title_reset();
-#endif
-
   os_exit(exitval);
 }
 
@@ -1001,11 +929,6 @@ static void remote_request(mparm_T *params, int remote_args, char *server_addr, 
 
   if (is_ui) {
     if (!chan) {
-#ifdef MSWIN
-      // The TUI client is spawned in a ConPTY which only captures stdout.
-      // Redirect stderr to stdout so this error appears in the terminal.
-      dup2(STDOUT_FILENO, STDERR_FILENO);
-#endif
       fprintf(stderr, "Remote ui failed to start: %s\n", connect_error);
       os_exit(1);
     } else if (strequal(server_addr, os_getenv_noalloc("NVIM"))) {
@@ -1169,11 +1092,6 @@ static void command_line_scan(mparm_T *parmp)
           version();
           os_exit(0);
         } else if (STRICMP(argv[0] + argv_idx, "api-info") == 0) {
-#ifdef MSWIN
-          // set stdout to binary to avoid crlf in --api-info output
-          _setmode(STDOUT_FILENO, _O_BINARY);
-#endif
-
           String data = api_metadata_raw();
           const ptrdiff_t written_bytes = os_write(STDOUT_FILENO, data.data, data.size, false);
           if (written_bytes < 0) {
@@ -1426,11 +1344,9 @@ static void command_line_scan(mparm_T *parmp)
             parmp->pre_commands[parmp->n_pre_commands++] = argv[0];
           } else if (strequal(argv[-1], "--listen")) {
             // "--listen {address}"
-            TO_SLASH(argv[0]);
             parmp->listen_addr = argv[0];
           } else if (strequal(argv[-1], "--server")) {
             // "--server {address}"
-            TO_SLASH(argv[0]);
             parmp->server_addr = argv[0];
           }
           // "--startuptime <file>" already handled
@@ -1478,7 +1394,6 @@ scripterror:
           break;
         case 'u':    // "-u {vimrc}" vim inits file
           parmp->use_vimrc = argv[0];
-          TO_SLASH(argv[0]);
           break;
         case 'U':    // "-U {gvimrc}" gvim inits file
           break;
@@ -1515,16 +1430,6 @@ scripterror:
       char *p = xstrdup(argv[0]);
 
       // On Windows expand "~\" or "~/" prefix in file names to profile directory.
-#ifdef MSWIN
-      TO_SLASH(p);
-      if (*p == '~' && p[1] == '/') {
-        size_t size = strlen(os_homedir()) + strlen(p);
-        char *tilde_expanded = xmalloc(size);
-        snprintf(tilde_expanded, size, "%s%s", os_homedir(), p + 1);
-        xfree(p);
-        p = tilde_expanded;
-      }
-#endif
 
       if (parmp->diff_mode && os_isdir(p) && GARGCOUNT > 0
           && !os_isdir(alist_name(&GARGLIST[0]))) {
@@ -1643,12 +1548,6 @@ static void init_path(const char *exename)
   }
   set_vim_var_string(VV_PROGPATH, exepath, -1);
   set_vim_var_string(VV_PROGNAME, path_tail(exename), -1);
-
-#ifdef MSWIN
-  // Append the process start directory to $PATH, so that ":!foo" finds tools
-  // shipped with Windows package. This also mimics SearchPath().
-  os_setenv_append_path(exepath);
-#endif
 }
 
 /// Get filename from command line, if any.

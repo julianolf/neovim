@@ -1,10 +1,8 @@
 #include <assert.h>
+#include <signal.h>
+
 #include <stdbool.h>
 #include <stdio.h>
-
-#ifndef MSWIN
-# include <signal.h>
-#endif
 
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
@@ -23,10 +21,6 @@
 # include "nvim/memline.h"
 #endif
 
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-#endif
-
 static SignalWatcher spipe, shup, sint, squit, sterm, susr1, swinch, ststp;
 #ifdef SIGPWR
 static SignalWatcher spwr;
@@ -38,7 +32,6 @@ static bool rejecting_deadly;
 
 void signal_init(void)
 {
-#ifndef MSWIN
   // Ensure a clean slate by unblocking all signals. For example, if SIGCHLD is
   // blocked, libuv may hang after spawning a subprocess on Linux. #5230
   sigset_t mask;
@@ -46,7 +39,6 @@ void signal_init(void)
   if (pthread_sigmask(SIG_SETMASK, &mask, NULL) != 0) {
     ELOG("Could not unblock signals, nvim might behave strangely.");
   }
-#endif
 
   signal_watcher_init(&main_loop, &spipe, NULL);
   signal_watcher_init(&main_loop, &shup, NULL);
@@ -71,13 +63,11 @@ void signal_init(void)
 /// Note: Windows still has the race. See 5a7113128201 for attempted fix.
 static void signal_ignore_deadly(void)
 {
-#ifndef MSWIN
   signal(SIGHUP, SIG_IGN);
   signal(SIGINT, SIG_IGN);
   signal(SIGTERM, SIG_IGN);
-# ifdef SIGQUIT
+#ifdef SIGQUIT
   signal(SIGQUIT, SIG_IGN);
-# endif
 #endif
 }
 
@@ -244,9 +234,6 @@ static void on_signal(SignalWatcher *handle, int signum, void *data)
     break;
 #endif
   case SIGHUP:
-#ifdef MSWIN
-    os_clear_hwnd();
-#endif
   case SIGINT:
   case SIGTERM:
 #ifdef SIGQUIT

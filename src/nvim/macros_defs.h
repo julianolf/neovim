@@ -81,7 +81,6 @@
 /// error.
 #define ARRAY_LAST_ENTRY(arr) (arr)[ARRAY_SIZE(arr) - 1]
 
-// Duplicated in os/win_defs.h to avoid include-order sensitivity.
 #define RGB_(r, g, b) (((r) << 16) | ((g) << 8) | (b))
 
 #define STR_(x) #x
@@ -115,9 +114,6 @@
 #if defined(__clang__) || defined(__GNUC__)
 # define EXPECT(cond, value) __builtin_expect((cond), (value))
 # define UNREACHABLE __builtin_unreachable()
-#elif defined(_MSC_VER)
-# define EXPECT(cond, value) (cond)
-# define UNREACHABLE __assume(false)
 #else
 # define EXPECT(cond, value) (cond)
 # define UNREACHABLE
@@ -125,18 +121,10 @@
 
 // Type of uv_buf_t.len is platform-dependent.
 // Related: https://github.com/libuv/libuv/pull/1236
-#ifdef MSWIN
-# define UV_BUF_LEN(x)  (ULONG)(x)
-#else
-# define UV_BUF_LEN(x)  (x)
-#endif
+#define UV_BUF_LEN(x)  (x)
 
 // Type of read()/write() `count` param is platform-dependent.
-#ifdef MSWIN
-# define IO_COUNT(x)  (unsigned)(x)
-#else
-# define IO_COUNT(x)  (x)
-#endif
+#define IO_COUNT(x)  (x)
 
 ///
 /// PRAGMA_DIAG_PUSH_IGNORE_MISSING_PROTOTYPES

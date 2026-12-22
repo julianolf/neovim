@@ -222,7 +222,7 @@ void f_rpcstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 
   Channel *chan = channel_job_start(argv, NULL, CALLBACK_READER_INIT,
                                     CALLBACK_READER_INIT, CALLBACK_NONE,
-                                    false, true, false, false,
+                                    false, true, false,
                                     kChannelStdinPipe, NULL, 0, 0, NULL,
                                     &rettv->vval.v_number);
   if (chan) {

@@ -358,7 +358,7 @@ static void arglist_del_files(garray_T *alist_ga)
   regmatch.rm_ic = p_fic;     // ignore case when 'fileignorecase' is set
   for (int i = 0; i < alist_ga->ga_len && !got_int; i++) {
     char *p = ((char **)alist_ga->ga_data)[i];
-    p = file_pat_to_reg_pat(p, NULL, NULL, false);
+    p = file_pat_to_reg_pat(p, NULL, NULL);
     if (p == NULL) {
       break;
     }
@@ -1167,9 +1167,7 @@ char *arg_all(void)
       }
       for (; *p != NUL; p++) {
         if (*p == ' '
-#ifndef BACKSLASH_IN_FILENAME
             || *p == '\\'
-#endif
             || *p == '`') {
           // insert a backslash
           if (retval != NULL) {

@@ -2020,12 +2020,6 @@ Object nvim_get_proc(Integer pid, Arena *arena, Error *err)
     return NIL;
   });
 
-#ifdef MSWIN
-  rvobj = DICT_OBJ(os_proc_info((int)pid, arena));
-  if (rvobj.data.dict.size == 0) {  // Process not found.
-    return NIL;
-  }
-#else
   // Cross-platform process info APIs are miserable, so use `ps` instead.
   MAXSIZE_TEMP_ARRAY(a, 1);
   ADD(a, INTEGER_OBJ(pid));
@@ -2038,7 +2032,6 @@ Object nvim_get_proc(Integer pid, Arena *arena, Error *err)
     api_set_error(err, kErrorTypeException,
                   "Failed to get process info. pid=%" PRId64, pid);
   }
-#endif
   return rvobj;
 }
 

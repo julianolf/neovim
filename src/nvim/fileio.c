@@ -79,17 +79,9 @@
 #include "nvim/vim_defs.h"
 #include "nvim/window.h"
 
-#ifdef BACKSLASH_IN_FILENAME
-# include "nvim/charset.h"
-#endif
-
 #ifdef HAVE_DIRFD_AND_FLOCK
 # include <dirent.h>
 # include <sys/file.h>
-#endif
-
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
 #endif
 
 #ifdef OPEN_CHR_FILES
@@ -1782,13 +1774,8 @@ failed:
   if (read_stdin) {
     close(fd);
     if (stdin_fd < 0) {
-#ifndef MSWIN
       // On Unix, use stderr for stdin, makes shell commands work.
       vim_ignored = dup(2);
-#else
-      // On Windows, use the console input handle (CONIN$) for stdin.
-      vim_ignored = os_open_conin_fd();
-#endif
     }
   }
 
@@ -2286,22 +2273,14 @@ void fname_msg_id(char *msg_id, size_t size, const char *prefix, const buf_T *bu
 /// @return true if something was appended.
 bool msg_add_fileformat(int eol_type)
 {
-#ifndef USE_CRNL
   if (eol_type == EOL_DOS) {
     xstrlcat(IObuff, _("[dos]"), IOSIZE);
     return true;
   }
-#endif
   if (eol_type == EOL_MAC) {
     xstrlcat(IObuff, _("[mac]"), IOSIZE);
     return true;
   }
-#ifdef USE_CRNL
-  if (eol_type == EOL_UNIX) {
-    xstrlcat(IObuff, _("[unix]"), IOSIZE);
-    return true;
-  }
-#endif
   return false;
 }
 
@@ -2327,7 +2306,7 @@ void msg_add_lines(int insert_space, linenr_T lnum, off_T nchars)
 bool time_differs(const FileInfo *file_info, int64_t mtime, int64_t mtime_ns)
   FUNC_ATTR_CONST
 {
-#if defined(__linux__) || defined(MSWIN)
+#ifdef __linux__
   return file_info->stat.st_mtim.tv_nsec != mtime_ns
          // On a FAT filesystem, esp. under Linux, there are only 5 bits to store
          // the seconds.  Since the roundoff is done when flushing the inode, the
@@ -3740,12 +3719,7 @@ static bool vim_settempdir(char *tempdir)
   }
 
   vim_FullName(tempdir, buf, MAXPATHL,
-#ifdef MSWIN
-               true
-#else
-               false
-#endif
-               );
+               false);
 
   size_t buflen = strlen(buf);
   if (!after_pathsep(buf, buf + buflen)) {
@@ -3847,7 +3821,7 @@ bool match_file_list(char *list, char *sfname, char *ffname)
     char buf[MAXPATHL];
     copy_option_part(&p, buf, ARRAY_SIZE(buf), ",");
     char allow_dirs;
-    char *regpat = file_pat_to_reg_pat(buf, NULL, &allow_dirs, false);
+    char *regpat = file_pat_to_reg_pat(buf, NULL, &allow_dirs);
     if (regpat == NULL) {
       break;
     }
@@ -3868,11 +3842,9 @@ bool match_file_list(char *list, char *sfname, char *ffname)
 ///
 /// @param pat_end     first char after pattern or NULL
 /// @param allow_dirs  Result passed back out in here
-/// @param no_bslash   Don't use a backward slash as pathsep
-///                    (only makes a difference when BACKSLASH_IN_FILENAME in defined)
 ///
 /// @return            NULL on failure.
-char *file_pat_to_reg_pat(const char *pat, const char *pat_end, char *allow_dirs, int no_bslash)
+char *file_pat_to_reg_pat(const char *pat, const char *pat_end, char *allow_dirs)
   FUNC_ATTR_NONNULL_ARG(1)
 {
   if (allow_dirs != NULL) {
@@ -3899,12 +3871,6 @@ char *file_pat_to_reg_pat(const char *pat, const char *pat_end, char *allow_dirs
     case '~':
       size += 2;                // extra backslash
       break;
-#ifdef BACKSLASH_IN_FILENAME
-    case '\\':
-    case '/':
-      size += 4;                // could become "[\/]"
-      break;
-#endif
     default:
       size++;
       break;
@@ -3951,26 +3917,6 @@ char *file_pat_to_reg_pat(const char *pat, const char *pat_end, char *allow_dirs
       if (p[1] == NUL) {
         break;
       }
-#ifdef BACKSLASH_IN_FILENAME
-      if (!no_bslash) {
-        // translate:
-        // "\x" to "\\x"  e.g., "dir\file"
-        // "\*" to "\\.*" e.g., "dir\*.c"
-        // "\?" to "\\."  e.g., "dir\??.c"
-        // "\+" to "\+"   e.g., "fileX\+.c"
-        if ((vim_isfilec((uint8_t)p[1]) || p[1] == '*' || p[1] == '?')
-            && p[1] != '+') {
-          reg_pat[i++] = '[';
-          reg_pat[i++] = '\\';
-          reg_pat[i++] = '/';
-          reg_pat[i++] = ']';
-          if (allow_dirs != NULL) {
-            *allow_dirs = true;
-          }
-          break;
-        }
-      }
-#endif
       // Undo escaping from ExpandEscape():
       // foo\?bar -> foo?bar
       // foo\%bar -> foo%bar
@@ -3980,7 +3926,7 @@ char *file_pat_to_reg_pat(const char *pat, const char *pat_end, char *allow_dirs
       // regexp.
       // An escaped { must be unescaped since we use magic not
       // verymagic.  Use "\\\{n,m\}"" to get "\{n,m}".
-      if (*++p == '?' && (!BACKSLASH_IN_FILENAME_BOOL || no_bslash)) {
+      if (*++p == '?') {
         reg_pat[i++] = '?';
       } else if (*p == ',' || *p == '%' || *p == '#'
                  || ascii_isspace(*p) || *p == '{' || *p == '}') {
@@ -3990,25 +3936,13 @@ char *file_pat_to_reg_pat(const char *pat, const char *pat_end, char *allow_dirs
         reg_pat[i++] = '{';
         p += 2;
       } else {
-        if (allow_dirs != NULL && vim_ispathsep(*p)
-            && (!BACKSLASH_IN_FILENAME_BOOL || (!no_bslash || *p != '\\'))) {
+        if (allow_dirs != NULL && vim_ispathsep(*p)) {
           *allow_dirs = true;
         }
         reg_pat[i++] = '\\';
         reg_pat[i++] = *p;
       }
       break;
-#ifdef BACKSLASH_IN_FILENAME
-    case '/':
-      reg_pat[i++] = '[';
-      reg_pat[i++] = '\\';
-      reg_pat[i++] = '/';
-      reg_pat[i++] = ']';
-      if (allow_dirs != NULL) {
-        *allow_dirs = true;
-      }
-      break;
-#endif
     case '{':
       reg_pat[i++] = '\\';
       reg_pat[i++] = '(';
@@ -4053,11 +3987,7 @@ char *file_pat_to_reg_pat(const char *pat, const char *pat_end, char *allow_dirs
 #ifdef EINTR
 
 // Type of buffer size argument of read() and write() is platform-dependent.
-# ifdef MSWIN
-#  define BUFSIZE(x) (unsigned)(x)
-# else
-#  define BUFSIZE(x) (x)
-# endif
+# define BUFSIZE(x) (x)
 
 /// Version of read() that retries when interrupted by EINTR (possibly
 /// by a SIGWINCH).

@@ -42,10 +42,6 @@
 #include "nvim/types_defs.h"
 #include "nvim/ui.h"
 
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-#endif
-
 #define BUF_POS(ui) ((size_t)((ui)->packer.ptr - (ui)->packer.startptr))
 
 #include "api/ui.c.generated.h"
@@ -129,9 +125,6 @@ void ui_detach_channel(uint64_t chan, Error *err)
   VALIDATE(c != NULL, "%s", e_invchan, {
     return;
   });
-#ifdef MSWIN
-  bool detach_stdio = c->streamtype == kChannelStreamStdio;
-#endif
   // Prevent server self-exit on channel-close.
   c->detach = true;
   // Server-side UI detach. Doesn't close the channel.
@@ -141,11 +134,6 @@ void ui_detach_channel(uint64_t chan, Error *err)
   }
   // Server-side channel close.
   channel_close(chan, kChannelPartAll, NULL);
-#ifdef MSWIN
-  // If the console belongs to the UI's host-terminal, swap to a hidden console, else closing that
-  // terminal would kill this server.
-  os_detach_ui_console(detach_stdio);
-#endif
 }
 
 /// Detaches every UI except `keep_chan` (server keeps running).

@@ -143,13 +143,6 @@ typedef enum {
 
 #include "eval/funcs.c.generated.h"
 
-#ifdef _MSC_VER
-// This prevents MSVC from replacing the functions with intrinsics,
-// and causing errors when trying to get their addresses in funcs.generated.h
-# pragma function(ceil)
-# pragma function(floor)
-#endif
-
 PRAGMA_DIAG_PUSH_IGNORE_MISSING_PROTOTYPES
 PRAGMA_DIAG_PUSH_IGNORE_IMPLICIT_FALLTHROUGH
 #include "funcs.generated.h"
@@ -933,18 +926,7 @@ static void f_debugbreak(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     return;
   }
 
-#ifdef MSWIN
-  HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, 0, pid);
-  if (hProcess == NULL) {
-    return;
-  }
-
-  DebugBreakProcess(hProcess);
-  CloseHandle(hProcess);
-  rettv->vval.v_number = OK;
-#else
   uv_kill(pid, SIGINT);
-#endif
 }
 
 /// "deepcopy()" function
@@ -2461,12 +2443,6 @@ static void f_has(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 #ifdef UNIX
     "unix",
 #endif
-#ifdef MSWIN
-    "win32",
-#endif
-#ifdef _WIN64
-    "win64",
-#endif
 #ifndef CASE_INSENSITIVE_FILENAME
     "fname_case",
 #endif
@@ -3136,12 +3112,10 @@ static void f_jobresize(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 }
 
 static const char *pty_ignored_env_vars[] = {
-#ifndef MSWIN
   "COLUMNS",
   "LINES",
   "TERMCAP",
   "COLORFGBG",
-#endif
   "COLORTERM",
   // Nvim-owned env vars. #6764
   "VIM",
@@ -3152,19 +3126,6 @@ static const char *pty_ignored_env_vars[] = {
 /// According to comments in src/win/process.c of libuv, Windows has a few
 /// "essential" environment variables.
 static const char *required_env_vars[] = {
-#ifdef MSWIN
-  "HOMEDRIVE",
-  "HOMEPATH",
-  "LOGONSERVER",
-  "PATH",
-  "SYSTEMDRIVE",
-  "SYSTEMROOT",
-  "TEMP",
-  "USERDOMAIN",
-  "USERNAME",
-  "USERPROFILE",
-  "WINDIR",
-#endif
   NULL
 };
 
@@ -3183,13 +3144,6 @@ dict_T *create_environment(const dictitem_T *job_env, const bool clear_env, cons
       for (int i = 0; i < envcount; i++) {
         const char *name = envitems[i].name;
         size_t namelen = strlen(name);
-#ifdef MSWIN
-        // Force uppercase keys on Windows (for dedup, below). #39443
-        if (namelen < MAXPATHL / MB_MAXBYTES) {
-          namelen = mb_strup_buf(name, NameBuff);
-          name = NameBuff;
-        }
-#endif
         tv_dict_add_str(env, name, namelen, envitems[i].value);
       }
       uv_os_free_environ(envitems, envcount);
@@ -3238,24 +3192,7 @@ dict_T *create_environment(const dictitem_T *job_env, const bool clear_env, cons
   }
 
   if (job_env) {
-#ifdef MSWIN
-    TV_DICT_ITER(job_env->di_tv.vval.v_dict, var, {
-      // Force uppercase keys on Windows (dedup).
-      const char *name = var->di_key;
-      size_t namelen = strlen(name);
-      if (namelen < MAXPATHL / MB_MAXBYTES) {
-        namelen = mb_strup_buf(name, NameBuff);
-        name = NameBuff;
-      }
-      dictitem_T *dv = tv_dict_find(env, name, (ptrdiff_t)namelen);
-      if (dv) {
-        tv_dict_item_remove(env, dv);
-      }
-      tv_dict_add_str(env, name, namelen, tv_get_string(&var->di_tv));
-    });
-#else
     tv_dict_extend(env, job_env->di_tv.vval.v_dict, "force");
-#endif
   }
 
   if (pty) {
@@ -3309,7 +3246,6 @@ void f_jobstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   bool pty = false;
   bool term = false;
   bool clear_env = false;
-  bool overlapped = false;
   ChannelStdinMode stdin_mode = kChannelStdinPipe;
   CallbackReader on_stdout = CALLBACK_READER_INIT;
   CallbackReader on_stderr = CALLBACK_READER_INIT;
@@ -3324,7 +3260,6 @@ void f_jobstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     term = tv_dict_get_number(job_opts, "term") != 0;
     pty = term || tv_dict_get_number(job_opts, "pty") != 0;
     clear_env = tv_dict_get_number(job_opts, "clear_env") != 0;
-    overlapped = tv_dict_get_number(job_opts, "overlapped") != 0;
 
     char *s = tv_dict_get_string(job_opts, "stdin", false);
     if (s) {
@@ -3350,15 +3285,6 @@ void f_jobstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       shell_free_argv(argv);
       return;
     }
-
-#ifdef MSWIN
-    if (pty && overlapped) {
-      semsg(_(e_invarg2),
-            "job cannot have both 'pty' and 'overlapped' options set");
-      shell_free_argv(argv);
-      return;
-    }
-#endif
 
     char *new_cwd = tv_dict_get_string(job_opts, "cwd", false);
     if (new_cwd && *new_cwd != NUL) {
@@ -3410,7 +3336,6 @@ void f_jobstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     assert(!rpc);
     term_name = "xterm-256color";
     cwd = cwd ? cwd : ".";
-    overlapped = false;
     detach = false;
     stdin_mode = kChannelStdinPipe;
     width = width ? width : (uint16_t)MAX(0, curwin->w_view_width - win_col_off(curwin));
@@ -3425,7 +3350,7 @@ void f_jobstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 
   dict_T *env = create_environment(job_env, clear_env, pty, true, term_name);
   Channel *chan = channel_job_start(argv, NULL, on_stdout, on_stderr, on_exit, pty,
-                                    rpc, overlapped, detach, stdin_mode, cwd,
+                                    rpc, detach, stdin_mode, cwd,
                                     width, height, env, &rettv->vval.v_number);
   if (!chan) {
     return;
@@ -6030,7 +5955,7 @@ static void f_serverstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       emsg(_(e_invarg));
       return;
     }
-    address = TO_SLASH_SAVE(tv_get_string(argvars));
+    address = xstrdup(tv_get_string(argvars));
   } else {
     address = server_address_new(NULL);
   }
@@ -6495,7 +6420,7 @@ static void f_sockconnect(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   }
 
   const char *mode = tv_get_string(&argvars[0]);
-  const char *address = TO_SLASH_SAVE(tv_get_string(&argvars[1]));
+  const char *address = xstrdup(tv_get_string(&argvars[1]));
 
   bool tcp;
   if (strcmp(mode, "tcp") == 0) {

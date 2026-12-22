@@ -226,11 +226,7 @@ void proc_stop(Proc *proc) FUNC_ATTR_NONNULL_ALL
 
   switch (proc->type) {
   case kProcTypeUv:
-#ifdef MSWIN
-    proc->exit_signal = SIGTERM;
-#else
     proc->exit_signal = proc->interrupt ? (uint8_t)SIGINT : (uint8_t)SIGTERM;
-#endif
     os_proc_tree_kill(proc->pid, proc->exit_signal);
     break;
   case kProcTypePty:
@@ -356,13 +352,9 @@ static void flush_stream(Proc *proc, RStream *stream)
   }
 
   size_t max_bytes = SIZE_MAX;
-#ifdef MSWIN
-  if (true) {
-#else
   // Don't limit remaining data size of PTY master unless when tearing down, as it may
   // have more remaining data than system buffer size (at least on Linux). #3030
   if (proc->type != kProcTypePty || proc_is_tearing_down) {
-#endif
     // Maximal remaining data size of terminated process is system buffer size.
     // Also helps with a child process that keeps the output streams open. If it
     // keeps sending data, we only accept as much data as the system buffer size.

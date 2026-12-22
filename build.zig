@@ -53,7 +53,6 @@ pub fn build(b: *std.Build) !void {
     const t = target.result;
     if (t.cpu.arch.endian() == .big) std.debug.panic("big-endian targets are not supported", .{});
     const os_tag = t.os.tag;
-    const is_windows = (os_tag == .windows);
     const is_linux = (os_tag == .linux);
     const is_darwin = os_tag.isDarwin();
     const modern_unix = is_darwin or os_tag.isBSD() or is_linux;
@@ -122,10 +121,7 @@ pub fn build(b: *std.Build) !void {
         }
     }
     if (!sys_opts.uv) {
-        // NOTE: libuv on Windows depends on Windows SDK when compiled with .Debug mode
-        // https://github.com/neovim/neovim/issues/36889
-        const optimize_uv = if (optimize == .debug and target.result.os.tag == .windows) .safe else optimize;
-        if (b.lazyDependency("libuv", .{ .target = target, .optimize = optimize_uv })) |dep| {
+        if (b.lazyDependency("libuv", .{ .target = target, .optimize = optimize })) |dep| {
             libuv = dep.artifact("uv");
         }
     }
@@ -146,11 +142,6 @@ pub fn build(b: *std.Build) !void {
             );
         } else libluv;
     }
-
-    const iconv = if (is_windows) b.lazyDependency("libiconv", .{
-        .target = target,
-        .optimize = optimize,
-    }) else null;
 
     const utf8proc = if (sys_opts.utf8proc) null else b.lazyDependency("utf8proc", .{
         .target = target,
@@ -201,18 +192,6 @@ pub fn build(b: *std.Build) !void {
     // both source headers and the {module}.h.generated.h files
     var api_headers = try std.ArrayList(std.Build.LazyPath).initCapacity(b.allocator, 10);
 
-    // TODO(bfredl): these should just become subdirs..
-    const windows_only = [_][]const u8{
-        "pty_proc_win.c",
-        "pty_proc_win.h",
-        "pty_conpty_win.c",
-        "pty_conpty_win.h",
-        "os_win_console.c",
-        "win_defs.h",
-    };
-    const unix_only = [_][]const u8{ "unix_defs.h", "pty_proc_unix.c", "pty_proc_unix.h" };
-    const exclude_list = if (is_windows) &unix_only else &windows_only;
-
     const src_dir = b.root;
     for (subdirs) |s| {
         const dir_name = b.fmt("src/nvim/{s}", .{s});
@@ -222,17 +201,9 @@ pub fn build(b: *std.Build) !void {
         defer dir.close(io);
         var it = dir.iterateAssumeFirstIteration();
         const api_export = std.mem.eql(u8, s, "api/");
-        const os_check = std.mem.eql(u8, s, "os/");
-        entries: while (try it.next(io)) |entry| {
+        while (try it.next(io)) |entry| {
             if (entry.name.len < 3) continue;
             if (entry.name[0] < 'a' or entry.name[0] > 'z') continue;
-            if (os_check) {
-                for (exclude_list) |name| {
-                    if (std.mem.eql(u8, name, entry.name)) {
-                        continue :entries;
-                    }
-                }
-            }
             if (std.mem.eql(u8, ".c", entry.name[entry.name.len - 2 ..])) {
                 try nvim_sources.append(b.allocator, .{
                     .name = b.fmt("{s}{s}", .{ s, entry.name }),
@@ -302,7 +273,7 @@ pub fn build(b: *std.Build) !void {
         .HAVE_SYS_WAIT_H = false, // unused
         .HAVE_TERMIOS_H = modern_unix,
         .UNIX = modern_unix,
-        .CASE_INSENSITIVE_FILENAME = is_darwin or is_windows,
+        .CASE_INSENSITIVE_FILENAME = is_darwin,
         .HAVE_SYS_UIO_H = modern_unix,
         .HAVE_READV = modern_unix,
         .HAVE_DIRFD_AND_FLOCK = modern_unix,
@@ -316,8 +287,7 @@ pub fn build(b: *std.Build) !void {
     _ = gen_config.addCopyFile(sysconfig_step.getOutputFile(), "auto/config.h"); // run_preprocessor() workaround
 
     const vim_dir, const lib_dir = if (system_install_path) |path| confinstall: {
-        const good_path = try replace_backslashes(b, path);
-        break :confinstall .{ b.fmt("{s}/share/nvim", .{good_path}), b.fmt("{s}/lib/nvim", .{good_path}) };
+        break :confinstall .{ b.fmt("{s}/share/nvim", .{path}), b.fmt("{s}/lib/nvim", .{path}) };
     } else .{ "", "" };
 
     _ = gen_config.add("auto/pathdef.h", b.fmt(
@@ -414,9 +384,6 @@ pub fn build(b: *std.Build) !void {
     } else if (treesitter) |dep| {
         try unittest_include_path.append(b.allocator, dep.artifact("tree-sitter").getEmittedIncludeTree());
     }
-    if (iconv) |dep| {
-        try unittest_include_path.append(b.allocator, dep.artifact("iconv").getEmittedIncludeTree());
-    }
     if (sys_opts.libghostty) {
         try appendSystemIncludePath(b, &unittest_include_path, "libghostty-vt");
     } else if (ghostty) |dep| {
@@ -490,9 +457,7 @@ pub fn build(b: *std.Build) !void {
     } else if (libluv) |compile| {
         nvim_mod.linkLibrary(compile);
     }
-    if (iconv) |dep| {
-        nvim_mod.linkLibrary(dep.artifact("iconv"));
-    } else if (is_darwin or target.result.os.tag == .openbsd) {
+    if (is_darwin or target.result.os.tag == .openbsd) {
         // iconv isn't part of libc there (OpenBSD: the libiconv package).
         nvim_mod.linkSystemLibrary("iconv", .{});
     }
@@ -512,9 +477,6 @@ pub fn build(b: *std.Build) !void {
         nvim_mod.linkSystemLibrary("tree-sitter", .{});
     } else if (treesitter) |dep| {
         nvim_mod.linkLibrary(dep.artifact("tree-sitter"));
-    }
-    if (is_windows) {
-        nvim_mod.linkSystemLibrary("netapi32", .{});
     }
     if (sys_opts.libghostty) {
         nvim_mod.linkSystemLibrary("libghostty-vt", .{});
@@ -555,9 +517,6 @@ pub fn build(b: *std.Build) !void {
         "-D_GNU_SOURCE",
         "-DGHOSTTY_STATIC",
         "-DUNIT_TESTING",
-        if (is_windows) "-DMSWIN" else "",
-        if (is_windows) "-DWIN32_LEAN_AND_MEAN" else "",
-        if (is_windows) "-DUTF8PROC_STATIC" else "",
         if (use_unibilium) "-DHAVE_UNIBILIUM" else "",
     };
     nvim_mod.addCSourceFiles(.{ .files = src_paths, .flags = &flags });
@@ -574,15 +533,11 @@ pub fn build(b: *std.Build) !void {
         "src/cjson/strbuf.c",
     }, .flags = &flags });
 
-    if (is_windows) {
-        nvim_mod.addWin32ResourceFile(.{ .file = b.path("src/nvim/os/nvim.rc") });
-    }
-
     const nvim_exe_step = b.step("nvim_bin", "only the binary (not a fully working install!)");
     const nvim_exe_install = b.addInstallArtifact(nvim_exe, .{});
     const gen_runtime = try runtime.nvim_gen_runtime(b, nlua0, funcs_data);
     // build files and desktop integration, not part of the runtime
-    const runtime_exclude: []const []const u8 = &.{ ".zig", ".rc", ".png", ".xml", ".desktop" };
+    const runtime_exclude: []const []const u8 = &.{ ".zig", ".png", ".xml", ".desktop" };
 
     nvim_exe_step.dependOn(&nvim_exe_install.step);
 
@@ -651,39 +606,6 @@ pub fn build(b: *std.Build) !void {
     test_deps.dependOn(test_fixture(b, "printargs-test", false, false, null, target, optimize, &flags));
     test_deps.dependOn(test_fixture(b, "printenv-test", false, false, null, target, optimize, &flags));
     test_deps.dependOn(test_fixture(b, "streams-test", true, sys_opts.uv, libuv, target, optimize, &flags));
-
-    // tee: vendored in src/tee/
-    const tee_exe = b.addExecutable(.{
-        .name = "tee",
-        .root_module = b.createModule(.{
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-        }),
-    });
-    tee_exe.root_module.addCSourceFile(.{ .file = b.path("src/tee/tee.c") });
-    test_deps.dependOn(&b.addInstallArtifact(tee_exe, .{}).step);
-
-    // xxd - hex dump utility (vendored from Vim)
-    const xxd_exe = b.addExecutable(.{
-        .name = "xxd",
-        .root_module = b.createModule(.{
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-        }),
-    });
-    xxd_exe.root_module.addCSourceFile(.{ .file = b.path("src/xxd/xxd.c") });
-    test_deps.dependOn(&b.addInstallArtifact(xxd_exe, .{}).step);
-
-    // Windows installs ship tee, xxd and the win32yank clipboard tool next to nvim.
-    if (is_windows) {
-        install.dependOn(&b.addInstallArtifact(tee_exe, .{}).step);
-        install.dependOn(&b.addInstallArtifact(xxd_exe, .{}).step);
-        if (b.lazyDependency("win32yank", .{})) |dep| {
-            install.dependOn(&b.addInstallBinFile(dep.path("win32yank.exe"), "win32yank.exe").step);
-        }
-    }
 
     const parser_deps = b.step("parsers", "build tree-sitter parsers");
     test_runtime_install.step.dependOn(parser_deps);
@@ -772,9 +694,6 @@ pub fn test_fixture(
     });
     const fixture = b.addExecutable(.{ .name = name, .root_module = root_module });
     const source = if (std.mem.eql(u8, name, "pwsh-test")) "shell-test" else name;
-    if (std.mem.eql(u8, name, "printenv-test")) {
-        fixture.mingw_unicode_entry_point = true; // uses UNICODE on WINDOWS :scream:
-    }
 
     root_module.addCSourceFile(.{
         .file = b.path(b.fmt("./test/functional/fixtures/{s}.c", .{source})),
@@ -845,15 +764,6 @@ pub fn lua_version_info(b: *std.Build) []u8 {
     });
 }
 
-/// Replace all backslashes in `input` with with forward slashes when the target is Windows.
-/// Returned memory is stored in `b.graph.arena`.
-fn replace_backslashes(b: *std.Build, input: []const u8) ![]const u8 {
-    return if (b.graph.host.result.os.tag == .windows)
-        std.mem.replaceOwned(u8, b.graph.arena, input, "\\", "/")
-    else
-        input;
-}
-
 pub fn test_config(b: *std.Build) ![]u8 {
     const src_path = try b.root.toString(b.graph.arena);
 
@@ -869,7 +779,7 @@ pub fn test_config(b: *std.Build) ![]u8 {
         \\M.include_paths = _G.c_include_path or {{}}
         \\
         \\return M
-    , .{ .src_path = try replace_backslashes(b, src_path) });
+    , .{ .src_path = src_path });
 }
 
 fn appendSystemIncludePath(

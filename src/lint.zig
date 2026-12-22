@@ -13,8 +13,6 @@ pub fn lintSources(
     for (nvim_headers) |header| {
         try lint_sources.append(b.allocator, b.fmt("src/nvim/{s}", .{header}));
     }
-    try lint_sources.append(b.allocator, "src/tee/tee.c");
-    try lint_sources.append(b.allocator, "src/xxd/xxd.c");
     return lint_sources;
 }
 
@@ -37,7 +35,7 @@ pub fn addSteps(
     const lintc_clint = addLintcClintStep(b, nvim_exe_install, lint_sources, ci_build);
     lintc.dependOn(lintc_clint);
     const lintc_clang_tidy = b.step("lintc-clang-tidy", "Lint C source with clang-tidy");
-    try clangTidy(b, lintc_clang_tidy, nvim_exe_install, target, lint_sources, include_path, flags, &.{});
+    try clangTidy(b, lintc_clang_tidy, nvim_exe_install, lint_sources, include_path, flags, &.{});
     lintc.dependOn(lintc_clang_tidy);
     // Static analysis is too slow for lintc; CI runs it as its own job.
     const clang_analyzer = b.step("clang-analyzer", "Run the clang static analyzer on C source");
@@ -55,7 +53,7 @@ pub fn addSteps(
             "-clang-analyzer-unix.Stream",
         if (target.result.os.tag.isDarwin()) ",-clang-analyzer-core.NonNullParamChecker" else "",
     });
-    try clangTidy(b, clang_analyzer, nvim_exe_install, target, lint_sources, include_path, flags, &.{analyzer_checks});
+    try clangTidy(b, clang_analyzer, nvim_exe_install, lint_sources, include_path, flags, &.{analyzer_checks});
     const formatc = try addFormatcStep(b, lint_sources);
 
     const lintlua = b.step("lintlua", "Check formatting of Lua source with stylua");
@@ -225,35 +223,18 @@ fn clangTidy(
     b: *std.Build,
     step: *std.Build.Step,
     nvim_exe_install: *std.Build.Step.InstallArtifact,
-    target: std.Build.ResolvedTarget,
     lint_sources: std.ArrayList([]const u8),
     include_path: []std.Build.LazyPath,
     flags: []const []const u8,
     args: []const []const u8,
 ) !void {
-    var exclusions: std.ArrayList([]const u8) = try .initCapacity(b.allocator, 0);
-    defer exclusions.deinit(b.allocator);
-    try exclusions.appendSlice(b.allocator, &.{
+    const exclusions = [_][]const u8{
         "src/nvim/eval/typval_encode.c.h",
         "src/nvim/api/ui_events.in.h",
-        "src/xxd/xxd.c",
-    });
-    if (target.result.os.tag == .windows) {
-        try exclusions.appendSlice(b.allocator, &.{
-            "src/nvim/os/pty_proc_unix.h",
-            "src/nvim/os/unix_defs.h",
-        });
-    } else {
-        try exclusions.appendSlice(b.allocator, &.{
-            "src/nvim/os/win_defs.h",
-            "src/nvim/os/pty_proc_win.h",
-            "src/nvim/os/pty_conpty_win.h",
-            "src/nvim/os/os_win_console.h",
-        });
-    }
+    };
 
     outer: for (lint_sources.items) |file| {
-        for (exclusions.items) |exclusion| {
+        for (exclusions) |exclusion| {
             if (std.mem.eql(u8, exclusion, file)) continue :outer;
         }
         const run = b.addSystemCommand(&.{"clang-tidy"});
@@ -278,7 +259,7 @@ fn addLintcClintStep(
     ci_build: bool,
 ) *std.Build.Step {
     const lintc_clint = b.step("lintc-clint", "Lint C source with clint");
-    const exclusions = [_][]const u8{ "src/nvim/tui/terminfo_defs.h", "src/xxd/xxd.c" };
+    const exclusions = [_][]const u8{"src/nvim/tui/terminfo_defs.h"};
 
     outer: for (lint_sources.items) |file| {
         for (exclusions) |exclusion| {

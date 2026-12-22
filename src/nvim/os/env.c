@@ -34,10 +34,6 @@
 #include "nvim/version.h"
 #include "nvim/vim_defs.h"
 
-#ifdef BACKSLASH_IN_FILENAME
-# include "nvim/fileio.h"
-#endif
-
 #ifdef __APPLE__
 # include <mach/task.h>
 #endif
@@ -59,11 +55,7 @@ void env_init(void)
 /// needs to convert it to UTF-16.
 static bool env_name_valid(const char *name)
 {
-#ifdef MSWIN
-  return name[0] != NUL && utf_valid_string(name, NULL);
-#else
   return name[0] != NUL;
-#endif
 }
 
 /// Gets the length (bytes) of the env var name at `p`.
@@ -211,28 +203,10 @@ int os_setenv(const char *name, const char *value, int overwrite)
   if (!env_name_valid(name)) {
     return -1;
   }
-#ifdef MSWIN
-  if (!overwrite && !os_env_exists(name, true)) {
-    return 0;
-  }
-  if (value[0] == NUL) {
-    // Windows (Vim-compat): Empty string undefines the env var.
-    return os_unsetenv(name);
-  }
-#else
   if (!overwrite && os_env_exists(name, false)) {
     return 0;
   }
-#endif
   int r;
-#ifdef MSWIN
-  // Call _putenv_s() so libintl can see LC_ALL/LANG/etc. libuv only calls SetEnvironmentVariableW.
-  if (striequal(name, "LC_ALL") || striequal(name, "LANGUAGE")
-      || striequal(name, "LANG") || striequal(name, "LC_MESSAGES")) {
-    r = _putenv_s(name, value);  // NOLINT
-    assert(r == 0);
-  }
-#endif
   r = uv_os_setenv(name, value);
   assert(r != UV_EINVAL);
   if (r != 0) {
@@ -274,50 +248,11 @@ void os_free_fullenv(char **env)
 /// @return [allocated] environment variable's value, or NULL
 char *os_getenvname_at_index(size_t index)
 {
-#ifdef MSWIN
-  wchar_t *envstrings = GetEnvironmentStringsW();
-  if (!envstrings) {
-    return NULL;
-  }
-  wchar_t *p = envstrings;
-  char *name = NULL;
-  size_t i = 0;
-  size_t l;
-  // GetEnvironmentStringsW() result has this format:
-  //    var1=value1\0var2=value2\0...varN=valueN\0\0
-  while ((l = wcslen(p)) != 0 && i <= index) {
-    if (i == index) {
-      char *utf8_str;
-      int conversion_result = utf16_to_utf8(p, -1, &utf8_str);
-      if (conversion_result != 0) {
-        semsg("utf16_to_utf8 failed: %d", conversion_result);
-        break;
-      }
-
-      // Some Windows env vars start with =, so skip over that to find the
-      // separator between name/value
-      const char *const end = strchr(utf8_str + (utf8_str[0] == '=' ? 1 : 0), '=');
-      assert(end != NULL);
-      ptrdiff_t len = end - utf8_str;
-      assert(len > 0);
-      name = xmemdupz(utf8_str, (size_t)len);
-      xfree(utf8_str);
-      break;
-    }
-
-    // Advance past the name and NUL
-    p += l + 1;
-    i++;
-  }
-
-  FreeEnvironmentStringsW(envstrings);
-  return name;
-#else
-# ifdef HAVE__NSGETENVIRON
+#ifdef HAVE__NSGETENVIRON
   char **environ = *_NSGetEnviron();
-# else
+#else
   extern char **environ;
-# endif
+#endif
 
   // check if index is inside the environ array
   for (size_t i = 0; i <= index; i++) {
@@ -332,7 +267,6 @@ char *os_getenvname_at_index(size_t index)
   ptrdiff_t len = end - str;
   assert(len > 0);
   return xmemdupz(str, (size_t)len);
-#endif
 }
 
 /// Get the process ID of the Nvim process.
@@ -340,11 +274,7 @@ char *os_getenvname_at_index(size_t index)
 /// @return the process ID.
 int64_t os_get_pid(void)
 {
-#ifdef MSWIN
-  return (int64_t)GetCurrentProcessId();
-#else
   return (int64_t)getpid();
-#endif
 }
 
 /// Signals to the OS that Nvim is an application for "interactive work"
@@ -413,59 +343,6 @@ void init_homedir(void)
   char *var = os_getenv("HOME");
   char *tofree = var;
 
-#ifdef MSWIN
-  // Typically, $HOME is not defined on Windows, unless the user has
-  // specifically defined it for Vim's sake. However, on Windows NT
-  // platforms, $HOMEDRIVE and $HOMEPATH are automatically defined for
-  // each user. Try constructing $HOME from these.
-  if (var == NULL) {
-    char *homedrive = os_getenv("HOMEDRIVE");
-    char *homepath = os_getenv("HOMEPATH");
-    if (homepath == NULL) {
-      homepath = xstrdup(PATHSEPSTR);
-    }
-    if (homedrive != NULL
-        && strlen(homedrive) + strlen(homepath) < MAXPATHL) {
-      snprintf(os_buf, MAXPATHL, "%s%s", homedrive, homepath);
-      if (os_buf[0] != NUL) {
-        var = os_buf;
-      }
-    }
-    xfree(homepath);
-    xfree(homedrive);
-  }
-  if (var == NULL) {
-    var = os_uv_homedir();
-  }
-
-  // Weird but true: $HOME may contain an indirect reference to another
-  // variable, esp. "%USERPROFILE%".  Happens when $USERPROFILE isn't set
-  // when $HOME is being set.
-  if (var != NULL && *var == '%') {
-    const char *p = strchr(var + 1, '%');
-    if (p != NULL) {
-      vim_snprintf(os_buf, (size_t)(p - var), "%s", var + 1);
-      var = NULL;
-      char *exp = os_getenv(os_buf);
-      if (exp != NULL) {
-        if (*exp != NUL && strlen(exp) + strlen(p) < MAXPATHL) {
-          vim_snprintf(os_buf, MAXPATHL, "%s%s", exp, p + 1);
-          var = os_buf;
-        }
-        xfree(exp);
-      }
-    }
-  }
-
-  // Default home dir is C:/
-  // Best assumption we can make in such a situation.
-  if (var == NULL
-      // Empty means "undefined"
-      || *var == NUL) {
-    var = "C:/";
-  }
-#endif
-
 #ifdef UNIX
   if (var == NULL) {
     var = os_uv_homedir();
@@ -483,7 +360,7 @@ void init_homedir(void)
   }
 #endif
   if (var != NULL) {
-    homedir = TO_SLASH_SAVE(var);
+    homedir = xstrdup(var);
   }
   xfree(tofree);
 }
@@ -633,7 +510,6 @@ size_t expand_env_esc(const char *restrict srcp, char *restrict dst, int dstlen,
         // Backslashes in `srcp` might just be used for escaping. Expanded env
         // vars represent paths, so their backslashes can be safely normalized.
         // Autocmd file patterns require this normalization.
-        TO_SLASH(var);
         mustfree = true;
 #ifdef UNIX
       }
@@ -687,9 +563,6 @@ size_t expand_env_esc(const char *restrict srcp, char *restrict dst, int dstlen,
           // if var[] ends in a path separator and tail[] starts
           // with it, skip a character
           if (after_pathsep(dst, dst + c)
-#ifdef BACKSLASH_IN_FILENAME
-              && dst[c - 1] != ':'
-#endif
               && vim_ispathsep(*tail)) {
             tail++;
           }
@@ -870,25 +743,7 @@ char *vim_getenv(const char *name)
   // init_path() should have been called before now.
   assert(get_vim_var_str(VV_PROGPATH)[0] != NUL);
 
-#ifdef MSWIN
-  if (strcmp(name, "HOME") == 0) {
-    return xstrdup(homedir);
-  }
-#endif
-
   char *kos_env_path = os_getenv(name);
-#ifdef BACKSLASH_IN_FILENAME
-  if (striequal(name, "VIMRUNTIME")
-      || striequal(name, "PATH")
-      || striequal(name, "CDPATH")
-      || striequal(name, "TMPDIR")
-      || striequal(name, "TMP")
-      || striequal(name, "TEMP")
-      || striequal(name, "VIM")
-      || striequal(name, "MYVIMRC")) {
-    TO_SLASH(kos_env_path);
-  }
-#endif
   if (kos_env_path != NULL) {
     return kos_env_path;
   }
@@ -1032,12 +887,6 @@ size_t home_replace(const buf_T *const buf, const char *src, char *const dst, si
   }
 
   char *homedir_env = os_getenv("HOME");
-#ifdef MSWIN
-  if (homedir_env == NULL) {
-    homedir_env = os_getenv("USERPROFILE");
-  }
-#endif
-  TO_SLASH(homedir_env);
   char *homedir_env_mod = homedir_env;
   bool must_free = false;
 
@@ -1159,13 +1008,8 @@ char *get_env_name(expand_T *xp, int idx)
 bool os_setenv_append_path(const char *fname)
   FUNC_ATTR_NONNULL_ALL
 {
-#ifdef MSWIN
-// 8191 (plus NUL) is considered the practical maximum.
-# define MAX_ENVPATHLEN 8192
-#else
 // No prescribed maximum on unix.
-# define MAX_ENVPATHLEN INT_MAX
-#endif
+#define MAX_ENVPATHLEN INT_MAX
   if (!path_is_absolute(fname)) {
     internal_error("os_setenv_append_path()");
     return false;
@@ -1260,19 +1104,3 @@ void vim_setenv_ext(const char *name, const char *val)
     didset_vimruntime = false;
   }
 }
-
-#ifdef MSWIN
-/// Restore a previous environment variable value, or unset it if NULL.
-/// "must_free" indicates whether "old_value" was allocated.
-void restore_env_var(const char *name, char *old_value, bool must_free)
-{
-  if (old_value != NULL) {
-    os_setenv(name, old_value, true);
-    if (must_free) {
-      xfree(old_value);
-    }
-    return;
-  }
-  os_unsetenv(name);
-}
-#endif

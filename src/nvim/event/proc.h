@@ -32,7 +32,6 @@ static inline Proc proc_init(Loop *loop, ProcType type, void *data)
     .detach = false,
     .fwd_err = false,
     .interrupt = false,
-    .stdio_noinherit = false,
   };
 }
 

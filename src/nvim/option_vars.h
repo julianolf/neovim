@@ -26,18 +26,11 @@
 // Default values for 'errorformat'.
 // The "%f|%l| %m" one is used for when the contents of the quickfix window is
 // written to a file.
-#ifdef MSWIN
-# define DFLT_EFM \
-  "%f(%l): %t%*\\D%n: %m,%f(%l\\,%c): %t%*\\D%n: %m,%f(%l) \\=: %t%*\\D%n: %m,%*[^\"]\"%f\"%*\\D%l: %m,%f(%l) \\=: %m,%*[^ ] %f %l: %m,%f:%l:%c:%m,%f(%l):%m,%f:%l:%m,%f|%l| %m"
-#else
-# define DFLT_EFM \
+#define DFLT_EFM \
   "%*[^\"]\"%f\"%*\\D%l: %m,\"%f\"%*\\D%l: %m,%-Gg%\\?make[%*\\d]: *** [%f:%l:%m,%-Gg%\\?make: *** [%f:%l:%m,%-G%f:%l: (Each undeclared identifier is reported only once,%-G%f:%l: for each function it appears in.),%-GIn file included from %f:%l:%c:,%-GIn file included from %f:%l:%c\\,,%-GIn file included from %f:%l:%c,%-GIn file included from %f:%l,%-G%*[ ]from %f:%l:%c,%-G%*[ ]from %f:%l:,%-G%*[ ]from %f:%l\\,,%-G%*[ ]from %f:%l,%f:%l:%c:%m,%f(%l):%m,%f:%l:%m,\"%f\"\\, line %l%*\\D%c%*[^ ] %m,%D%*\\a[%*\\d]: Entering directory %*[`']%f',%X%*\\a[%*\\d]: Leaving directory %*[`']%f',%D%*\\a: Entering directory %*[`']%f',%X%*\\a: Leaving directory %*[`']%f',%DMaking %*\\a in %f,%f|%l| %m"
-#endif
 
 // Default values for 'guifont'
-#ifdef MSWIN
-# define DFLT_GFN "Cascadia Code,Cascadia Mono,Consolas,Courier New,monospace"
-#elif defined(__APPLE__)
+#if   defined(__APPLE__)
 # define DFLT_GFN "SF Mono,Menlo,Monaco,Courier New,monospace"
 #elif defined(__linux__)
 # define DFLT_GFN "Source Code Pro,DejaVu Sans Mono,Courier New,monospace"
@@ -225,9 +218,6 @@ EXTERN unsigned cot_flags;      ///< flags from 'completeopt'
 EXTERN int p_ac;                ///< 'autocomplete'
 EXTERN OptInt p_act;            ///< 'autocompletetimeout'
 EXTERN OptInt p_acl;            ///< 'autocompletedelay'
-#ifdef BACKSLASH_IN_FILENAME
-EXTERN char *p_csl;             ///< 'completeslash'
-#endif
 EXTERN char *p_pumborder;       ///< 'pumborder'
 EXTERN OptInt p_pb;             ///< 'pumblend'
 EXTERN OptInt p_ph;             ///< 'pumheight'
@@ -401,9 +391,6 @@ EXTERN char *p_sxq;             ///< 'shellxquote'
 EXTERN char *p_sxe;             ///< 'shellxescape'
 EXTERN char *p_srr;             ///< 'shellredir'
 EXTERN int p_stmp;              ///< 'shelltemp'
-#ifdef BACKSLASH_IN_FILENAME
-EXTERN int p_ssl;               ///< 'shellslash'
-#endif
 EXTERN char *p_stl;             ///< 'statusline'
 EXTERN char *p_wbr;             ///< 'winbar'
 EXTERN int p_sr;                ///< 'shiftround'

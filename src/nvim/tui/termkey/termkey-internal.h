@@ -5,17 +5,9 @@
 #include "nvim/tui/termkey/termkey_defs.h"
 
 #define HAVE_TERMIOS
-#ifdef _WIN32
-# undef HAVE_TERMIOS
-#endif
 
 #ifdef HAVE_TERMIOS
 # include <termios.h>
-#endif
-
-#ifdef _MSC_VER
-# include <BaseTsd.h>
-typedef SSIZE_T ssize_t;
 #endif
 
 struct TermKeyDriver {

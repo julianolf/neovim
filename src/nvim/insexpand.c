@@ -4201,7 +4201,6 @@ static void get_next_filename_completion(void)
   Direction dir = compl_direction;
 
   if (in_fuzzy_collect) {
-    TO_SLASH(leader);
     char *last_sep = strrchr(leader, PATHSEP);
     if (last_sep == NULL) {
       // No path separator or separator is the last character,
@@ -4238,17 +4237,6 @@ static void get_next_filename_completion(void)
 
   // May change home directory back to "~".
   tilde_replace(compl_pattern.data, num_matches, matches);
-#ifdef BACKSLASH_IN_FILENAME
-  if ((curbuf->b_p_csl[0] == NUL && !p_ssl) || curbuf->b_p_csl[0] == 'b') {
-    for (int i = 0; i < num_matches; i++) {
-      for (char *ptr = matches[i]; *ptr; ptr++) {
-        if (*ptr == '/') {
-          *ptr = '\\';
-        }
-      }
-    }
-  }
-#endif
 
   if (in_fuzzy_collect) {
     garray_T fuzzy_indices;
@@ -5900,13 +5888,6 @@ static int get_filename_compl_info(char *line, int startcol, colnr_T curs_col)
       MB_PTR_BACK(line, p);
     }
     bool p_is_filec = false;
-#ifdef MSWIN
-    // check for drive letters on mswin
-    if (p > line && path_has_drive_letter(p - 1, line + startcol - (p - 1))) {
-      p -= p == line + 1 ? 1 : 2;
-      p_is_filec = true;
-    }
-#endif
     p_is_filec = p_is_filec || vim_isfilec(utf_ptr2char(p));
 
     if (p == line && p_is_filec) {

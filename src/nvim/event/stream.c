@@ -10,9 +10,6 @@
 #include "nvim/log.h"
 #include "nvim/memory.h"
 #include "nvim/types_defs.h"
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-#endif
 
 #include "event/stream.c.generated.h"
 
@@ -52,17 +49,6 @@ void stream_init(Loop *loop, Stream *stream, int fd, uv_stream_t *uvstream)
       // processed between reads.
       uv_idle_init(&loop->uv, &stream->uv.idle);
       stream->uv.idle.data = stream;
-#ifdef MSWIN
-    } else if (type == UV_TTY) {
-      uv_tty_init(&loop->uv, &stream->uv.tty, fd, 0);
-      uv_tty_set_mode(&stream->uv.tty, UV_TTY_MODE_RAW);
-      DWORD dwMode;
-      if (GetConsoleMode(stream->uv.tty.handle, &dwMode)) {
-        dwMode |= ENABLE_VIRTUAL_TERMINAL_INPUT;
-        SetConsoleMode(stream->uv.tty.handle, dwMode);
-      }
-      stream->uvstream = (uv_stream_t *)&stream->uv.tty;
-#endif
     } else {
       assert(type == UV_NAMED_PIPE || type == UV_TTY);
       uv_pipe_init(&loop->uv, &stream->uv.pipe, 0);
@@ -95,13 +81,6 @@ void stream_may_close(Stream *stream)
   }
   DLOG("closing Stream: %p", (void *)stream);
   stream->closed = true;
-
-#ifdef MSWIN
-  if (UV_TTY == uv_guess_handle(stream->fd)) {
-    // Undo UV_TTY_MODE_RAW from stream_init(). #10801
-    uv_tty_set_mode(&stream->uv.tty, UV_TTY_MODE_NORMAL);
-  }
-#endif
 
   if (!stream->pending_reqs) {
     stream_close_handle(stream);

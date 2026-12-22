@@ -33,10 +33,6 @@
 #include "nvim/ui.h"
 #include "nvim/ui_client.h"
 
-#ifdef MSWIN
-# include "nvim/os/os_win_console.h"
-#endif
-
 #include "msgpack_rpc/channel.c.generated.h"
 
 #ifdef NVIM_LOG_DEBUG
@@ -541,12 +537,6 @@ static void rpc_close_event(void **argv)
 
   channel_decref(channel);
 
-#ifdef MSWIN
-  // Unexpected disconnect (e.g. after ":detach!") does not call ui_detach_channel, unlike the
-  // normal ":detach" case, so we need to do some cleanup here.
-  bool ui_closed = channel->rpc.ui != NULL;
-#endif
-
   // No more I/O can happen on this channel. Remove UI if there is one attached.
   // Do this here instead of in rpc_free() which isn't always called on exit, so that
   // UILeave events behave consistently.
@@ -570,13 +560,6 @@ static void rpc_close_event(void **argv)
   } else if (!channel->detach && !has_undetached_rpc_chan()) {
     exit_on_closed_chan(0);
   }
-#ifdef MSWIN
-  else if (ui_closed) {
-    // If the console belongs to the UI's host-terminal, swap to a hidden console, else closing that
-    // terminal would kill this server.
-    os_detach_ui_console(channel->streamtype == kChannelStreamStdio);
-  }
-#endif
 }
 
 void rpc_free(Channel *channel)

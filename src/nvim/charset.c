@@ -1280,18 +1280,7 @@ int hexhex2nr(const char *p)
 bool rem_backslash(const char *str)
   FUNC_ATTR_PURE FUNC_ATTR_WARN_UNUSED_RESULT FUNC_ATTR_NONNULL_ALL
 {
-#ifdef BACKSLASH_IN_FILENAME
-  return str[0] == '\\'
-         && (uint8_t)str[1] < 0x80
-         && (str[1] == ' '
-             || (str[1] != NUL
-                 && str[1] != '*'
-                 && str[1] != '?'
-                 && !vim_isfilec((uint8_t)str[1])));
-
-#else
   return str[0] == '\\' && str[1] != NUL;
-#endif
 }
 
 /// Halve the number of backslashes in a file name argument.

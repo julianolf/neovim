@@ -2693,12 +2693,7 @@ static int eval7(char **arg, typval_T *rettv, evalarg_T *const evalarg, bool wan
   // Limit recursion to 1000 levels.  At least at 10000 we run out of stack
   // and crash.  With MSVC the stack is smaller.
   if (recurse ==
-#ifdef _MSC_VER
-      300
-#else
-      1000
-#endif
-      ) {
+      1000) {
     semsg(_(e_expression_too_recursive_str), *arg);
     return FAIL;
   }
@@ -4879,19 +4874,6 @@ static void get_system_output_as_rettv(typval_T *argvars, typval_T *rettv, bool 
     // res may contain several NULs before the final terminating one.
     // Replace them with SOH (1) like in get_cmd_output() to avoid truncation.
     memchrsub(res, NUL, 1, nread);
-#ifdef USE_CRNL
-    // translate <CR><NL> into <NL>
-    char *d = res;
-    for (char *s = res; *s; s++) {
-      if (s[0] == CAR && s[1] == NL) {
-        s++;
-      }
-
-      *d++ = *s;
-    }
-
-    *d = NUL;
-#endif
     rettv->vval.v_string = res;
   }
 }

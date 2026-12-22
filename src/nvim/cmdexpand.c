@@ -186,11 +186,6 @@ static void wildescape(expand_T *xp, const char *str, int numfiles, char **files
         p = vim_strsave_escaped(files[i], pat);
         xfree(files[i]);
         files[i] = p;
-#ifdef BACKSLASH_IN_FILENAME
-        p = vim_strsave_escaped(files[i], " ");
-        xfree(files[i]);
-        files[i] = p;
-#endif
       } else if (xp->xp_backslash & XP_BS_COMMA) {
         if (vim_strchr(files[i], ',') != NULL) {
           p = vim_strsave_escaped(files[i], ",");
@@ -198,11 +193,7 @@ static void wildescape(expand_T *xp, const char *str, int numfiles, char **files
           files[i] = p;
         }
       }
-#ifdef BACKSLASH_IN_FILENAME
-      p = vim_strsave_fnameescape(files[i], vse_what);
-#else
       p = vim_strsave_fnameescape(files[i], xp->xp_shell ? VSE_SHELL : vse_what);
-#endif
       xfree(files[i]);
       files[i] = p;
 
@@ -475,7 +466,6 @@ static int skip_wildmenu_char(expand_T *xp, char *s)
        && xp->xp_context != EXPAND_PATTERN_IN_BUF)
       || ((xp->xp_context == EXPAND_MENUS || xp->xp_context == EXPAND_MENUNAMES)
           && (s[0] == '\t' || (s[0] == '\\' && s[1] != NUL)))) {
-#ifndef BACKSLASH_IN_FILENAME
     // TODO(bfredl): Why in the actual fuck are we special casing the
     // shell variety deep in the redraw logic? Shell special snowflakiness
     // should already be eliminated multiple layers before reaching the
@@ -483,7 +473,6 @@ static int skip_wildmenu_char(expand_T *xp, char *s)
     if (xp->xp_shell && csh_like_shell() && s[1] == '\\' && s[2] == '!') {
       return 2;
     }
-#endif
     return 1;
   }
   return 0;
@@ -1270,11 +1259,7 @@ static char *showmatches_gettail(char *s, bool eager)
   bool had_sep = false;
 
   for (char *p = s; *p != NUL;) {
-    if (vim_ispathsep(*p)
-#ifdef BACKSLASH_IN_FILENAME
-        && !rem_backslash(p)
-#endif
-        ) {
+    if (vim_ispathsep(*p)) {
       if (eager) {
         t = p + 1;
       } else {
@@ -1433,14 +1418,12 @@ char *addstar(char *fname, size_t len, int context)
     // When the name ends in '$' don't add a star, remove the '$'.
     char *tail = path_tail(retval);
     int ends_in_star = (len > 0 && retval[len - 1] == '*');
-#ifndef BACKSLASH_IN_FILENAME
     for (ssize_t k = (ssize_t)len - 2; k >= 0; k--) {
       if (retval[k] != '\\') {
         break;
       }
       ends_in_star = !ends_in_star;
     }
-#endif
     if ((*retval != '~' || tail != retval)
         && !ends_in_star
         && vim_strchr(tail, '$') == NULL
@@ -1663,9 +1646,7 @@ static void set_context_for_wildcard_arg(exarg_T *eap, const char *arg, bool use
   if (usefilter
       || (eap != NULL && (eap->cmdidx == CMD_bang || eap->cmdidx == CMD_terminal))
       || *complp == EXPAND_SHELLCMDLINE) {
-#ifndef BACKSLASH_IN_FILENAME
     xp->xp_shell = true;
-#endif
     // When still after the command name expand executables.
     if (xp->xp_pattern == skipwhite(arg)) {
       xp->xp_context = EXPAND_SHELLCMD;
@@ -2767,12 +2748,6 @@ static int expand_files_and_dirs(expand_T *xp, char *pat, char ***matches, int *
           char *from = p + 2;
           memmove(p, from, (size_t)(pat_end - from) + 1);  // +1 for NUL
           pat_end -= 2;
-#ifdef BACKSLASH_IN_FILENAME
-        } else if (*(p + 1) == ',') {
-          char *from = p + 1;
-          memmove(p, from, (size_t)(pat_end - from) + 1);  // +1 for NUL
-          pat_end--;
-#endif
         }
       }
     }
@@ -2800,20 +2775,6 @@ static int expand_files_and_dirs(expand_T *xp, char *pat, char ***matches, int *
   if (free_pat) {
     xfree(pat);
   }
-#ifdef BACKSLASH_IN_FILENAME
-  if (((options & WILD_USE_SHELLSLASH) && !p_ssl)
-      || ((options & WILD_USE_COMPLETESLASH)
-          && ((p_csl[0] == NUL && !p_ssl) || p_csl[0] == 'b'))) {
-    for (int j = 0; j < *numMatches; j++) {
-      char *ptr = (*matches)[j];
-      for (; *ptr; ptr++) {
-        if (*ptr == PATHSEP) {
-          *ptr = '\\';
-        }
-      }
-    }
-  }
-#endif
   return ret;
 }
 
@@ -3933,11 +3894,7 @@ static int wildmenu_process_key_filenames(CmdlineInfo *cclp, int key, expand_T *
     int i = (int)(xp->xp_pattern - cclp->cmdbuff);
     while (--j > i) {
       j -= utf_head_off(cclp->cmdbuff, cclp->cmdbuff + j);
-      if (vim_ispathsep(cclp->cmdbuff[j])
-#ifdef BACKSLASH_IN_FILENAME
-          && vim_strchr(" *?[{`$%#", (uint8_t)cclp->cmdbuff[j + 1]) == NULL
-#endif
-          ) {
+      if (vim_ispathsep(cclp->cmdbuff[j])) {
         if (found) {
           i = j + 1;
           break;
