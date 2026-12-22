@@ -747,10 +747,4 @@ v:warningmsg                                  *v:warningmsg* *warningmsg-variabl
 		Last given warning message.
 		Modifiable (can be set).
 
-v:windowid                                        *v:windowid* *windowid-variable*
-		Application-specific window "handle" which may be set by any
-		attached UI. Defaults to zero.
-		Note: For Nvim |windows| use |winnr()| or |win_getid()|, see
-		|window-ID|.
-
  vim:tw=78:ts=8:noet:ft=help:norl:

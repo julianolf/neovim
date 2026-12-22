@@ -887,10 +887,3 @@ vim.v.virtnum = ...
 --- Modifiable (can be set).
 --- @type string
 vim.v.warningmsg = ...
-
---- Application-specific window "handle" which may be set by any
---- attached UI. Defaults to zero.
---- Note: For Nvim `windows` use `winnr()` or `win_getid()`, see
---- `window-ID`.
---- @type integer
-vim.v.windowid = ...

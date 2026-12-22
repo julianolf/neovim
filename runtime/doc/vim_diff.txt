@@ -525,7 +525,6 @@ UI/Display:
 
 Variables:
 - |v:progpath| is always absolute ("full")
-- |v:windowid| is always available (for use by external UIs)
 - |OptionSet| autocommand args |v:option_new|, |v:option_old|,
 - |v:option_oldlocal|, |v:option_oldglobal| have the type of the option
   instead of always being strings. |v:option_old| is now the old global value

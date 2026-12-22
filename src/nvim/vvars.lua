@@ -1007,15 +1007,6 @@ M.vars = {
       Modifiable (can be set).
     ]=],
   },
-  windowid = {
-    type = 'integer',
-    desc = [=[
-      Application-specific window "handle" which may be set by any
-      attached UI. Defaults to zero.
-      Note: For Nvim |windows| use |winnr()| or |win_getid()|, see
-      |window-ID|.
-    ]=],
-  },
 }
 
 return M
