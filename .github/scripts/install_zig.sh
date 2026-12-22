@@ -7,7 +7,9 @@ set -eu
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 version=$(sed -n 's/.*minimum_zig_version = "\(.*\)".*/\1/p' build.zig.zon)
-zig=zig-$(uname -m | sed 's/^amd64$/x86_64/')-$os-$version
+# uname -p: uname -m is the board name on some BSDs (evbarm on NetBSD arm64).
+arch=$(uname -p | sed 's/^amd64$/x86_64/; s/^arm64$/aarch64/')
+zig=zig-$arch-$os-$version
 url=https://ziglang.org/download/$version/$zig.tar.xz
 
 case $os in
