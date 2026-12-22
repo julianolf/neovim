@@ -619,8 +619,9 @@ Terminal *terminal_alloc(buf_T *buf, TerminalOptions opts)
   assert_ok(ghostty_terminal_set(term->ghostty, GHOSTTY_TERMINAL_OPT_CLIPBOARD_READ,
                                  (const void *)on_clipboard_read));
   // Kitty graphics not supported, disable the protocol. #32189
-  assert_ok(ghostty_terminal_set(term->ghostty, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
-                                 &(uint64_t){ 0 }));
+  // The bundled libghostty is built without it and returns GHOSTTY_UNSUPPORTED.
+  (void)ghostty_terminal_set(term->ghostty, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
+                             &(uint64_t){ 0 });
 #if defined(__GNUC__)
 # pragma GCC diagnostic pop
 #endif

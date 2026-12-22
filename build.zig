@@ -93,6 +93,9 @@ pub fn build(b: *std.Build) !void {
         .optimize = if (optimize == .debug) .safe else optimize,
         .@"emit-lib-vt" = true,
         .@"emit-xcframework" = false,
+        // nvim doesn't draw kitty graphics; this also drops shm_open, which
+        // is in librt on NetBSD and zig won't link it.
+        .@"vt-features" = "-kitty_graphics",
     });
 
     const ziglua = b.dependency("zlua", .{
