@@ -64,3 +64,25 @@ jobs:
             # libiconv installs into /usr/local.
             zig build nvim_bin --search-prefix /usr/local
             ./zig-out/bin/nvim --version
+
+  netbsd:
+    name: NetBSD
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3
+        with:
+          usesh: true
+          disable-cache: true
+          prepare: |
+            set -e
+            .github/scripts/install_zig.sh
+          run: |
+            set -e
+            zig build nvim_bin
+            ./zig-out/bin/nvim --version

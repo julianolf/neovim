@@ -12,9 +12,10 @@ url=https://ziglang.org/download/$version/$zig.tar.xz
 
 case $os in
   freebsd) fetch -o /tmp/zig.tar.xz "$url" ;;
-  openbsd) ftp -o /tmp/zig.tar.xz "$url" ;;
+  openbsd | netbsd) ftp -o /tmp/zig.tar.xz "$url" ;;
   *) echo "unsupported OS: $os" >&2; exit 1 ;;
 esac
 
+mkdir -p /usr/local/bin
 xz -dc /tmp/zig.tar.xz | tar -xf - -C /usr/local
 ln -s "/usr/local/$zig/zig" /usr/local/bin/zig
