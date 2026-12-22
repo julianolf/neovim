@@ -11,19 +11,13 @@
 #include <uv.h>
 
 // forkpty is not in POSIX, so headers are platform-specific
-#if defined(__FreeBSD__) || defined(__DragonFly__)
+#if defined(__FreeBSD__)
 # include <libutil.h>
-// TODO(bfredl): this is available on darwin, but there is an issue with cross-compile headers
-#elif defined(__APPLE__) && !defined(HAVE_FORKPTY)
+#elif defined(__APPLE__)
+// TODO(bfredl): this is in <util.h> on darwin, but there is an issue with cross-compile headers
 int forkpty(int *, char *, const struct termios *, const struct winsize *);
-#elif defined(__OpenBSD__) || defined(__NetBSD__) || defined(__APPLE__)
+#elif defined(__OpenBSD__) || defined(__NetBSD__)
 # include <util.h>
-#elif defined(__sun)
-# include <fcntl.h>
-# include <signal.h>
-# include <sys/stream.h>
-# include <sys/syscall.h>
-# include <unistd.h>
 #else
 # include <pty.h>
 #endif
@@ -49,122 +43,6 @@ int forkpty(int *, char *, const struct termios *, const struct winsize *);
 #include "nvim/types_defs.h"
 
 #include "os/pty_proc_unix.c.generated.h"
-
-#if !defined(HAVE_FORKPTY) && !defined(__APPLE__)
-
-// this header defines STR, just as nvim.h, but it is defined as ('S'<<8),
-// to avoid #undef STR, #undef STR, #define STR ('S'<<8) just delay the
-// inclusion of the header even though it gets include out of order.
-
-# if !defined(__HAIKU__)
-#  include <sys/stropts.h>
-# else
-#  define I_PUSH 0  // XXX: find the actual value
-# endif
-
-static int vim_openpty(int *amaster, int *aslave, char *name, struct termios *termp,
-                       struct winsize *winp)
-{
-  int slave = -1;
-  int master = open("/dev/ptmx", O_RDWR);
-  if (master == -1) {
-    goto error;
-  }
-
-  // grantpt will invoke a setuid program to change permissions
-  // and might fail if SIGCHLD handler is set, temporarily reset
-  // while running
-  void (*sig_saved)(int) = signal(SIGCHLD, SIG_DFL);
-  int res = grantpt(master);
-  signal(SIGCHLD, sig_saved);
-
-  if (res == -1 || unlockpt(master) == -1) {
-    goto error;
-  }
-
-  char *slave_name = ptsname(master);
-  if (slave_name == NULL) {
-    goto error;
-  }
-
-  slave = open(slave_name, O_RDWR|O_NOCTTY);
-  if (slave == -1) {
-    goto error;
-  }
-
-  // ptem emulates a terminal when used on a pseudo terminal driver,
-  // must be pushed before ldterm
-  ioctl(slave, I_PUSH, "ptem");
-  // ldterm provides most of the termio terminal interface
-  ioctl(slave, I_PUSH, "ldterm");
-  // ttcompat compatibility with older terminal ioctls
-  ioctl(slave, I_PUSH, "ttcompat");
-
-  if (termp) {
-    tcsetattr(slave, TCSAFLUSH, termp);
-  }
-  if (winp) {
-    ioctl(slave, TIOCSWINSZ, winp);
-  }
-
-  *amaster = master;
-  *aslave = slave;
-  // ignoring name, not passed and size is unknown in the API
-
-  return 0;
-
-error:
-  if (slave != -1) {
-    close(slave);
-  }
-  if (master != -1) {
-    close(master);
-  }
-  return -1;
-}
-
-static int vim_login_tty(int fd)
-{
-  setsid();
-  if (ioctl(fd, TIOCSCTTY, NULL) == -1) {
-    return -1;
-  }
-
-  dup2(fd, STDIN_FILENO);
-  dup2(fd, STDOUT_FILENO);
-  dup2(fd, STDERR_FILENO);
-  if (fd > STDERR_FILENO) {
-    close(fd);
-  }
-
-  return 0;
-}
-
-pid_t vim_forkpty(int *amaster, char *name, struct termios *termp, struct winsize *winp)
-{
-  int master, slave;
-  if (vim_openpty(&master, &slave, name, termp, winp) == -1) {
-    return -1;
-  }
-
-  pid_t pid = fork();
-  switch (pid) {
-  case -1:
-    close(master);
-    close(slave);
-    return -1;
-  case 0:
-    close(master);
-    vim_login_tty(slave);
-    return 0;
-  default:
-    close(slave);
-    *amaster = master;
-    return pid;
-  }
-}
-# define forkpty vim_forkpty
-#endif
 
 /// @returns zero on success, or negative error code
 int pty_proc_spawn(PtyProc *ptyproc)
@@ -379,11 +257,9 @@ static void init_termios(struct termios *termios) FUNC_ATTR_NONNULL_ALL
   termios->c_cc[VSTART] = 0x1f & 'Q';
   termios->c_cc[VSTOP] = 0x1f & 'S';
   termios->c_cc[VSUSP] = 0x1f & 'Z';
-#if !defined(__HAIKU__)
   termios->c_cc[VREPRINT] = 0x1f & 'R';
   termios->c_cc[VWERASE] = 0x1f & 'W';
   termios->c_cc[VLNEXT] = 0x1f & 'V';
-#endif
   termios->c_cc[VMIN] = 1;
   termios->c_cc[VTIME] = 0;
 }

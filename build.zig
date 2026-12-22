@@ -313,7 +313,6 @@ pub fn build(b: *std.Build) !void {
         .HAVE_SYS_UIO_H = modern_unix,
         .HAVE_READV = modern_unix,
         .HAVE_DIRFD_AND_FLOCK = modern_unix,
-        .HAVE_FORKPTY = modern_unix and !is_darwin, // also on Darwin but we lack the headers :(
         // backtrace() is in libc only there.
         .HAVE_EXECINFO_BACKTRACE = is_darwin or t.isGnuLibC(),
         .HAVE_BUILTIN_ADD_OVERFLOW = true,

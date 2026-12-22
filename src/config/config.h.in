@@ -39,7 +39,6 @@
 # endif
 #endif
 #cmakedefine HAVE_DIRFD_AND_FLOCK
-#cmakedefine HAVE_FORKPTY
 
 
 #cmakedefine HAVE_EXECINFO_BACKTRACE

@@ -46,8 +46,7 @@ bool terminfo_is_term_family(const char *term, const char *family)
 
 bool terminfo_is_bsd_console(const char *term)
 {
-#if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) \
-  || defined(__DragonFly__)
+#if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
   if (strequal(term, "vt220")         // OpenBSD
       || strequal(term, "vt100")) {   // NetBSD
     return true;

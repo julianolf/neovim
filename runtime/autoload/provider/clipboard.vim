@@ -153,14 +153,6 @@ function! s:set_clip() abort
   return 'clip'
 endfunction
 
-function! s:set_termux() abort
-  let s:copy['+'] = ['termux-clipboard-set']
-  let s:paste['+'] = ['termux-clipboard-get']
-  let s:copy['*'] = s:copy['+']
-  let s:paste['*'] = s:paste['+']
-  return 'termux-clipboard'
-endfunction
-
 function! s:set_tmux() abort
   let tmux_v = v:lua.vim.version.parse(system(['tmux', '-V']))
   if !empty(tmux_v) && !v:lua.vim.version.lt(tmux_v, [3,2,0])
@@ -209,8 +201,6 @@ function! provider#clipboard#Executable() abort
         return s:set_putclip()
       elseif 'clip' == g:clipboard
         return s:set_clip()
-      elseif 'termux' == g:clipboard
-        return s:set_termux()
       elseif 'tmux' == g:clipboard
         return s:set_tmux()
       endif
@@ -253,8 +243,6 @@ function! provider#clipboard#Executable() abort
     return s:set_putclip()
   elseif executable('clip') && executable('powershell')
     return s:set_clip()
-  elseif executable('termux-clipboard-set')
-    return s:set_termux()
   elseif !empty($TMUX) && executable('tmux')
     return s:set_tmux()
   elseif get(get(g:, 'termfeatures', {}), 'osc52') && &clipboard ==# ''
