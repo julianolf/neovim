@@ -24,9 +24,6 @@ local test_rpc_server = t_lsp.test_rpc_server
 local test_root = vim.uv.cwd()
 
 -- TODO(justinmk): hangs on Windows https://github.com/neovim/neovim/pull/11837
-if skip(is_os('win')) then
-  return
-end
 
 describe('vim.lsp.buf', function()
   local function eq_qflist(expected, actual)

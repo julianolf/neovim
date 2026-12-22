@@ -230,7 +230,6 @@ local function test_terminal_scrollback(hide_curbuf)
       end)
 
       it('clearing scrollback with ED 3 between outputting lines', function()
-        skip(is_os('win'), 'FIXME: wrong behavior on Windows, ConPTY bug?')
         feed_data('line31\nline32\n' .. '\027[3J' .. 'new_line1\nnew_line2')
         screen:expect([[
           {101:line2^8}                        |
@@ -282,7 +281,6 @@ local function test_terminal_scrollback(hide_curbuf)
       -- XXX: Can't test this reliably on Windows unless the cursor is _moved_
       --      by the resize. http://docs.libuv.org/en/v1.x/signal.html
       --      See also: https://github.com/rprichard/winpty/issues/110
-      skip(is_os('win'))
       try_resize(screen._width, screen._height + 4)
       screen:expect([[
         line23                        |
@@ -483,7 +481,6 @@ local function test_terminal_scrollback(hide_curbuf)
       ]])
       feed('G')
       -- Outputting lines and then clearing scrollback
-      skip(is_os('win'), 'FIXME: wrong behavior on Windows, ConPTY bug?')
       feed_data('line8\nline9\n' .. '\027[3J')
       screen:expect([[
         line5                         |
@@ -625,9 +622,6 @@ local function test_terminal_scrollback(hide_curbuf)
     -- XXX: Can't test this reliably on Windows unless the cursor is _moved_
     --      by the resize. http://docs.libuv.org/en/v1.x/signal.html
     --      See also: https://github.com/rprichard/winpty/issues/110
-    if skip(is_os('win')) then
-      return
-    end
 
     describe('and the height is decreased by 2', function()
       before_each(function()
@@ -718,9 +712,6 @@ local function test_terminal_scrollback(hide_curbuf)
       -- XXX: Can't test this reliably on Windows unless the cursor is _moved_
       --      by the resize. http://docs.libuv.org/en/v1.x/signal.html
       --      See also: https://github.com/rprichard/winpty/issues/110
-      if skip(is_os('win')) then
-        return
-      end
       local function pop_then_push()
         try_resize(screen._width, screen._height + 1)
         screen:expect([[
@@ -895,15 +886,11 @@ describe("'scrollback' option", function()
 
   it('set to 0 behaves as the maximum in a terminal buffer', function()
     local screen
-    if is_os('win') then
-      screen = tt.setup_screen(nil, { 'cmd.exe' }, 30)
-    else
-      screen = tt.setup_screen(nil, { 'sh' }, 30)
-    end
+    screen = tt.setup_screen(nil, { 'sh' }, 30)
 
     api.nvim_set_option_value('scrollback', 0, {})
     eq(1000000, api.nvim_get_option_value('scrollback', {}))
-    feed_data(('%s REP 31 line%s'):format(testprg('shell-test'), is_os('win') and '\r' or '\n'))
+    feed_data(('%s REP 31 line%s'):format(testprg('shell-test'), '\n'))
     screen:expect { any = '30: line                      ' }
     retry(nil, nil, function()
       t.matches('0: line', table.concat(api.nvim_buf_get_lines(0, 0, -1, true), '\n'))
@@ -912,20 +899,15 @@ describe("'scrollback' option", function()
 
   it('treats the scrollback limit as best-effort', function()
     local screen
-    if is_os('win') then
-      command([[let $PROMPT='$$']])
-      screen = tt.setup_screen(nil, { 'cmd.exe' }, 30)
-    else
-      command('let $PS1 = "$"')
-      screen = tt.setup_screen(nil, { 'sh' }, 30)
-    end
+    command('let $PS1 = "$"')
+    screen = tt.setup_screen(nil, { 'sh' }, 30)
 
     api.nvim_set_option_value('scrollback', 200, {})
 
     -- Wait for prompt.
     screen:expect { any = '%$' }
 
-    feed_data(('%s REP 31 line%s'):format(testprg('shell-test'), is_os('win') and '\r' or '\n'))
+    feed_data(('%s REP 31 line%s'):format(testprg('shell-test'), '\n'))
     -- Wait for the prompt after the output, so the line count below is final.
     screen:expect { any = '30: line.*\n%$' }
 
@@ -946,33 +928,21 @@ describe("'scrollback' option", function()
     -- 'scrollback' option is synchronized with the internal sb_buffer.
     command('sleep 100m')
 
-    feed_data(('%s REP 41 line%s'):format(testprg('shell-test'), is_os('win') and '\r' or '\n'))
-    if is_os('win') then
-      screen:expect([[
-        37: line                      |
-        38: line                      |
-        39: line                      |
-        40: line                      |
-                                      |
-        $^                             |
-        {5:-- TERMINAL --}                |
-      ]])
-    else
-      screen:expect([[
-        36: line                      |
-        37: line                      |
-        38: line                      |
-        39: line                      |
-        40: line                      |
-        {MATCH:.*}|
-        {5:-- TERMINAL --}                |
-      ]])
-    end
+    feed_data(('%s REP 41 line%s'):format(testprg('shell-test'), '\n'))
+    screen:expect([[
+      36: line                      |
+      37: line                      |
+      38: line                      |
+      39: line                      |
+      40: line                      |
+      {MATCH:.*}|
+      {5:-- TERMINAL --}                |
+    ]])
     eq(true, eval("line('$')") > retained_lines)
 
     -- Verify off-screen state
-    eq((is_os('win') and '36: line' or '35: line'), eval("getline(line('w0') - 1)->trim(' ', 2)"))
-    eq((is_os('win') and '27: line' or '26: line'), eval("getline(line('w0') - 10)->trim(' ', 2)"))
+    eq('35: line', eval("getline(line('w0') - 1)->trim(' ', 2)"))
+    eq('26: line', eval("getline(line('w0') - 10)->trim(' ', 2)"))
   end)
 
   it("increases Ghostty's best-effort scrollback limit", function()
@@ -1169,8 +1139,7 @@ describe('pending scrollback line handling', function()
       vim.api.nvim_win_set_buf(0, bufnr)
       vim.cmd('startinsert')
     ]],
-      is_os('win') and { 'cmd.exe', '/c', 'for /L %I in (1,1,12) do @echo hi' }
-        or { 'printf', ('hi\n'):rep(12) }
+      { 'printf', ('hi\n'):rep(12) }
     )
     screen:expect [[
       hi                            |*5

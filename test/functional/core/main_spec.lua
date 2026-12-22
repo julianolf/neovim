@@ -90,14 +90,10 @@ describe('command-line option', function()
       -- Note: can't use nvim_chan_send because pty stdin never EOFs.
       local nvim_set = 'set noswapfile shortmess+=IFW fileformats=unix notermguicolors'
       local shell_cmd = ([[echo "" | %s "%s" --clean --cmd "%s" -s -]]):format(
-        is_os('win') and '&' or '',
+        '',
         n.nvim_prog,
         nvim_set
       )
-      if is_os('win') then
-        -- Use PowerShell; cmd.exe mis-parses libuv's `\"…\"` (MSVCRT quoting).
-        n.set_shell_powershell()
-      end
       local screen = Screen.new(40, 8)
       fn.jobstart(shell_cmd, {
         term = true,
@@ -117,12 +113,7 @@ describe('command-line option', function()
       -- Exit with code 42 to avoid false positives.
       n.feed('i:cq 42<CR>')
 
-      if is_os('win') then
-        -- XXX: `:cq 42` isn't reaching Nvim, or Nvim exits 1 anyway?
-        screen:expect({ any = '%[Process exited 1%]' })
-      else
-        screen:expect({ any = '%[Process exited 42%]' })
-      end
+      screen:expect({ any = '%[Process exited 42%]' })
       --[=[ Example of incorrect output:
       screen:expect([[
         ^nvim: /var/tmp/portage/dev-libs/libuv-1.|

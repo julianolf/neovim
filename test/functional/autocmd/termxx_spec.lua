@@ -82,7 +82,7 @@ describe('autocmd TermClose', function()
   end)
 
   it('triggers when long-running terminal job gets stopped', function()
-    api.nvim_set_option_value('shell', is_os('win') and 'cmd.exe' or 'sh', {})
+    api.nvim_set_option_value('shell', 'sh', {})
     command('autocmd TermClose * let g:test_termclose = 23')
     command('terminal')
     command('call jobstop(b:terminal_job_id)')
@@ -92,7 +92,6 @@ describe('autocmd TermClose', function()
   end)
 
   it('kills job trapping SIGTERM', function()
-    skip(is_os('win'), 'N/A for Windows')
     api.nvim_set_option_value('shell', 'sh', {})
     api.nvim_set_option_value('shellcmdflag', '-c', {})
     command(
@@ -118,7 +117,6 @@ describe('autocmd TermClose', function()
   end)
 
   it('kills PTY job trapping SIGHUP and SIGTERM', function()
-    skip(is_os('win'), 'N/A for Windows')
     api.nvim_set_option_value('shell', 'sh', {})
     api.nvim_set_option_value('shellcmdflag', '-c', {})
     command(

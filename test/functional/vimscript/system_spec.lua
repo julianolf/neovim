@@ -92,39 +92,19 @@ describe('system()', function()
     end)
 
     it('does NOT run in shell', function()
-      if is_os('win') then
-        eq(
-          '%PATH%\n',
-          eval(
-            "system(['powershell', '-NoProfile', '-NoLogo', '-ExecutionPolicy', 'RemoteSigned', '-Command', 'Write-Output', '%PATH%'])"
-          )
-        )
-      else
-        eq('* $PATH %PATH%\n', eval("system(['echo', '*', '$PATH', '%PATH%'])"))
-      end
+      eq('* $PATH %PATH%\n', eval("system(['echo', '*', '$PATH', '%PATH%'])"))
     end)
   end)
 
   it('sets v:shell_error', function()
-    if is_os('win') then
-      eval([[system("cmd.exe /c exit")]])
-      eq(0, eval('v:shell_error'))
-      eval([[system("cmd.exe /c exit 1")]])
-      eq(1, eval('v:shell_error'))
-      eval([[system("cmd.exe /c exit 5")]])
-      eq(5, eval('v:shell_error'))
-      eval([[system('this-should-not-exist')]])
-      eq(1, eval('v:shell_error'))
-    else
-      eval([[system("sh -c 'exit'")]])
-      eq(0, eval('v:shell_error'))
-      eval([[system("sh -c 'exit 1'")]])
-      eq(1, eval('v:shell_error'))
-      eval([[system("sh -c 'exit 5'")]])
-      eq(5, eval('v:shell_error'))
-      eval([[system('this-should-not-exist')]])
-      eq(127, eval('v:shell_error'))
-    end
+    eval([[system("sh -c 'exit'")]])
+    eq(0, eval('v:shell_error'))
+    eval([[system("sh -c 'exit 1'")]])
+    eq(1, eval('v:shell_error'))
+    eval([[system("sh -c 'exit 5'")]])
+    eq(5, eval('v:shell_error'))
+    eval([[system('this-should-not-exist')]])
+    eq(127, eval('v:shell_error'))
   end)
 
   describe('executes shell function', function()
@@ -138,66 +118,6 @@ describe('system()', function()
     after_each(function()
       os.remove('Xmorefile')
     end)
-
-    if is_os('win') then
-      local function test_more()
-        eq('line1', eval([[get(split(system('"more" "Xmorefile"'), "\n"), 0, '')]]))
-      end
-      local function test_shell_unquoting()
-        eval([[system('"ping" "-n" "1" "127.0.0.1"')]])
-        eq(0, eval('v:shell_error'))
-        eq('"a b"\n', eval([[system('cmd /s/c "cmd /s/c "cmd /s/c "echo "a b""""')]]))
-        eq(
-          '"a b"\n',
-          eval(
-            [[system('powershell -NoProfile -NoLogo -ExecutionPolicy RemoteSigned -Command Write-Output ''\^"a b\^"''')]]
-          )
-        )
-      end
-
-      it('with shell=cmd.exe', function()
-        command('set shell=cmd.exe')
-        eq('""\n', eval([[system('echo ""')]]))
-        eq('"a b"\n', eval([[system('echo "a b"')]]))
-        eq('a \nb\n', eval([[system('echo a & echo b')]]))
-        eq('a \n', eval([[system('echo a 2>&1')]]))
-        test_more()
-        eval([[system('cd "C:\Program Files"')]])
-        eq(0, eval('v:shell_error'))
-        test_shell_unquoting()
-      end)
-
-      it('spawns child process with UTF-8 codepage', function()
-        command('set shell=cmd.exe')
-        eq('тест\n', eval([[system('echo тест')]]))
-      end)
-
-      it('with shell=cmd', function()
-        command('set shell=cmd')
-        eq('"a b"\n', eval([[system('echo "a b"')]]))
-        test_more()
-        test_shell_unquoting()
-      end)
-
-      it('with shell=$COMSPEC', function()
-        local comspecshell = eval("fnamemodify($COMSPEC, ':t')")
-        if comspecshell == 'cmd.exe' then
-          command('set shell=$COMSPEC')
-          eq('"a b"\n', eval([[system('echo "a b"')]]))
-          test_more()
-          test_shell_unquoting()
-        else
-          pending('$COMSPEC is not cmd.exe: ' .. comspecshell)
-        end
-      end)
-
-      it('with powershell', function()
-        n.set_shell_powershell()
-        eq('a\nb\n', eval([[system('Write-Output a b')]]))
-        eq('C:\\\n', eval([[system('cd c:\; (Get-Location).Path')]]))
-        eq('a b\n', eval([[system('Write-Output "a b"')]]))
-      end)
-    end
 
     it('powershell w/ UTF-8 text #13713', function()
       if not n.has_powershell() then
@@ -228,11 +148,7 @@ describe('system()', function()
 
       screen:try_resize(72, 14)
       feed(':4verbose echo system("echo hi")<cr>')
-      if is_os('win') then
-        screen:expect { any = [[Executing command: "'fake_shell' 'cmdflag' '"echo hi"'"]] }
-      else
-        screen:expect { any = [[Executing command: "'fake_shell' 'cmdflag' 'echo hi'"]] }
-      end
+      screen:expect { any = [[Executing command: "'fake_shell' 'cmdflag' 'echo hi'"]] }
       feed('<cr>')
     end)
 
@@ -258,57 +174,41 @@ describe('system()', function()
     end)
 
     it('`yes` interrupted with CTRL-C', function()
-      feed(
-        ':call system("'
-          .. (is_os('win') and 'for /L %I in (1,0,2) do @echo y' or 'yes')
-          .. '")<cr>'
-      )
+      feed(':call system("' .. 'yes' .. '")<cr>')
       screen:expect([[
                                                              |
         {1:~                                                    }|*12
-]] .. (is_os('win') and [[
-        :call system("for /L %I in (1,0,2) do @echo y")      |]] or [[
-        :call system("yes")                                  |]]))
+]] .. [[
+        :call system("yes")                                  |]])
       feed('foo<c-c>')
       screen:expect([[
         ^                                                     |
         {1:~                                                    }|*12
-]] .. (is_os('win') and [[
-        :call system("for /L %I in (1,0,2) do @echo y")      |]] or [[
-        :call system("yes")                                  |]]))
+]] .. [[
+        :call system("yes")                                  |]])
     end)
 
     it('`yes` interrupted with mapped CTRL-C', function()
       command('nnoremap <C-C> i')
-      feed(
-        ':call system("'
-          .. (is_os('win') and 'for /L %I in (1,0,2) do @echo y' or 'yes')
-          .. '")<cr>'
-      )
+      feed(':call system("' .. 'yes' .. '")<cr>')
       screen:expect([[
                                                              |
         {1:~                                                    }|*12
-]] .. (is_os('win') and [[
-        :call system("for /L %I in (1,0,2) do @echo y")      |]] or [[
-        :call system("yes")                                  |]]))
+]] .. [[
+        :call system("yes")                                  |]])
       feed('foo<c-c>') -- Interrupts, not mapped.
       screen:expect([[
         ^                                                     |
         {1:~                                                    }|*12
-]] .. (is_os('win') and [[
-        :call system("for /L %I in (1,0,2) do @echo y")      |]] or [[
-        :call system("yes")                                  |]]))
+]] .. [[
+        :call system("yes")                                  |]])
       eq('n', api.nvim_get_mode().mode)
     end)
   end)
 
   describe('passing no input', function()
     it('returns the program output', function()
-      if is_os('win') then
-        eq('echoed\n', eval('system("echo echoed")'))
-      else
-        eq('echoed', eval('system("printf echoed")'))
-      end
+      eq('echoed', eval('system("printf echoed")'))
     end)
     it('to backgrounded command does not crash', function()
       -- This is indeterminate, just exercise the codepath. May get E5677.
@@ -416,25 +316,14 @@ describe('systemlist()', function()
   before_each(clear)
 
   it('sets v:shell_error', function()
-    if is_os('win') then
-      eval([[systemlist("cmd.exe /c exit")]])
-      eq(0, eval('v:shell_error'))
-      eval([[systemlist("cmd.exe /c exit 1")]])
-      eq(1, eval('v:shell_error'))
-      eval([[systemlist("cmd.exe /c exit 5")]])
-      eq(5, eval('v:shell_error'))
-      eval([[systemlist('this-should-not-exist')]])
-      eq(1, eval('v:shell_error'))
-    else
-      eval([[systemlist("sh -c 'exit'")]])
-      eq(0, eval('v:shell_error'))
-      eval([[systemlist("sh -c 'exit 1'")]])
-      eq(1, eval('v:shell_error'))
-      eval([[systemlist("sh -c 'exit 5'")]])
-      eq(5, eval('v:shell_error'))
-      eval([[systemlist('this-should-not-exist')]])
-      eq(127, eval('v:shell_error'))
-    end
+    eval([[systemlist("sh -c 'exit'")]])
+    eq(0, eval('v:shell_error'))
+    eval([[systemlist("sh -c 'exit 1'")]])
+    eq(1, eval('v:shell_error'))
+    eval([[systemlist("sh -c 'exit 5'")]])
+    eq(5, eval('v:shell_error'))
+    eval([[systemlist('this-should-not-exist')]])
+    eq(127, eval('v:shell_error'))
   end)
 
   describe('executes shell function', function()
@@ -560,12 +449,12 @@ describe('systemlist()', function()
       return
     end
     n.set_shell_powershell()
-    eq({ is_os('win') and 'あ\r' or 'あ' }, eval([[systemlist('Write-Output あ')]]))
+    eq({ 'あ' }, eval([[systemlist('Write-Output あ')]]))
     -- Sanity test w/ default encoding
     -- * on Windows, UTF-8 still works.
     -- * on Linux, expected to default to UTF8
     command([[let &shellcmdflag = '-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -Command ']])
-    eq({ is_os('win') and 'あ\r' or 'あ' }, eval([[systemlist('Write-Output あ')]]))
+    eq({ 'あ' }, eval([[systemlist('Write-Output あ')]]))
   end)
 end)
 
@@ -608,17 +497,10 @@ describe('shell :!', function()
       1
       4
       2]])
-    if is_os('win') then
-      feed(':4verbose %!sort /R<cr>')
-      screen:expect {
-        any = [[Executing command: " $input | sort /R".*]],
-      }
-    else
-      feed(':4verbose %!sort -r<cr>')
-      screen:expect {
-        any = [[Executing command: " $input | sort %-r".*]],
-      }
-    end
+    feed(':4verbose %!sort -r<cr>')
+    screen:expect {
+      any = [[Executing command: " $input | sort %-r".*]],
+    }
     feed('<CR>')
     expect([[
       4

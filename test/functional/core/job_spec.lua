@@ -127,11 +127,7 @@ describe('jobs', function()
   it('must specify env option as a dict', function()
     command('let g:job_opts.env = v:true')
     local _, err = pcall(function()
-      if is_os('win') then
-        command("let j = jobstart('set', g:job_opts)")
-      else
-        command("let j = jobstart('env', g:job_opts)")
-      end
+      command("let j = jobstart('env', g:job_opts)")
     end)
     matches('E475: Invalid argument: env', err)
   end)
@@ -140,11 +136,7 @@ describe('jobs', function()
     command("let $VAR = 'abc'")
     command("let $TOTO = 'goodbye world'")
     command("let g:job_opts.env = {'TOTO': 'hello world'}")
-    if is_os('win') then
-      command([[call jobstart('echo %TOTO% %VAR%', g:job_opts)]])
-    else
-      command([[call jobstart('echo $TOTO $VAR', g:job_opts)]])
-    end
+    command([[call jobstart('echo $TOTO $VAR', g:job_opts)]])
 
     expect_msg_seq({
       { 'notification', 'stdout', { 0, { 'hello world abc' } } },
@@ -160,11 +152,7 @@ describe('jobs', function()
     command("let $TOTO = 'goodbye world'")
     command('let g:job_opts.pty = v:true')
     command("let g:job_opts.env = {'TOTO': 'hello world'}")
-    if is_os('win') then
-      command([[call jobstart('echo %TOTO% %VAR%', g:job_opts)]])
-    else
-      command([[call jobstart('echo $TOTO $VAR', g:job_opts)]])
-    end
+    command([[call jobstart('echo $TOTO $VAR', g:job_opts)]])
     expect_msg_seq({
       { 'notification', 'stdout', { 0, { 'hello world abc' } } },
       { 'notification', 'stdout', { 0, { '', '' } } },
@@ -187,18 +175,11 @@ describe('jobs', function()
     --
     -- Rather than expecting a completely empty environment, ensure that $VAR
     -- is *not* in the environment but $TOTO is.
-    if is_os('win') then
-      command([[call jobstart('echo %TOTO% %VAR%', g:job_opts)]])
-      expect_msg_seq({
-        { 'notification', 'stdout', { 0, { 'hello world %VAR%', '' } } },
-      })
-    else
-      command('set shell=/bin/sh')
-      command([[call jobstart('echo $TOTO $VAR', g:job_opts)]])
-      expect_msg_seq({
-        { 'notification', 'stdout', { 0, { 'hello world', '' } } },
-      })
-    end
+    command('set shell=/bin/sh')
+    command([[call jobstart('echo $TOTO $VAR', g:job_opts)]])
+    expect_msg_seq({
+      { 'notification', 'stdout', { 0, { 'hello world', '' } } },
+    })
   end)
 
   it('handles case-insensitively matching #env vars', function()
@@ -206,22 +187,12 @@ describe('jobs', function()
     -- Since $Toto is being set in the job, it should take precedence over the
     -- global $TOTO on Windows
     command("let g:job_opts = {'env': {'Toto': 'def'}, 'stdout_buffered': v:true}")
-    if is_os('win') then
-      command([[let j = jobstart('set | find /I "toto="', g:job_opts)]])
-    else
-      command([[let j = jobstart('env | grep -i toto=', g:job_opts)]])
-    end
+    command([[let j = jobstart('env | grep -i toto=', g:job_opts)]])
     command('call jobwait([j])')
     command('let g:output = Normalize(g:job_opts.stdout)')
     local actual = eval('g:output')
     local expected
-    if is_os('win') then
-      -- Toto is normalized to TOTO so we can detect duplicates, and because
-      -- Windows doesn't care about case
-      expected = { 'TOTO=def', '' }
-    else
-      expected = { 'TOTO=abc', 'Toto=def', '' }
-    end
+    expected = { 'TOTO=abc', 'Toto=def', '' }
     table.sort(actual)
     table.sort(expected)
     eq(expected, actual)
@@ -229,11 +200,7 @@ describe('jobs', function()
 
   it('uses &shell and &shellcmdflag if passed a string', function()
     command("let $VAR = 'abc'")
-    if is_os('win') then
-      command("let j = jobstart('echo %VAR%', g:job_opts)")
-    else
-      command("let j = jobstart('echo $VAR', g:job_opts)")
-    end
+    command("let j = jobstart('echo $VAR', g:job_opts)")
     eq({ 'notification', 'stdout', { 0, { 'abc', '' } } }, next_msg())
     eq({ 'notification', 'stdout', { 0, { '' } } }, next_msg())
     eq({ 'notification', 'exit', { 0, 0 } }, next_msg())
@@ -241,11 +208,7 @@ describe('jobs', function()
 
   it('changes to given / directory', function()
     command("let g:job_opts.cwd = '/'")
-    if is_os('win') then
-      command("let j = jobstart('cd', g:job_opts)")
-    else
-      command("let j = jobstart('pwd', g:job_opts)")
-    end
+    command("let j = jobstart('pwd', g:job_opts)")
     eq({ 'notification', 'stdout', { 0, { pathroot(), '' } } }, next_msg())
     eq({ 'notification', 'stdout', { 0, { '' } } }, next_msg())
     eq({ 'notification', 'exit', { 0, 0 } }, next_msg())
@@ -258,11 +221,7 @@ describe('jobs', function()
       rmdir(dir)
     end)
     command("let g:job_opts.cwd = '" .. dir .. "'")
-    if is_os('win') then
-      command("let j = jobstart('cd', g:job_opts)")
-    else
-      command("let j = jobstart('pwd', g:job_opts)")
-    end
+    command("let j = jobstart('pwd', g:job_opts)")
     expect_msg_seq(
       {
         { 'notification', 'stdout', { 0, { dir, '' } } },
@@ -292,18 +251,12 @@ describe('jobs', function()
     local dir = eval('resolve(tempname())."-bogus"')
     local _, err = pcall(function()
       command("let g:job_opts.cwd = '" .. dir .. "'")
-      if is_os('win') then
-        command("let j = jobstart('cd', g:job_opts)")
-      else
-        command("let j = jobstart('pwd', g:job_opts)")
-      end
+      command("let j = jobstart('pwd', g:job_opts)")
     end)
     matches('E475: Invalid argument: expected valid directory$', err)
   end)
 
   it('error on non-executable `cwd`', function()
-    skip(is_os('win'), 'N/A for Windows')
-
     local dir = 'Xtest_not_executable_dir'
     mkdir(dir)
     finally(function()
@@ -318,8 +271,6 @@ describe('jobs', function()
   end)
 
   it('error log and exit status 122 on non-executable `cwd`', function()
-    skip(is_os('win'), 'N/A for Windows')
-
     local logfile = 'Xchdir_fail_log'
     clear({ env = { NVIM_LOG_FILE = logfile } })
 
@@ -353,8 +304,7 @@ describe('jobs', function()
     end
     local executable_jobid = new_job()
 
-    local exe = is_os('win') and './test/functional/fixtures'
-      or './test/functional/fixtures/non_executable.txt'
+    local exe = './test/functional/fixtures/non_executable.txt'
     eq(
       "Vim:E475: Invalid value for argument cmd: '" .. exe .. "' is not executable",
       pcall_err(eval, "jobstart(['" .. exe .. "'])")
@@ -857,11 +807,7 @@ describe('jobs', function()
   end)
 
   describe('jobwait()', function()
-    before_each(function()
-      if is_os('win') then
-        n.set_shell_powershell()
-      end
-    end)
+    before_each(function() end)
 
     it('returns a list of status codes', function()
       source([[
@@ -942,7 +888,7 @@ describe('jobs', function()
         'call rpcnotify(g:channel, "ready") | '
           .. 'call rpcnotify(g:channel, "wait", '
           .. 'jobwait([jobstart("'
-          .. (is_os('win') and 'Start-Sleep 10' or 'sleep 10')
+          .. 'sleep 10'
           .. '; exit 55")]))'
       )
       eq({ 'notification', 'ready', {} }, next_msg())
@@ -955,7 +901,7 @@ describe('jobs', function()
         'call rpcnotify(g:channel, "ready") | '
           .. 'call rpcnotify(g:channel, "wait", '
           .. 'jobwait([jobstart("'
-          .. (is_os('win') and 'Start-Sleep 10' or 'sleep 10')
+          .. 'sleep 10'
           .. '; exit 55")], 10000))'
       )
       eq({ 'notification', 'ready', {} }, next_msg())
@@ -1157,81 +1103,17 @@ describe('jobs', function()
     --                ..c.."', '-c', '"..c.."'])")
 
     -- Create child with several descendants.
-    if is_os('win') then
-      source([[
-      function! s:formatprocs(pid, prefix)
-        let result = ''
-        let result .= a:prefix . printf("%-24.24s%6s %12.12s %s\n",
-              \                         s:procs[a:pid]['name'],
-              \                         a:pid,
-              \                         s:procs[a:pid]['Session Name'],
-              \                         s:procs[a:pid]['Session'])
-        if has_key(s:procs[a:pid], 'children')
-          for pid in s:procs[a:pid]['children']
-            let result .= s:formatprocs(pid, a:prefix . '  ')
-          endfor
-        endif
-        return result
-      endfunction
-
-      function! PsTree() abort
-        let s:procs = {}
-        for proc in map(
-              \       map(
-              \         systemlist('tasklist /NH'),
-              \         'substitute(v:val, "\r", "", "")'),
-              \       'split(v:val, "\\s\\+")')
-          if len(proc) == 6
-            let s:procs[proc[1]] .. ']]' .. [[= {'name': proc[0],
-                  \               'Session Name': proc[2],
-                  \               'Session': proc[3]}
-          endif
-        endfor
-        for pid in keys(s:procs)
-          let children = nvim_get_proc_children(str2nr(pid))
-          if !empty(children)
-            let s:procs[pid]['children'] = children
-            for cpid in children
-              let s:procs[printf('%d', cpid)]['parent'] = str2nr(pid)
-            endfor
-          endif
-        endfor
-        let result = ''
-        for pid in sort(keys(s:procs), {i1, i2 -> i1 - i2})
-          if !has_key(s:procs[pid], 'parent')
-            let result .= s:formatprocs(pid, '')
-          endif
-        endfor
-        return result
-      endfunction
-      ]])
-    end
-    local sleep_cmd = (is_os('win') and 'ping -n 31 127.0.0.1' or 'sleep 30')
+    local sleep_cmd = 'sleep 30'
     local j = eval("jobstart('" .. sleep_cmd .. ' | ' .. sleep_cmd .. ' | ' .. sleep_cmd .. "')")
     local ppid = fn.jobpid(j)
     local children
-    if is_os('win') then
-      local status, result = pcall(retry, nil, nil, function()
-        children = api.nvim_get_proc_children(ppid)
-        -- On Windows conhost.exe may exist, and
-        -- e.g. vctip.exe might appear.  #10783
-        ok(#children >= 3 and #children <= 5)
-      end)
-      if not status then
-        print('')
-        print(eval('PsTree()'))
-        error(result)
-      end
-    else
-      retry(nil, nil, function()
-        children = api.nvim_get_proc_children(ppid)
-        eq(3, #children)
-      end)
-    end
+    retry(nil, nil, function()
+      children = api.nvim_get_proc_children(ppid)
+      eq(3, #children)
+    end)
     -- Assert that nvim_get_proc() sees the children.
     for _, child_pid in ipairs(children) do
       local info = api.nvim_get_proc(child_pid)
-      -- eq((is_os('win') and 'nvim.exe' or 'nvim'), info.name)
       eq(ppid, info.ppid)
     end
     -- Kill the root of the tree.
@@ -1245,7 +1127,6 @@ describe('jobs', function()
   end)
 
   it('jobstop() kill timeout excludes prior event-loop blocking #42521', function()
-    skip(is_os('win'), 'N/A: no SIGTERM on Windows')
     local rv = exec_lua(function()
       local code --- @type integer?
       -- Ignores SIGTERM, so only SIGKILL (after the kill timeout) stops it.
@@ -1285,12 +1166,6 @@ describe('jobs', function()
           data[i] = data[i]:gsub('\n', '\000')
         end
         rv = table.concat(data, '\n')
-        if is_os('win') then
-          -- ConPTY injects its own terminal escapes (init/teardown CSI+OSC) and pads redraw rows
-          -- with trailing spaces around tty-test's plain output.
-          rv = rv:gsub('\27%[[%d;?]*[%a~]', ''):gsub('\27%][^\7]*\7', '')
-          rv = rv:gsub('[%s]+$', '')
-        end
         rv = rv:gsub('\r\n$', ''):gsub('^\r\n', '')
         if rv ~= '' then
           break
@@ -1334,7 +1209,6 @@ describe('jobs', function()
     end)
 
     it('jobclose() sends SIGHUP', function()
-      skip(is_os('win'), 'N/A: SIGHUP is a POSIX signal')
       command('call jobclose(j)')
       local msg = next_msg()
       msg = (msg[2] == 'stdout') and next_msg() or msg -- Skip stdout, if any.
@@ -1403,10 +1277,6 @@ describe('jobs', function()
   end)
 
   it('uses real pipes for stdin/stdout #35984', function()
-    if is_os('win') then
-      return -- Not applicable for Windows.
-    end
-
     -- this fails on linux if we used socketpair() for stdin and stdout,
     -- which libuv does if you ask to create stdio streams for you
     local val = exec_lua(function()

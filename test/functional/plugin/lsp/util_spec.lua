@@ -23,9 +23,6 @@ local clear_notrace = t_lsp.clear_notrace
 local create_server_definition = t_lsp.create_server_definition
 
 -- TODO(justinmk): hangs on Windows https://github.com/neovim/neovim/pull/11837
-if skip(is_os('win')) then
-  return
-end
 
 describe('vim.lsp.util', function()
   before_each(function()

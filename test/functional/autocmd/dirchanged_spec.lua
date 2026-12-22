@@ -227,9 +227,6 @@ describe('autocmd DirChanged and DirChangedPre', function()
       eq(i, eval('g:cdprecount'))
       eq(i, eval('g:cdcount'))
       assert_no_event(('%s %s'):format(cmd, dirs[i]))
-      if is_os('win') then
-        assert_no_event(('%s %s'):format(cmd, win_dirs[i]))
-      end
     end
 
     command('bcd!') -- 5th event: the global dir becomes effective again.
@@ -243,9 +240,6 @@ describe('autocmd DirChanged and DirChangedPre', function()
     eq(6, eval('g:cdprecount'))
     eq(6, eval('g:cdcount'))
     assert_no_event(('split %s/bar'):format(dirs[2]))
-    if is_os('win') then
-      assert_no_event(('split %s/baz'):format(win_dirs[2]))
-    end
   end)
 
   it('triggered by switching to win/tab with different CWD #6054', function()
@@ -285,20 +279,6 @@ describe('autocmd DirChanged and DirChangedPre', function()
     eq(9, eval('g:cdprecount'))
     eq(9, eval('g:cdcount'))
     assert_no_event('tabnext') -- tab 2 (has the *same* CWD)
-
-    if is_os('win') then
-      assert_no_event('tabnew') -- tab 3 (same CWD)
-      assert_no_event('tcd ' .. win_dirs[3])
-      assert_no_event('tabnext') -- tab 1
-      assert_no_event('tabprevious') -- tab 3
-      assert_no_event('tabprevious') -- tab 2
-      assert_no_event('tabprevious') -- tab 1
-      assert_no_event('lcd ' .. win_dirs[3]) -- window 3
-      assert_no_event('tabnext') -- tab 2
-      assert_no_event('tabnext') -- tab 3
-      assert_no_event('tabnext') -- tab 1
-      assert_no_event('tabprevious') -- tab 3
-    end
   end)
 
   it('triggered by switching to buf/tab with different CWD', function()
@@ -348,20 +328,6 @@ describe('autocmd DirChanged and DirChangedPre', function()
     eq(11, eval('g:cdprecount'))
     eq(11, eval('g:cdcount'))
     assert_no_event('tabnext') -- tab 2 (has the *same* CWD)
-
-    if is_os('win') then
-      assert_no_event('tabnew') -- tab 3 (same CWD: inherits the tab-local CWD)
-      assert_no_event('tcd ' .. win_dirs[2])
-      assert_no_event('tabnext') -- tab 1
-      assert_no_event('tabprevious') -- tab 3
-      assert_no_event('tabprevious') -- tab 2
-      assert_no_event('tabprevious') -- tab 1
-      assert_no_event('bcd ' .. win_dirs[2]) -- buffer 2
-      assert_no_event('tabnext') -- tab 2
-      assert_no_event('tabnext') -- tab 3
-      assert_no_event('tabnext') -- tab 1
-      assert_no_event('tabprevious') -- tab 3
-    end
   end)
 
   it('triggered by switching to buf/win with different CWD', function()

@@ -808,12 +808,10 @@ describe('cd during temp context-switch', function()
     command('only')
 
     -- Buffer names are made absolute if CWD is deleted during a context-switch.
-    if not is_os('win') then
-      command(('cd %s | edit Xcd-gone | split'):format(directories.tab))
-      call('win_execute', call('win_getid', 2), 'call delete(getcwd(), "d")')
-      eq(join(startdir, directories.tab, 'Xcd-gone'), call('bufname', '%'))
-      command(('cd %s'):format(startdir))
-    end
+    command(('cd %s | edit Xcd-gone | split'):format(directories.tab))
+    call('win_execute', call('win_getid', 2), 'call delete(getcwd(), "d")')
+    eq(join(startdir, directories.tab, 'Xcd-gone'), call('bufname', '%'))
+    command(('cd %s'):format(startdir))
   end)
 end)
 
@@ -854,7 +852,6 @@ end
 
 describe('getcwd()', function()
   it('returns empty string if working directory does not exist', function()
-    skip(is_os('win'), 'N/A for Windows')
     command('cd ' .. directories.global)
     command("call delete('../" .. directories.global .. "', 'd')")
     eq('', n.eval('getcwd()'))

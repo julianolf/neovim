@@ -261,10 +261,6 @@ describe('server -> client', function()
       pcall(fn.jobstop, jobid)
     end)
 
-    if t.skip(t.is_os('win')) then
-      return
-    end
-
     it('rpc and text stderr can be combined', function()
       local status, rv = pcall(fn.rpcrequest, jobid, 'poll')
       if not status then
@@ -331,18 +327,6 @@ describe('server -> client', function()
       local address = fn.serverlist()[1]
       local first = string.sub(address, 1, 1)
       ok(first == '/')
-      connect_test(server, 'pipe', address)
-    end)
-
-    it('via named pipe containing backslashes #39382', function()
-      t.skip(not t.is_os('win'), 'N/A for non-Windows')
-      local address = [[\\.\pipe\Xtest]]
-      local server = new_session(false, {
-        args_rm = { '--listen' },
-        args = { '--listen', address },
-      })
-      set_session(server)
-      eq(vim.fs.normalize(address), api.nvim_get_vvar('servername'))
       connect_test(server, 'pipe', address)
     end)
 

@@ -138,13 +138,10 @@ describe('--embed UI', function()
       {5:-- INSERT --}                            |
     ]]
 
-    if not is_os('win') then
-      assert_log('Failed to get flags on descriptor 3: Bad file descriptor', testlog, 100)
-    end
+    assert_log('Failed to get flags on descriptor 3: Bad file descriptor', testlog, 100)
   end)
 
   it('ignores "[-s] -" if UI did not forward stdin (stdin_fd=nil)', function()
-    t.skip(is_os('win'), 'uses sh')
     clear()
     local child_server = assert(n.new_pipename())
     -- stdin is the RPC channel, so fd 0 is stderr: the terminal (like the TUI's tty).
@@ -457,7 +454,6 @@ describe('--embed --listen', function()
   end)
 
   it('"-" reads stdin if stdin is not the UI channel', function()
-    t.skip(is_os('win'), 'CTRL-D is not EOF on Windows')
     clear()
     local child_server = assert(n.new_pipename())
     local screen = tt.setup_child_nvim({ '--embed', '--listen', child_server, '--clean', '-' })

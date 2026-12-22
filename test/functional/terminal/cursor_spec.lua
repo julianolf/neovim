@@ -739,7 +739,6 @@ describe('buffer cursor position is correct in terminal without number column', 
     end)
 
     it('near the end', function()
-      skip(is_os('win'))
       feed('<C-R>r<C-X><C-X>')
       screen:expect([[
                                                                               |*5
@@ -757,7 +756,6 @@ describe('buffer cursor position is correct in terminal without number column', 
     end)
 
     it('near the start', function()
-      skip(is_os('win'))
       feed('<C-R>r<C-B><C-O>')
       screen:expect([[
                                                                               |*5
@@ -1086,7 +1084,6 @@ describe('buffer cursor position is correct in terminal with number column', fun
     end)
 
     it('near the end', function()
-      skip(is_os('win'))
       feed('<C-R>r<C-X><C-X>')
       screen:expect([[
         {121:  1 }                                                                  |
@@ -1112,7 +1109,6 @@ describe('buffer cursor position is correct in terminal with number column', fun
     end)
 
     it('near the start', function()
-      skip(is_os('win'))
       feed('<C-R>r<C-B><C-O>')
       screen:expect([[
         {121:  1 }                                                                  |

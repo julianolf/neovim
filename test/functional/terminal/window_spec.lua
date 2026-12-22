@@ -66,7 +66,6 @@ describe(':terminal window', function()
   end)
 
   it('resets horizontal scroll on resize #35331', function()
-    skip(is_os('win'), 'Too flaky on Windows')
     local screen = tt.setup_screen(0, { testprg('shell-test'), 'INTERACT' })
     command('set statusline=%{win_getid()} splitright')
     screen:expect([[
@@ -155,7 +154,6 @@ describe(':terminal window', function()
   end)
 
   it('sets topline correctly #8556', function()
-    skip(is_os('win'))
     -- Test has hardcoded assumptions of dimensions.
     eq(7, eval('&lines'))
     feed_data('\n\n\n') -- Add blank lines.
@@ -493,7 +491,6 @@ describe(':terminal window', function()
   end)
 
   it('updates terminal size', function()
-    skip(is_os('win'), "Windows doesn't show all lines?")
     screen:set_default_attr_ids({
       [1] = { reverse = true },
       [2] = { background = 225, foreground = Screen.colors.Gray0 },
@@ -915,58 +912,46 @@ describe(':terminal with multigrid', function()
     ]])
 
     screen:try_resize_grid(2, 20, 10)
-    if is_os('win') then
-      screen:expect { any = 'rows: 10, cols: 20' }
-    else
-      screen:expect([[
-      ## grid 1
-        [2:--------------------------------------------------]|*6
-        [3:--------------------------------------------------]|
-      ## grid 2
-        tty ready           |
-        rows: 10, cols: 20  |
-        ^                    |
-                            |*7
-      ## grid 3
-        {5:-- TERMINAL --}                                    |
-      ]])
-    end
+    screen:expect([[
+    ## grid 1
+      [2:--------------------------------------------------]|*6
+      [3:--------------------------------------------------]|
+    ## grid 2
+      tty ready           |
+      rows: 10, cols: 20  |
+      ^                    |
+                          |*7
+    ## grid 3
+      {5:-- TERMINAL --}                                    |
+    ]])
 
     screen:try_resize_grid(2, 70, 3)
-    if is_os('win') then
-      screen:expect { any = 'rows: 3, cols: 70' }
-    else
-      screen:expect([[
-      ## grid 1
-        [2:--------------------------------------------------]|*6
-        [3:--------------------------------------------------]|
-      ## grid 2
-        rows: 10, cols: 20                                                    |
-        rows: 3, cols: 70                                                     |
-        ^                                                                      |
-      ## grid 3
-        {5:-- TERMINAL --}                                    |
-      ]])
-    end
+    screen:expect([[
+    ## grid 1
+      [2:--------------------------------------------------]|*6
+      [3:--------------------------------------------------]|
+    ## grid 2
+      rows: 10, cols: 20                                                    |
+      rows: 3, cols: 70                                                     |
+      ^                                                                      |
+    ## grid 3
+      {5:-- TERMINAL --}                                    |
+    ]])
 
     screen:try_resize_grid(2, 0, 0)
-    if is_os('win') then
-      screen:expect { any = 'rows: 6, cols: 50' }
-    else
-      screen:expect([[
-      ## grid 1
-        [2:--------------------------------------------------]|*6
-        [3:--------------------------------------------------]|
-      ## grid 2
-        tty ready                                         |
-        rows: 10, cols: 20                                |
-        rows: 3, cols: 70                                 |
-        rows: 6, cols: 50                                 |
-        ^                                                  |
-                                                          |
-      ## grid 3
-        {5:-- TERMINAL --}                                    |
-      ]])
-    end
+    screen:expect([[
+    ## grid 1
+      [2:--------------------------------------------------]|*6
+      [3:--------------------------------------------------]|
+    ## grid 2
+      tty ready                                         |
+      rows: 10, cols: 20                                |
+      rows: 3, cols: 70                                 |
+      rows: 6, cols: 50                                 |
+      ^                                                  |
+                                                        |
+    ## grid 3
+      {5:-- TERMINAL --}                                    |
+    ]])
   end)
 end)

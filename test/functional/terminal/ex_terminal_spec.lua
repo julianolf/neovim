@@ -52,26 +52,12 @@ describe(':terminal', function()
   end)
 
   it('reads output buffer on terminal reporting #4151', function()
-    skip(is_os('win'))
-    if is_os('win') then
-      command(
-        [[terminal powershell -NoProfile -NoLogo -Command Write-Host -NoNewline "\"$([char]27)[6n\""; Start-Sleep -Milliseconds 500 ]]
-      )
-    else
-      command([[terminal printf '\e[6n'; sleep 0.5 ]])
-    end
+    command([[terminal printf '\e[6n'; sleep 0.5 ]])
     screen:expect { any = '%^%[%[1;1R' }
   end)
 
   it('in normal-mode :split does not move cursor', function()
-    if is_os('win') then
-      command(
-        -- "@" hides the command itself, which is long and would rewrap on resize.
-        [[terminal for /L \%I in (1,0,2) do @( echo foo & ping -w 100 -n 1 127.0.0.1 > nul )]]
-      )
-    else
-      command([[terminal while true; do echo foo; sleep .1; done]])
-    end
+    command([[terminal while true; do echo foo; sleep .1; done]])
     feed([[<C-\><C-N>]])
     local function wait_output(lnum)
       retry(nil, 4000, function()
@@ -379,9 +365,4 @@ end
 
 describe(':terminal (fake shell)', function()
   test_terminal_with_fake_shell(false)
-  if is_os('win') then
-    describe("when 'shell' uses backslashes", function()
-      test_terminal_with_fake_shell(true)
-    end)
-  end
 end)

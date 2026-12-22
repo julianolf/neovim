@@ -27,9 +27,7 @@ local function init_env()
   vim.env.XDG_DATA_DIRS = nil
   vim.env.TMUX = nil -- Nvim TUI shouldn't think it's running in tmux. #34173
   vim.env.SSH_CONNECTION = nil -- Default 'statusline' shouldn't show the hostname.
-  if vim.fn.has('win32') == 0 then
-    vim.env.SHELL = 'sh' -- Tests assume POSIX "sh" and may fail if SHELL=fish. #24941 #6172
-  end
+  vim.env.SHELL = 'sh' -- Tests assume POSIX "sh" and may fail if SHELL=fish. #24941 #6172
 end
 
 --- Sets $TMPDIR and $NVIM_LOG_FILE in `build_dir`.
@@ -79,14 +77,12 @@ local function init_xdg_dir(xdg_dir)
   vim.env.XDG_CONFIG_HOME = xdg_dir .. '/config'
   vim.env.XDG_DATA_HOME = xdg_dir .. '/share'
   vim.env.XDG_STATE_HOME = xdg_dir .. '/state'
-  if vim.fn.has('win32') == 0 then
-    -- Socket dir (stdpath("run")), deliberately NOT in the build dir. sockaddr_un.sun_path is 104
-    -- bytes on macOS/BSD, "/…/build/tmp/nvim.<pid>.<n>" can exceed it. #38623
-    local run_dir = ('/tmp/nvim_%d'):format(vim.uv.os_getpid())
-    vim.env.XDG_RUNTIME_DIR = run_dir
-    vim.fn.mkdir(run_dir, 'p')
-    return run_dir
-  end
+  -- Socket dir (stdpath("run")), deliberately NOT in the build dir. sockaddr_un.sun_path is 104
+  -- bytes on macOS/BSD, "/…/build/tmp/nvim.<pid>.<n>" can exceed it. #38623
+  local run_dir = ('/tmp/nvim_%d'):format(vim.uv.os_getpid())
+  vim.env.XDG_RUNTIME_DIR = run_dir
+  vim.fn.mkdir(run_dir, 'p')
+  return run_dir
 end
 
 --- On CI, fails the run if Nvim logged anything. The harness renames the log to "….displayed" after

@@ -870,7 +870,7 @@ describe('autocmd', function()
   end)
 
   it('normalizes path sep (slashes) in env var `pattern` #39382', function()
-    local path = t.is_os('win') and [[C:\foo\bar]] or 'C:/foo/bar'
+    local path = 'C:/foo/bar'
     fn.setenv('FOOBAR', path)
     exec [[
       autocmd User ~,$FOOBAR "

@@ -282,8 +282,8 @@ describe('channels', function()
     ok(id > 0)
 
     -- Windows ConPTY does not echo input to the master, unlike POSIX ptys.
-    local echo_text = is_os('win') and '' or 'TEXT\r\n'
-    local echo_blobs = is_os('win') and '' or 'Blobs!\r\n'
+    local echo_text = 'TEXT\r\n'
+    local echo_blobs = 'Blobs!\r\n'
 
     command("call chansend(id, 'TEXT\n')")
     expect_stdout(id, echo_text .. "[1, ['TEXT', ''], 'stdin']")
@@ -292,9 +292,6 @@ describe('channels', function()
     expect_stdout(id, echo_blobs .. "[1, ['Blobs!', ''], 'stdin']")
 
     -- Windows: the assertions below depend on POSIX pty canonical-mode behavior (echo, backspace handling, EOT-as-EOF).
-    if is_os('win') then
-      return
-    end
 
     command("call chansend(id, 'neovan')")
     expect_stdout(id, 'neovan')

@@ -26,17 +26,12 @@ describe('jump to a tag with hidden set', function()
     feed_command('set hidden')
 
     -- Create a link from test25.dir to the current directory.
-    if t.is_os('win') then
-      feed_command('!rd /q/s test25.dir')
-      feed_command('!mklink /j test25.dir .')
-    else
-      feed_command('!rm -f test25.dir')
-      feed_command('!ln -s . test25.dir')
-    end
+    feed_command('!rm -f test25.dir')
+    feed_command('!ln -s . test25.dir')
 
     -- Create tags.text, with the current directory name inserted.
     feed_command('/tags line')
-    feed_command('r !' .. (t.is_os('win') and 'cd' or 'pwd'))
+    feed_command('r !' .. 'pwd')
     feed('d$/test<cr>')
     feed('hP:.w! tags.test<cr>')
 
@@ -47,11 +42,7 @@ describe('jump to a tag with hidden set', function()
     feed('G<C-]> x:yank a<cr>')
     feed_command("call delete('tags.test')")
     feed_command("call delete('Xxx')")
-    if t.is_os('win') then
-      feed_command('!rd /q test25.dir')
-    else
-      feed_command('!rm -f test25.dir')
-    end
+    feed_command('!rm -f test25.dir')
 
     -- Put @a and remove empty line
     feed_command('%d')

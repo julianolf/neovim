@@ -942,10 +942,6 @@ describe('test harness', function()
   end)
 
   it('skips unreadable test directories and keeps running readable files', function()
-    if t.is_os('win') then
-      pending('N/A: permission denied directory scan depends on POSIX chmod')
-    end
-
     local suite_dir = t.tmpname(false)
     mkdir(suite_dir)
     t.write_file(suite_dir .. '/one_spec.lua', spec_preamble .. [[
@@ -1511,7 +1507,6 @@ describe('test harness', function()
   end)
 
   it('can be vendored out-of-tree (for use by external projects)', function()
-    t.skip(t.is_os('win'), 'N/A: contrib/plugin_test.mk needs a POSIX shell')
     -- Plugin layout from ":help dev-test-plugin".
     local plugin_dir = t.tmpname(false)
     vim.fn.mkdir(plugin_dir .. '/lua', 'p')

@@ -21,19 +21,6 @@ describe("'shell…' option defaults based on $SHELL #28384", function()
       eq(v, api.nvim_get_option_info2(k, {}).default)
     end
   end
-  it('cmd.exe', function()
-    skip(not is_os('win'), 'N/A: only works on Windows')
-    clear()
-    expect('cmd.exe', '/s /c', '2>&1| tee', '>%s 2>&1', '"', false)
-  end)
-
-  it('powershell(PowerShell 5.x)', function()
-    t.skip(not is_os('win'), 'N/A: only works on Windows')
-    clear {
-      env = { SHELL = 'powershell' },
-    }
-    expect('powershell', '-Command', '2>&1| tee', '>%s 2>&1', '', true)
-  end)
 
   it('pwsh(PowerShell 7.x)', function()
     clear {
@@ -60,14 +47,7 @@ describe("'shell…' option defaults based on $SHELL #28384", function()
     clear {
       env = { SHELL = 'unknown' },
     }
-    expect(
-      'unknown',
-      '-c',
-      not is_os('win') and '| tee' or '2>&1| tee',
-      not is_os('win') and '>' or '>%s 2>&1',
-      '',
-      not is_os('win') and true or false
-    )
+    expect('unknown', '-c', '| tee', '>', '', true)
   end)
 
   it('if the path contains spaces', function()

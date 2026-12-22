@@ -174,10 +174,8 @@ describe('API', function()
 
       local info = term_channel_info(3, 1, { vim.fs.normalize(eval('exepath(&shell)')) })
       local event = api.nvim_get_var('opened_event')
-      if not is_os('win') then
-        info.pty = event.info.pty
-        neq(nil, string.match(info.pty, '^/dev/'))
-      end
+      info.pty = event.info.pty
+      neq(nil, string.match(info.pty, '^/dev/'))
       eq({ info = info }, event)
       info.buf = 1
       info.buffer = 1 -- deprecated
@@ -206,11 +204,11 @@ describe('API', function()
       -- :terminal with args + stopped process (Nvim TUI).
       eq(1, eval('jobstop(&channel)'))
       eval('jobwait([&channel], 1000)') -- Wait.
-      expected2.pty = (is_os('win') and '?' or '') -- pty stream was closed.
+      expected2.pty = '' -- pty stream was closed.
       -- On Unix, SIGHUP is handled by Nvim TUI, so exit code is 1.
       -- On Windows, even though Nvim TUI handles SIGHUP, it's not possible for the
       -- parent process to know that, so exit code reflects SIGHUP.
-      expected2.exitcode = (is_os('win') and 129 or 1)
+      expected2.exitcode = 1
       eq(expected2, eval('nvim_get_chan_info(&channel)'))
 
       -- :terminal with args + stopped process (shell-test).
@@ -224,7 +222,7 @@ describe('API', function()
       eq(1, eval('jobstop(&channel)'))
       eval('jobwait([&channel], 1000)') -- Wait.
       local expected3 = term_channel_info(5, 3, argv)
-      expected3.pty = (is_os('win') and '?' or '') -- pty stream was closed.
+      expected3.pty = '' -- pty stream was closed.
       -- Exit code should reflect SIGHUP as shell-test doesn't handle it.
       expected3.exitcode = 129
       eq(expected3, eval('nvim_get_chan_info(&channel)'))

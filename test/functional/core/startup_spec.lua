@@ -491,9 +491,6 @@ describe('startup', function()
   it('in a TTY: has("ttyin")==1 has("ttyout")==1', function()
     local screen = Screen.new(25, 4)
     screen._default_attr_ids = nil
-    if is_os('win') then
-      command([[set shellcmdflag=/s\ /c shellxquote=\"]])
-    end
     -- Running in :terminal
     fn.jobstart({
       nvim_prog,
@@ -521,9 +518,6 @@ describe('startup', function()
 
   it('output to pipe: has("ttyin")==1 has("ttyout")==0', function()
     clear({ env = { NVIM_LOG_FILE = testlog } })
-    if is_os('win') then
-      command([[set shellcmdflag=/s\ /c shellxquote=\"]])
-    end
     os.remove('Xtest_startup_ttyout')
     finally(function()
       os.remove('Xtest_startup_ttyout')
@@ -553,9 +547,6 @@ describe('startup', function()
 
   it('input from pipe: has("ttyin")==0 has("ttyout")==1', function()
     clear({ env = { NVIM_LOG_FILE = testlog } })
-    if is_os('win') then
-      command([[set shellcmdflag=/s\ /c shellxquote=\"]])
-    end
     os.remove('Xtest_startup_ttyout')
     finally(function()
       os.remove('Xtest_startup_ttyout')
@@ -588,9 +579,6 @@ describe('startup', function()
     clear({ env = { NVIM_LOG_FILE = testlog } })
     local screen = Screen.new(25, 4)
     screen._default_attr_ids = nil
-    if is_os('win') then
-      command([[set shellcmdflag=/s\ /c shellxquote=\"]])
-    end
     -- Running in :terminal
     fn.jobstart(
       (
@@ -611,9 +599,7 @@ describe('startup', function()
       0 1                      |
                                |
     ]])
-    if not is_os('win') then
-      assert_log('Failed to get flags on descriptor 3: Bad file descriptor', testlog, 100)
-    end
+    assert_log('Failed to get flags on descriptor 3: Bad file descriptor', testlog, 100)
   end)
 
   it('input from pipe + file args #7679', function()
@@ -1539,7 +1525,7 @@ describe('user config init', function()
           vim.g.exrc_file = '---'
         ]]
       )
-      mkdir_p(('%s/%s'):format(xstate, is_os('win') and 'nvim-data' or 'nvim'))
+      mkdir_p(('%s/%s'):format(xstate, 'nvim'))
     end)
 
     after_each(function()
@@ -1832,7 +1818,7 @@ describe('runtime:', function()
   end)
 
   it('loads plugin/*.lua from site packages', function()
-    local nvimdata = is_os('win') and 'nvim-data' or 'nvim'
+    local nvimdata = 'nvim'
     local plugin_path = ('%s/%s/site/pack/xa/start/yb'):format(xdata, nvimdata)
     local plugin_folder_path = ('%s/plugin'):format(plugin_path)
     local plugin_after_path = ('%s/after/plugin'):format(plugin_path)

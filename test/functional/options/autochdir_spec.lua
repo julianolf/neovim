@@ -20,7 +20,7 @@ describe("'autochdir'", function()
 
     -- With 'autochdir' on, we should get the directory of tty-test.c.
     clear('--cmd', 'set autochdir', target_dir .. '/tty-test.c')
-    eq(t.is_os('win') and target_dir:gsub('/', '\\') or target_dir, fn.getcwd())
+    eq(target_dir, fn.getcwd())
   end)
 
   it('is not overwritten by getwinvar() call #17609', function()

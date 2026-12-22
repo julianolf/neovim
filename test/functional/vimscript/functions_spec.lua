@@ -18,7 +18,7 @@ local is_os = t.is_os
 before_each(clear)
 
 it('windowsversion()', function()
-  matches(is_os('win') and '^%d+%.%d+$' or '^$', eval('windowsversion()'))
+  matches('^$', eval('windowsversion()'))
 end)
 
 describe('visible-line queries', function()

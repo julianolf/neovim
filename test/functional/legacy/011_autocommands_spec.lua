@@ -24,7 +24,7 @@ local read_file = t.read_file
 local is_os = t.is_os
 
 local function has_gzip()
-  local null = is_os('win') and 'nul' or '/dev/null'
+  local null = '/dev/null'
   return os.execute('gzip --help >' .. null .. ' 2>&1') == 0
 end
 

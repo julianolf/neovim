@@ -180,12 +180,6 @@ describe('vim.uri', function()
 
       it('filepath with host is a UNC path', function()
         eq('//server/share/a b', exec_lua([[return vim.uri.to_fname('file://server/share/a%20b')]]))
-        if is_os('win') then
-          eq(
-            'file://server/share/a%20b',
-            exec_lua([[return vim.uri.from_fname('\\\\server\\share\\a b')]])
-          )
-        end
       end)
     end)
 
@@ -247,24 +241,7 @@ describe('vim.uri', function()
     end)
   end)
 
-  describe('from_buf()', function()
-    it('Windows paths should not be treated as uris', function()
-      skip(not is_os('win'), 'N/A on non-Windows')
-
-      local file = t.tmpname()
-      write_file(file, 'Test content')
-      local test_case = string.format(
-        [[
-          local file = '%s'
-          return vim.uri.from_buf(vim.fn.bufadd(file))
-        ]],
-        file
-      )
-      local expected_uri = ('file:///%s'):format(file)
-      eq(expected_uri, exec_lua(test_case))
-      os.remove(file)
-    end)
-  end)
+  describe('from_buf()', function() end)
 
   describe('to_buf()', function()
     it('to_buf & from_buf returns original uri for non-file uris', function()

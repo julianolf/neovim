@@ -43,7 +43,6 @@ describe('shell command :!', function()
   end)
 
   it('displays output without LF/EOF. #4646 #4569 #3772', function()
-    skip(is_os('win'))
     -- NOTE: We use a child nvim (within a :term buffer)
     --       to avoid triggering a UI flush.
     tt.feed_data(':!printf foo; sleep 200\n')
@@ -68,7 +67,6 @@ describe('shell command :!', function()
   end)
 
   it('CTRL-C sends SIGINT (not SIGTERM) #8678', function()
-    skip(is_os('win'), 'N/A: SIGINT interrupt is Unix-only (Proc.interrupt)')
     -- Sync via filesystem (":!" echoes, so screen would match before the cmd even runs).
     local out = t.tmpname()
     tt.feed_data(
@@ -88,7 +86,6 @@ describe('shell command :!', function()
 
   it('throttles shell-command output greater than ~10KB', { retries = 2 }, function()
     skip(is_os('openbsd'), 'FIXME #10804')
-    skip(is_os('win'))
     tt.feed_data((':!%s REP 150001 foo\n'):format(testprg('shell-test')))
 
     -- If we observe any line starting with a dot, then throttling occurred.
@@ -128,7 +125,6 @@ describe('shell command :!', function()
   end)
 
   it('handles control codes', function()
-    skip(is_os('win'), 'N/A: missing printf')
     local screen = Screen.new(50, 4)
     -- Print TAB chars. #2958
     feed([[:!printf '1\t2\t3'<CR>]])
@@ -192,13 +188,8 @@ describe('shell command :!', function()
     end)
 
     it("doesn't truncate Last line of shell output #3269", function()
-      command(
-        is_os('win') and [[nnoremap <silent>\l :!dir /b bang_filter_spec<cr>]]
-          or [[nnoremap <silent>\l :!ls bang_filter_spec<cr>]]
-      )
-      local result = (
-        is_os('win') and [[:!dir /b bang_filter_spec]] or [[:!ls bang_filter_spec    ]]
-      )
+      command([[nnoremap <silent>\l :!ls bang_filter_spec<cr>]])
+      local result = [[:!ls bang_filter_spec    ]]
       feed([[\l]])
       screen:expect([[
                                                              |
@@ -237,7 +228,7 @@ describe('shell command :!', function()
 
     it('handles multibyte sequences split over buffer boundaries', function()
       command('cd ' .. nvim_dir)
-      local cmd = is_os('win') and '!shell-test UTF-8  ' or '!./shell-test UTF-8'
+      local cmd = '!./shell-test UTF-8'
       feed_command(cmd)
       -- Note: only the first example of split composed char works
       screen:expect([[
@@ -286,23 +277,13 @@ describe('shell command :!', function()
                                                      |
         {6:Press ENTER or type command to continue}^      |
       ]])
-      if is_os('win') then
-        feed_command([[!& 'cmd.exe' /c 'echo $a']])
-        screen:expect([[
-          :!& 'cmd.exe' /c 'echo $a'                   |
-          $a                                           |
-                                                       |
-          {6:Press ENTER or type command to continue}^      |
-        ]])
-      else
-        feed_command([[!& '/bin/sh' -c 'echo ''$a''']])
-        screen:expect([[
-          :!& '/bin/sh' -c 'echo ''$a'''               |
-          $a                                           |
-                                                       |
-          {6:Press ENTER or type command to continue}^      |
-        ]])
-      end
+      feed_command([[!& '/bin/sh' -c 'echo ''$a''']])
+      screen:expect([[
+        :!& '/bin/sh' -c 'echo ''$a'''               |
+        $a                                           |
+                                                     |
+        {6:Press ENTER or type command to continue}^      |
+      ]])
     end)
   end
 end)

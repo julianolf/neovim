@@ -14,7 +14,7 @@ describe(':wshada', function()
     clear {
       args = {
         '-i',
-        is_os('win') and 'nul' or '/dev/null',
+        '/dev/null',
         -- Need 'swapfile' for these tests.
         '--cmd',
         'set swapfile undodir=. directory=. viewdir=. backupdir=. belloff= noshowcmd noruler',

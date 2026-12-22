@@ -85,17 +85,6 @@ describe(':terminal', function()
     local w1, h1 = screen._width - 3, screen._height - 2
     local w2, h2 = w1 - 6, h1 - 3
 
-    if is_os('win') then
-      -- win: SIGWINCH is unreliable, use a weaker test. #7506
-      retry(3, 30000, function()
-        screen:try_resize(w1, h1)
-        screen:expect { any = 'rows: 7, cols: 47' }
-        screen:try_resize(w2, h2)
-        screen:expect { any = 'rows: 4, cols: 41' }
-      end)
-      return
-    end
-
     screen:try_resize(w1, h1)
     screen:expect([[
       tty ready                                      |

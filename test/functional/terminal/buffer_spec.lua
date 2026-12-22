@@ -177,7 +177,7 @@ describe(':terminal buffer', function()
 
     -- Save the buffer number of the terminal for later testing.
     local tbuf = eval('bufnr("%")')
-    local exitcmd = is_os('win') and "['cmd', '/c', 'exit']" or "['sh', '-c', 'exit']"
+    local exitcmd = "['sh', '-c', 'exit']"
     source([[
     function! SplitWindow(id, data, event)
       new
@@ -493,7 +493,6 @@ describe(':terminal buffer', function()
   end)
 
   it('no crash with race between buffer close and OSC 2', function()
-    skip(is_os('win'), 'tty-test cannot forward OSC 2 on Windows?')
     exec_lua(function()
       vim.api.nvim_chan_send(vim.bo.channel, '\027]2;SOME_TITLE\007')
     end)
@@ -522,10 +521,6 @@ describe(':terminal buffer', function()
   end)
 
   describe('handles suspended PTY process', function()
-    if skip(is_os('win'), 'N/A for Windows') then
-      return
-    end
-
     --- @param external_resume boolean
     local function test_term_process_suspend_resume(external_resume)
       command('set mousemodel=extend')
@@ -657,7 +652,6 @@ describe(':terminal buffer', function()
   end)
 
   it('can resume suspended PTY process running in fish', function()
-    skip(is_os('win'), 'N/A for Windows')
     skip(fn.executable('fish') == 0, 'missing "fish" command')
 
     local screen = Screen.new(50, 7)
@@ -1845,12 +1839,10 @@ describe('terminal input', function()
       '<ScrollWheelRight>',
     }
     -- FIXME: The escape sequence to enable kitty keyboard mode doesn't work on Windows
-    if not is_os('win') then
-      table.insert(keys, '<S-BS>')
-      table.insert(keys, '<C-I>')
-      table.insert(keys, '<C-M>')
-      table.insert(keys, '<C-[>')
-    end
+    table.insert(keys, '<S-BS>')
+    table.insert(keys, '<C-I>')
+    table.insert(keys, '<C-M>')
+    table.insert(keys, '<C-[>')
     for _, key in ipairs(keys) do
       feed(key)
       screen:expect(([[
@@ -1863,74 +1855,6 @@ describe('terminal input', function()
     end
   end)
 end)
-
-if is_os('win') then
-  describe(':terminal in Windows', function()
-    local screen
-
-    before_each(function()
-      clear()
-      command('set modifiable swapfile undolevels=20')
-      poke_eventloop()
-      local cmd = { 'cmd.exe', '/K', 'PROMPT=$g$s' }
-      screen = tt.setup_screen(nil, cmd)
-    end)
-
-    it('"put" operator sends data normally', function()
-      feed('<c-\\><c-n>G')
-      local s = ':: tty ready'
-      fn.setreg('a', s .. '\n:: appended ' .. s .. '\n\n')
-      feed('"ap"ap')
-      screen:expect([[
-                                                        |
-      > :: tty ready                                    |
-      > :: appended :: tty ready                        |
-      > :: tty ready                                    |
-      > :: appended :: tty ready                        |
-      ^>                                                 |
-                                                        |
-      ]])
-      -- operator count is also taken into consideration
-      feed('3"ap')
-      screen:expect([[
-      > :: appended :: tty ready                        |
-      > :: tty ready                                    |
-      > :: appended :: tty ready                        |
-      > :: tty ready                                    |
-      > :: appended :: tty ready                        |
-      ^>                                                 |
-                                                        |
-      ]])
-    end)
-
-    it('":put" command sends data normally', function()
-      feed('<c-\\><c-n>G')
-      local s = ':: tty ready'
-      fn.setreg('a', s .. '\n:: appended ' .. s .. '\n\n')
-      feed(':put a<CR>')
-      screen:expect([[
-                                                        |
-      > :: tty ready                                    |
-      > :: appended :: tty ready                        |
-      >                                                 |
-                                                        |
-      ^                                                  |
-      :put a                                            |
-      ]])
-      -- line argument is only used to move the cursor
-      feed(':6put a<CR>')
-      screen:expect([[
-                                                        |
-      > :: tty ready                                    |
-      > :: appended :: tty ready                        |
-      > :: tty ready                                    |
-      > :: appended :: tty ready                        |
-      ^>                                                 |
-      :6put a                                           |
-      ]])
-    end)
-  end)
-end
 
 describe('termopen() (deprecated alias to `jobstart(…,{term=true})`)', function()
   before_each(clear)

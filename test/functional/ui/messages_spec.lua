@@ -84,7 +84,7 @@ describe('ui/ext_messages', function()
     feed('nq')
 
     -- kind=wmsg (editing readonly file)
-    local byte = t.is_os('win') and 16 or 14
+    local byte = 14
     local writemsg = ('"Xtest_functional_ui_messages_spec" [New] 2L, %dB written'):format(byte)
     command('write ' .. fname)
     command('set readonly nohls')
@@ -428,8 +428,7 @@ describe('ui/ext_messages', function()
     feed('<CR>:bdelete<CR>$')
 
     -- kind=shell for :!cmd messages
-    local cmd = t.is_os('win') and 'echo stdout& echo stderr>&2& exit 3'
-      or '{ echo stdout; echo stderr >&2; exit 3; }'
+    local cmd = '{ echo stdout; echo stderr >&2; exit 3; }'
     feed((':!%s<CR>'):format(cmd))
     screen:expect({
       grid = [[
@@ -443,12 +442,12 @@ describe('ui/ext_messages', function()
           kind = 'shell_cmd',
         },
         {
-          content = { { ('stdout%s\n'):format(t.is_os('win') and '\r' or ''), 'StdoutMsg' } },
+          content = { { ('stdout%s\n'):format(''), 'StdoutMsg' } },
           kind = 'shell_out',
           append = true,
         },
         {
-          content = { { ('stderr%s\n'):format(t.is_os('win') and '\r' or ''), 9, 'StderrMsg' } },
+          content = { { ('stderr%s\n'):format(''), 9, 'StderrMsg' } },
           kind = 'shell_err',
           append = true,
         },
@@ -4036,7 +4035,6 @@ describe('progress-message', function()
     eq({ 'running', 'failed', false, 'E787' }, slow_write(nil, 'running'))
     eq({ 'original' }, fn.readfile(fname))
 
-    t.skip(t.is_os('win'), 'N/A for Windows') -- Using mkfifo to simulate a write error.
     os.remove(fname)
     fn.system({ 'mkfifo', fname })
     eq({ 'running', 'failed', false, 'E514' }, slow_write('head -c 100000')) -- Write error (EPIPE).

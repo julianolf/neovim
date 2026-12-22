@@ -1001,7 +1001,7 @@ describe('vim.pack', function()
       local function assert_works()
         -- Should auto-install but wait before executing code after it
         n.clear({ args_rm = { '-u' } })
-        t.retry(nil, t.is_os('win') and 30000 or 5000, function()
+        t.retry(nil, 5000, function()
           eq(true, exec_lua('return _G.done'))
         end)
         assert_loaded()
@@ -1418,7 +1418,7 @@ describe('vim.pack', function()
         short_hashes.fetch_new_prev = git_get_short_hash('main~', 'fetch')
         hashes.semver_head = git_get_hash('v0.3.0', 'semver')
 
-        local tab_name = 'n' .. (t.is_os('win') and ':' or '') .. '//confirm#2'
+        local tab_name = 'n' .. '' .. '//confirm#2'
 
         local ref_screen_lines = ([[
           {24: [No Name] }{5: %s }{2:%s                                                          }{24:X}|
@@ -1457,7 +1457,7 @@ describe('vim.pack', function()
                                                                                                |
         ]]):format(
           tab_name,
-          t.is_os('win') and '' or ' ',
+          ' ',
           hashes.fetch_head,
           hashes.fetch_new,
           short_hashes.fetch_head,

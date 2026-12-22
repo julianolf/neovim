@@ -23,10 +23,7 @@ M.runtime_set = ('set runtimepath^=%s'):format(
   vim.fn.fnameescape(t.paths.test_build_dir .. '/lib/nvim')
 )
 
-M.nvim_prog = (
-  os.getenv('NVIM_PRG')
-  or t.paths.test_build_dir .. '/bin/nvim' .. (t.is_os('win') and '.exe' or '')
-)
+M.nvim_prog = (os.getenv('NVIM_PRG') or t.paths.test_build_dir .. '/bin/nvim' .. '')
 -- Default settings for the test session.
 M.nvim_set = (
   'set shortmess+=IS background=light noswapfile noautoindent startofline'
@@ -118,12 +115,10 @@ local loop_running --- @type boolean?
 local last_error --- @type string?
 local method_error --- @type string?
 
-if not is_os('win') then
-  sigpipe_handler = assert(uv.new_signal())
-  uv.signal_start(sigpipe_handler, 'sigpipe', function()
-    print('warning: got SIGPIPE signal. Likely related to a crash in nvim')
-  end)
-end
+sigpipe_handler = assert(uv.new_signal())
+uv.signal_start(sigpipe_handler, 'sigpipe', function()
+  print('warning: got SIGPIPE signal. Likely related to a crash in nvim')
+end)
 
 function M.get_session()
   return session
@@ -730,13 +725,7 @@ function M.set_shell_powershell(fake)
     assert(found)
   end
   local shell = found and 'pwsh' or M.testprg('pwsh-test')
-  local cmd = 'Remove-Item -Force '
-    .. table.concat(
-      is_os('win') and { 'alias:cat', 'alias:echo', 'alias:sleep', 'alias:sort', 'alias:tee' }
-        or { 'alias:echo' },
-      ','
-    )
-    .. ';'
+  local cmd = 'Remove-Item -Force ' .. table.concat({ 'alias:echo' }, ',') .. ';'
   M.exec([[
     let &shell = ']] .. shell .. [['
     set shellquote= shellxquote=
@@ -877,25 +866,10 @@ local start_dir = assert(uv.cwd())
 
 function M.rmdir(path)
   local ret, _ = pcall(vim.fs.rm, path, { recursive = true, force = true })
-  local did_cd = false
-  if not ret and is_os('win') then
-    -- Maybe "Permission denied"; try again after changing the nvim
-    -- process to the top-level directory.
-    ret, _ = pcall(function()
-      M.fn.chdir(start_dir)
-      vim.fs.rm(path, { recursive = true, force = true })
-    end)
-    did_cd = true
-  end
-  -- During teardown, the nvim process may not exit quickly enough, then rmdir()
-  -- will fail (on Windows).
+  -- During teardown, the nvim process may not exit quickly enough, then rmdir() may fail.
   if not ret then -- Try again.
     sleep(1000)
     vim.fs.rm(path, { recursive = true, force = true })
-  end
-  if did_cd then
-    -- Try to restore CWD in case rmdir() is used within a test. Needs pcall: #38278
-    pcall(M.command, 'cd -')
   end
 end
 
@@ -1048,13 +1022,13 @@ function M.bench(body, opts)
 end
 
 function M.get_pathsep()
-  return is_os('win') and '\\' or '/'
+  return '/'
 end
 
 --- Gets the filesystem root dir, namely "/" or "C:/".
 function M.pathroot()
   local pathsep = package.config:sub(1, 1)
-  return is_os('win') and (M.nvim_dir:sub(1, 2) .. pathsep) or '/'
+  return '/'
 end
 
 --- Gets the full `…/bin/{name}` path of a test program built from
@@ -1062,7 +1036,7 @@ end
 ---
 --- @param name (string) Name of the test program.
 function M.testprg(name)
-  local ext = is_os('win') and '.exe' or ''
+  local ext = ''
   return ('%s/%s%s'):format(M.nvim_dir, name, ext)
 end
 
@@ -1140,9 +1114,7 @@ end
 --- @param path string
 --- @return boolean?
 function M.mkdir_p(path)
-  return os.execute(
-    (is_os('win') and 'mkdir ' .. string.gsub(path, '/', '\\') or 'mkdir -p ' .. path)
-  )
+  return os.execute(('mkdir -p ' .. path))
 end
 
 local testid = (function()

@@ -209,8 +209,6 @@ describe('ext_hlstate detailed highlights', function()
   end)
 
   it('work with :terminal', function()
-    skip(is_os('win'))
-
     screen:set_default_attr_ids({
       [1] = { {}, { { hi_name = 'TermCursorNC', ui_name = 'TermCursorNC', kind = 'ui' } } },
       [2] = { { foreground = tonumber('0x00d7ff'), fg_indexed = true }, { { kind = 'term' } } },
@@ -238,39 +236,21 @@ describe('ext_hlstate detailed highlights', function()
     tt.set_bold()
     tt.feed_data('z\n')
     -- TODO(bfredl): check if this distinction makes sense
-    if is_os('win') then
-      screen:expect([[
-        ^tty ready                               |
-        x {5:y z}                                   |
-                                                |*5
-        {7:                                        }|
-      ]])
-    else
-      screen:expect([[
-        ^tty ready                               |
-        x {2:y }{3:z}                                   |
-                                                |*5
-        {7:                                        }|
-      ]])
-    end
+    screen:expect([[
+      ^tty ready                               |
+      x {2:y }{3:z}                                   |
+                                              |*5
+      {7:                                        }|
+    ]])
 
     tt.feed_termcode('[A')
     tt.feed_termcode('[2C')
-    if is_os('win') then
-      screen:expect([[
-        ^tty ready                               |
-        x {6:y}{5: z}                                   |
-                                                |*5
-        {7:                                        }|
-      ]])
-    else
-      screen:expect([[
-        ^tty ready                               |
-        x {2:y }{3:z}                                   |
-                                                |*5
-        {7:                                        }|
-      ]])
-    end
+    screen:expect([[
+      ^tty ready                               |
+      x {2:y }{3:z}                                   |
+                                              |*5
+      {7:                                        }|
+    ]])
   end)
 
   it('can use independent cterm and rgb colors', function()

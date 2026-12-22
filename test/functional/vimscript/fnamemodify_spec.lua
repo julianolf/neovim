@@ -32,28 +32,6 @@ describe('fnamemodify()', function()
     local root = assert(t.fix_slashes(n.pathroot()))
     eq(root, fnamemodify([[/]], ':p:h'))
     eq(root, fnamemodify([[/]], ':p'))
-    if is_os('win') then
-      eq(root, fnamemodify([[\]], ':p:h'))
-      eq(root, fnamemodify([[\]], ':p'))
-      command('set shellslash')
-      eq(root, fnamemodify([[\]], ':p:h'))
-      eq(root, fnamemodify([[\]], ':p'))
-      eq(root, fnamemodify([[/]], ':p:h'))
-      eq(root, fnamemodify([[/]], ':p'))
-
-      local letter_colon = root:sub(1, 2)
-      local old_dir = ('%s/'):format(getcwd())
-      local foo_dir = old_dir .. 'foo/'
-      eq(old_dir, fnamemodify(letter_colon, ':p'))
-      eq(old_dir, fnamemodify(letter_colon .. '.', ':p'))
-      eq(old_dir, fnamemodify(letter_colon .. './', ':p'))
-      eq(foo_dir, fnamemodify(letter_colon .. './foo', ':p'))
-      eq(foo_dir, fnamemodify(letter_colon .. 'foo', ':p'))
-      chdir('foo')
-      eq(old_dir, fnamemodify(letter_colon .. '..', ':p'))
-      eq(old_dir, fnamemodify(letter_colon .. '../', ':p'))
-      eq(foo_dir .. 'bar', fnamemodify(letter_colon .. 'bar', ':p'))
-    end
   end)
 
   it('~user in a fast event #40707', function()
@@ -67,10 +45,6 @@ describe('fnamemodify()', function()
     ]])
     poke_eventloop()
     local expected = '~neovim_user_not_found_test/'
-    if is_os('win') then
-      -- Windows never expands ~user, ':p' just prefixes the cwd.
-      expected = fnamemodify('.', ':p') .. expected
-    end
     eq(expected, exec_lua('return _G.result'))
   end)
 
@@ -145,49 +119,10 @@ describe('fnamemodify()', function()
     -- preserves exactly two leading slashes
     eq('//', fnamemodify('//', ':h'))
 
-    if not is_os('win') then
-      -- POSIX permits special handling for exactly two leading slashes.
-      eq('//', fnamemodify('//', ':h'))
-      eq('//', fnamemodify('//foo', ':h'))
-      eq('//foo', fnamemodify('//foo/bar', ':h'))
-      eq('//foo', fnamemodify('//foo///bar', ':h'))
-    else
-      eq('//server', fnamemodify('//server', ':h'))
-      eq('//server/share', fnamemodify('//server/share', ':h'))
-      eq('//server/share/', fnamemodify('//server/share/', ':h'))
-      eq('//server///share', fnamemodify('//server///share', ':h'))
-      eq('//server/share/', fnamemodify('//server/share/foo', ':h'))
-
-      eq([[//foo/C$]], fnamemodify([[\\foo\C$]], ':h'))
-      eq([[//foo/C$/]], fnamemodify([[\\foo\C$\]], ':h'))
-      eq([[//foo/C$/]], fnamemodify([[\\foo\C$\bar]], ':h'))
-      eq([[//foo/C$/]], fnamemodify([[\\foo\C$\bar]], ':h:h'))
-      eq([[//foo/C$/]], fnamemodify([[//foo\C$/bar]], ':h'))
-      -- `C$` is a share name, not a file name
-      eq('', fnamemodify('//foo/C$/bar', ':h:t'))
-
-      eq('C:', fnamemodify('C:foo', ':h'))
-      eq('C:/', fnamemodify('C:/foo', ':h'))
-
-      eq('//?/C:/', fnamemodify('//?/C:/', ':h'))
-      eq('//?/C:/', fnamemodify('//?/C:/foo', ':h'))
-      eq(
-        '//?/Volume{b75e2c83-0000-0000-0000-602f00000000}/',
-        fnamemodify('//?/Volume{b75e2c83-0000-0000-0000-602f00000000}/foo', ':h')
-      )
-      eq(
-        '//?/Volume{b75e2c83-0000-0000-0000-602f00000000}/',
-        fnamemodify('///?/Volume{b75e2c83-0000-0000-0000-602f00000000}/foo', ':h')
-      )
-      eq('//?/UNC/server', fnamemodify('//?/UNC/server', ':h'))
-      eq('//?/UNC/server/share', fnamemodify('//?/UNC/server/share', ':h'))
-      eq('//?/UNC/server/share/', fnamemodify('//?/UNC/server/share/foo', ':h'))
-
-      -- relative "./" and ".\" prefixes
-      eq('./path/to', fnamemodify('./path/to/hello.txt', ':h'))
-      eq('./path', fnamemodify('./path/to/hello.txt', ':h:h'))
-      eq('./path/to', fnamemodify([[.\path\to\hello.txt]], ':h'))
-    end
+    eq('//', fnamemodify('//', ':h'))
+    eq('//', fnamemodify('//foo', ':h'))
+    eq('//foo', fnamemodify('//foo/bar', ':h'))
+    eq('//foo', fnamemodify('//foo///bar', ':h'))
   end)
 
   it(':t', function()
@@ -214,7 +149,7 @@ describe('fnamemodify()', function()
 
     command(([[let $HOME='%s/']]):format(cwd)) -- a trailing slash
     -- `init_home` calls `os_realpath` on Unix, which removes the trailing slash
-    eq(is_os('win') and full_path or '~/foo', fnamemodify(full_path, ':~'))
+    eq('~/foo', fnamemodify(full_path, ':~'))
   end)
 
   it('regex replacements', function()
@@ -225,12 +160,7 @@ describe('fnamemodify()', function()
   it('shell escape', function()
     local expected
 
-    if is_os('win') then
-      -- we expand with double-quotes on Windows
-      expected = [["hello there! quote ' newline]] .. '\n' .. [["]]
-    else
-      expected = [['hello there! quote '\'' newline]] .. '\n' .. [[']]
-    end
+    expected = [['hello there! quote '\'' newline]] .. '\n' .. [[']]
 
     eq(expected, fnamemodify("hello there! quote ' newline\n", ':S'))
   end)

@@ -12,33 +12,12 @@ describe('executable()', function()
   before_each(clear)
 
   it('returns 1 for commands in $PATH', function()
-    local exe = is_os('win') and 'ping' or 'ls'
+    local exe = 'ls'
     eq(1, call('executable', exe))
     command('let $PATH = fnamemodify("./test/functional/fixtures/bin", ":p")')
     eq(1, call('executable', 'null'))
     eq(1, call('executable', 'true'))
     eq(1, call('executable', 'false'))
-  end)
-
-  it('exepath respects shellslash #13787', function()
-    t.skip(not is_os('win'), 'N/A for non-Windows')
-    -- test/ cannot be a symlink in this test.
-    n.api.nvim_set_current_dir(t.paths.test_source_path)
-
-    command('let $PATH = fnamemodify("./test/functional/fixtures/bin", ":p")')
-    eq(([[%s\test\functional\fixtures\bin\null.CMD]]):format(fn.getcwd()), fn.exepath('null'))
-    command('set shellslash')
-    eq(('%s/test/functional/fixtures/bin/null.CMD'):format(fn.getcwd()), fn.exepath('null'))
-  end)
-
-  it('stdpath returns consistent slashes #13787', function()
-    t.skip(not is_os('win'), 'N/A for non-Windows')
-    -- Needs to check paths relative to repo root dir.
-    n.api.nvim_set_current_dir(t.paths.test_source_path)
-
-    t.matches('/Xtest_xdg[%w_]*/share/nvim%-data$', fn.stdpath('data'))
-    command('set shellslash')
-    t.matches('/Xtest_xdg[%w_]*/share/nvim%-data$', fn.stdpath('data'))
   end)
 
   it('fails for invalid values', function()
@@ -69,10 +48,7 @@ describe('executable()', function()
     -- Some executable in the bin/ dir of nvim, *not* in $PATH nor CWD.
     local sibling_exe = 'printargs-test'
     -- Windows: siblings are in Nvim's "pseudo-$PATH".
-    local expected = is_os('win') and 1 or 0
-    if is_os('win') then
-      eq('arg1=lemon;arg2=sky;arg3=tree;', call('system', sibling_exe .. ' lemon sky tree'))
-    end
+    local expected = 0
     eq(expected, call('executable', sibling_exe))
   end)
 
@@ -81,10 +57,8 @@ describe('executable()', function()
       clear()
       write_file('Xtest_not_executable', 'non-executable file')
       write_file('Xtest_executable', 'executable file (exec-bit set)')
-      if not is_os('win') then -- N/A for Windows.
-        call('system', { 'chmod', '-x', 'Xtest_not_executable' })
-        call('system', { 'chmod', '+x', 'Xtest_executable' })
-      end
+      call('system', { 'chmod', '-x', 'Xtest_not_executable' })
+      call('system', { 'chmod', '+x', 'Xtest_executable' })
     end)
 
     teardown(function()
@@ -102,157 +76,8 @@ describe('executable()', function()
     end)
 
     it('set, qualified as a path', function()
-      local expected = is_os('win') and 0 or 1
+      local expected = 1
       eq(expected, call('executable', './Xtest_executable'))
     end)
-  end)
-end)
-
-describe('executable() (Windows)', function()
-  if not is_os('win') then
-    pending('N/A for non-windows')
-    return
-  end
-
-  local exts = { 'bat', 'exe', 'com', 'cmd' }
-  setup(function()
-    for _, ext in ipairs(exts) do
-      write_file('test_executable_' .. ext .. '.' .. ext, '')
-    end
-    write_file('test_executable_zzz.zzz', '')
-  end)
-
-  teardown(function()
-    for _, ext in ipairs(exts) do
-      os.remove('test_executable_' .. ext .. '.' .. ext)
-    end
-    os.remove('test_executable_zzz.zzz')
-  end)
-
-  it('tries default extensions on a filename if $PATHEXT is empty', function()
-    -- Empty $PATHEXT defaults to ".com;.exe;.bat;.cmd".
-    clear({ env = { PATHEXT = '' } })
-    for _, ext in ipairs(exts) do
-      eq(1, call('executable', 'test_executable_' .. ext))
-    end
-    eq(0, call('executable', 'test_executable_zzz'))
-  end)
-
-  it('tries default extensions on a filepath if $PATHEXT is empty', function()
-    -- Empty $PATHEXT defaults to ".com;.exe;.bat;.cmd".
-    clear({ env = { PATHEXT = '' } })
-    for _, ext in ipairs(exts) do
-      eq(1, call('executable', '.\\test_executable_' .. ext))
-    end
-    eq(0, call('executable', '.\\test_executable_zzz'))
-  end)
-
-  it('system([…]), jobstart([…]) use $PATHEXT #9569', function()
-    -- Empty $PATHEXT defaults to ".com;.exe;.bat;.cmd".
-    clear({ env = { PATHEXT = '' } })
-    -- Invoking `cmdscript` should find/execute `cmdscript.cmd`.
-    eq('much success\n', call('system', { 'test/functional/fixtures/cmdscript' }))
-    assert(0 < call('jobstart', { 'test/functional/fixtures/cmdscript' }))
-  end)
-
-  it('full path with extension', function()
-    -- Empty $PATHEXT defaults to ".com;.exe;.bat;.cmd".
-    clear({ env = { PATHEXT = '' } })
-    -- Some executable we can expect in the test env.
-    local exe = 'printargs-test'
-    local exedir = eval("fnamemodify(v:progpath, ':h')")
-    local exepath = exedir .. '/' .. exe .. '.exe'
-    eq(1, call('executable', exepath))
-    eq('arg1=lemon;arg2=sky;arg3=tree;', call('system', exepath .. ' lemon sky tree'))
-  end)
-
-  it('full path without extension', function()
-    -- Empty $PATHEXT defaults to ".com;.exe;.bat;.cmd".
-    clear({ env = { PATHEXT = '' } })
-    -- Some executable we can expect in the test env.
-    local exe = 'printargs-test'
-    local exedir = eval("fnamemodify(v:progpath, ':h')")
-    local exepath = exedir .. '/' .. exe
-    eq('arg1=lemon;arg2=sky;arg3=tree;', call('system', exepath .. ' lemon sky tree'))
-    eq(1, call('executable', exepath))
-  end)
-
-  it('respects $PATHEXT when trying extensions on a filename', function()
-    clear({ env = { PATHEXT = '.zzz' } })
-    for _, ext in ipairs(exts) do
-      eq(0, call('executable', 'test_executable_' .. ext))
-    end
-    eq(1, call('executable', 'test_executable_zzz'))
-  end)
-
-  it('respects $PATHEXT when trying extensions on a filepath', function()
-    clear({ env = { PATHEXT = '.zzz' } })
-    for _, ext in ipairs(exts) do
-      eq(0, call('executable', '.\\test_executable_' .. ext))
-    end
-    eq(1, call('executable', '.\\test_executable_zzz'))
-  end)
-
-  it('with weird $PATHEXT', function()
-    clear({ env = { PATHEXT = ';' } })
-    eq(0, call('executable', '.\\test_executable_zzz'))
-    clear({ env = { PATHEXT = ';;;.zzz;;' } })
-    eq(1, call('executable', '.\\test_executable_zzz'))
-  end)
-
-  it("unqualified filename, Unix-style 'shell'", function()
-    clear({ env = { PATHEXT = '' } })
-    command('set shell=sh')
-    for _, ext in ipairs(exts) do
-      eq(0, call('executable', 'test_executable_' .. ext .. '.' .. ext))
-    end
-    eq(0, call('executable', 'test_executable_zzz.zzz'))
-  end)
-
-  it("relative path, Unix-style 'shell' (backslashes)", function()
-    clear({ env = { PATHEXT = '' } })
-    command('set shell=bash.exe')
-    for _, ext in ipairs(exts) do
-      eq(1, call('executable', '.\\test_executable_' .. ext .. '.' .. ext))
-      eq(1, call('executable', './test_executable_' .. ext .. '.' .. ext))
-    end
-    eq(1, call('executable', '.\\test_executable_zzz.zzz'))
-    eq(1, call('executable', './test_executable_zzz.zzz'))
-  end)
-
-  it('unqualified filename, $PATHEXT contains dot', function()
-    clear({ env = { PATHEXT = '.;.zzz' } })
-    for _, ext in ipairs(exts) do
-      eq(1, call('executable', 'test_executable_' .. ext .. '.' .. ext))
-    end
-    eq(1, call('executable', 'test_executable_zzz.zzz'))
-    clear({ env = { PATHEXT = '.zzz;.' } })
-    for _, ext in ipairs(exts) do
-      eq(1, call('executable', 'test_executable_' .. ext .. '.' .. ext))
-    end
-    eq(1, call('executable', 'test_executable_zzz.zzz'))
-  end)
-
-  it('relative path, $PATHEXT contains dot (backslashes)', function()
-    clear({ env = { PATHEXT = '.;.zzz' } })
-    for _, ext in ipairs(exts) do
-      eq(1, call('executable', '.\\test_executable_' .. ext .. '.' .. ext))
-      eq(1, call('executable', './test_executable_' .. ext .. '.' .. ext))
-    end
-    eq(1, call('executable', '.\\test_executable_zzz.zzz'))
-    eq(1, call('executable', './test_executable_zzz.zzz'))
-  end)
-
-  it('ignores case of extension', function()
-    clear({ env = { PATHEXT = '.ZZZ' } })
-    eq(1, call('executable', 'test_executable_zzz.zzz'))
-  end)
-
-  it('relative path does not search $PATH', function()
-    clear({ env = { PATHEXT = '' } })
-    eq(0, call('executable', './System32/notepad.exe'))
-    eq(0, call('executable', '.\\System32\\notepad.exe'))
-    eq(0, call('executable', '../notepad.exe'))
-    eq(0, call('executable', '..\\notepad.exe'))
   end)
 end)

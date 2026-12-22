@@ -62,12 +62,6 @@ describe(':edit term://*', function()
     scr:expect(exp_screen)
     eq(sb, api.nvim_get_option_value('scrollback', { buf = 0 }))
     local lines = api.nvim_buf_get_lines(0, 0, -1, true)
-    if t.is_os('win') then
-      -- ConPTY may pad lines with spaces.
-      lines = vim.tbl_map(function(line)
-        return (line:gsub(' +$', ''))
-      end, lines)
-    end
     eq(true, #lines < rep)
     eq(vim.list_slice(bufcontents, #bufcontents - #lines + 1), lines)
   end)

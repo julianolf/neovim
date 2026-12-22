@@ -278,29 +278,16 @@ describe(':confirm command dialog', function()
       {6:(Y)es, [N]o: }^                                                              |
     ]])
     feed('Y')
-    if is_os('win') then
-      screen:expect([[
-        foobar                                                                     |
-        {1:~                                                                          }|
-        {3:                                                                           }|
-        :confirm w                                                                 |
-        {6:'readonly' option is set for "Xconfirm_write_ro".}                          |
-        {6:Do you wish to write anyway?}                                               |
-        "Xconfirm_write_ro" [unix] 1L, 7B written                                  |
-        {6:Press ENTER or type command to continue}^                                    |
-      ]])
-    else
-      screen:expect([[
-        foobar                                                                     |
-        {1:~                                                                          }|
-        {3:                                                                           }|
-        :confirm w                                                                 |
-        {6:'readonly' option is set for "Xconfirm_write_ro".}                          |
-        {6:Do you wish to write anyway?}                                               |
-        "Xconfirm_write_ro" 1L, 7B written                                         |
-        {6:Press ENTER or type command to continue}^                                    |
-      ]])
-    end
+    screen:expect([[
+      foobar                                                                     |
+      {1:~                                                                          }|
+      {3:                                                                           }|
+      :confirm w                                                                 |
+      {6:'readonly' option is set for "Xconfirm_write_ro".}                          |
+      {6:Do you wish to write anyway?}                                               |
+      "Xconfirm_write_ro" 1L, 7B written                                         |
+      {6:Press ENTER or type command to continue}^                                    |
+    ]])
     eq('foobar\n', read_file('Xconfirm_write_ro'))
     feed('<CR>') -- suppress hit-enter prompt
 
@@ -318,29 +305,16 @@ describe(':confirm command dialog', function()
       {6:(Y)es, [N]o: }^                                                              |
     ]])
     feed('Y')
-    if is_os('win') then
-      screen:expect([[
-        foobar                                                                     |
-        {3:                                                                           }|
-        :set noro | silent undo | confirm w                                        |
-        {6:File permissions of "Xconfirm_write_ro" are read-only.}                     |
-        {6:It may still be possible to write it.}                                      |
-        {6:Do you wish to try?}                                                        |
-        "Xconfirm_write_ro" [unix] 1L, 4B written                                  |
-        {6:Press ENTER or type command to continue}^                                    |
-      ]])
-    else
-      screen:expect([[
-        foobar                                                                     |
-        {3:                                                                           }|
-        :set noro | silent undo | confirm w                                        |
-        {6:File permissions of "Xconfirm_write_ro" are read-only.}                     |
-        {6:It may still be possible to write it.}                                      |
-        {6:Do you wish to try?}                                                        |
-        "Xconfirm_write_ro" 1L, 4B written                                         |
-        {6:Press ENTER or type command to continue}^                                    |
-      ]])
-    end
+    screen:expect([[
+      foobar                                                                     |
+      {3:                                                                           }|
+      :set noro | silent undo | confirm w                                        |
+      {6:File permissions of "Xconfirm_write_ro" are read-only.}                     |
+      {6:It may still be possible to write it.}                                      |
+      {6:Do you wish to try?}                                                        |
+      "Xconfirm_write_ro" 1L, 4B written                                         |
+      {6:Press ENTER or type command to continue}^                                    |
+    ]])
     eq('foo\n', read_file('Xconfirm_write_ro'))
 
     os.remove('Xconfirm_write_ro')
@@ -393,29 +367,16 @@ describe(':confirm command dialog', function()
       {6:(Y)es, [N]o: }^                                                              |
     ]])
     feed('Y')
-    if is_os('win') then
-      screen:expect([[
-        a                                                                          |
-        b                                                                          |
-        c                                                                          |
-        {3:                                                                           }|
-        :confirm 2,3w                                                              |
-        {6:Write partial file?}                                                        |
-        "Xwrite_partial" [New][unix] 2L, 4B written                                |
-        {6:Press ENTER or type command to continue}^                                    |
-      ]])
-    else
-      screen:expect([[
-        a                                                                          |
-        b                                                                          |
-        c                                                                          |
-        {3:                                                                           }|
-        :confirm 2,3w                                                              |
-        {6:Write partial file?}                                                        |
-        "Xwrite_partial" [New] 2L, 4B written                                      |
-        {6:Press ENTER or type command to continue}^                                    |
-      ]])
-    end
+    screen:expect([[
+      a                                                                          |
+      b                                                                          |
+      c                                                                          |
+      {3:                                                                           }|
+      :confirm 2,3w                                                              |
+      {6:Write partial file?}                                                        |
+      "Xwrite_partial" [New] 2L, 4B written                                      |
+      {6:Press ENTER or type command to continue}^                                    |
+    ]])
     eq('b\nc\n', read_file('Xwrite_partial'))
 
     os.remove('Xwrite_partial')

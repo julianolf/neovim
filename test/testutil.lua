@@ -47,21 +47,7 @@ end
 --- @param obj T
 --- @return T|nil
 function M.fix_slashes(obj)
-  if not M.is_os('win') then
-    return obj
-  end
-  if type(obj) == 'string' then
-    local ret = string.gsub(obj, '\\', '/')
-    return ret
-  elseif type(obj) == 'table' then
-    --- @cast obj table<any,any>
-    local ret = {} --- @type table<any,any>
-    for k, v in pairs(obj) do
-      ret[k] = M.fix_slashes(v)
-    end
-    return ret
-  end
-  assert(false, 'expected string or table of strings, got ' .. type(obj))
+  return obj
 end
 
 --- @param ... string|string[]
@@ -428,19 +414,26 @@ end
 
 local sysname = uv.os_uname().sysname:lower()
 
---- @param s 'win'|'mac'|'linux'|'freebsd'|'openbsd'|'bsd'
+--- @param s 'mac'|'linux'|'freebsd'|'netbsd'|'openbsd'|'bsd'
 --- @return boolean
 function M.is_os(s)
   if
-    not (s == 'win' or s == 'mac' or s == 'linux' or s == 'freebsd' or s == 'openbsd' or s == 'bsd')
+    not (
+      s == 'mac'
+      or s == 'linux'
+      or s == 'freebsd'
+      or s == 'netbsd'
+      or s == 'openbsd'
+      or s == 'bsd'
+    )
   then
     error('unknown platform: ' .. tostring(s))
   end
   return not not (
-    (s == 'win' and (sysname:find('windows') or sysname:find('mingw')))
-    or (s == 'mac' and sysname == 'darwin')
+    (s == 'mac' and sysname == 'darwin')
     or (s == 'linux' and sysname == 'linux')
     or (s == 'freebsd' and sysname == 'freebsd')
+    or (s == 'netbsd' and sysname == 'netbsd')
     or (s == 'openbsd' and sysname == 'openbsd')
     or (s == 'bsd' and sysname:find('bsd'))
   )
@@ -471,11 +464,7 @@ local function get_tmpname()
 
   local fname = os.tmpname()
 
-  if M.is_os('win') and fname:sub(1, 2) == '\\s' then
-    -- In Windows tmpname() returns a filename starting with
-    -- special sequence \s, prepend $TEMP path
-    return tmpdir .. fname
-  elseif M.is_os('mac') and fname:match('^/tmp') then
+  if M.is_os('mac') and fname:match('^/tmp') then
     -- In OS X /tmp links to /private/tmp
     return '/private' .. fname
   end

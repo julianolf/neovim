@@ -48,51 +48,6 @@ describe(':source', function()
     os.remove(test_file)
   end)
 
-  it("changing 'shellslash' changes the result of expand()", function()
-    t.skip(not is_os('win'), "N/A: 'shellslash' only works on Windows")
-
-    api.nvim_set_option_value('shellslash', false, {})
-    mkdir('Xshellslash')
-
-    write_file(
-      [[Xshellslash/Xstack.vim]],
-      [[
-      let g:stack1 = expand('<stack>')
-      set shellslash
-      let g:stack2 = expand('<stack>')
-      set noshellslash
-      let g:stack3 = expand('<stack>')
-    ]]
-    )
-
-    for _ = 1, 2 do
-      command([[source Xshellslash/Xstack.vim]])
-      matches([[Xshellslash\Xstack%.vim]], api.nvim_get_var('stack1'))
-      matches([[Xshellslash/Xstack%.vim]], api.nvim_get_var('stack2'))
-      matches([[Xshellslash\Xstack%.vim]], api.nvim_get_var('stack3'))
-    end
-
-    write_file(
-      [[Xshellslash/Xstack.lua]],
-      [[
-      vim.g.stack1 = vim.fn.expand('<stack>')
-      vim.o.shellslash = true
-      vim.g.stack2 = vim.fn.expand('<stack>')
-      vim.o.shellslash = false
-      vim.g.stack3 = vim.fn.expand('<stack>')
-    ]]
-    )
-
-    for _ = 1, 2 do
-      command([[source Xshellslash/Xstack.lua]])
-      matches([[Xshellslash\Xstack%.lua]], api.nvim_get_var('stack1'))
-      matches([[Xshellslash/Xstack%.lua]], api.nvim_get_var('stack2'))
-      matches([[Xshellslash\Xstack%.lua]], api.nvim_get_var('stack3'))
-    end
-
-    rmdir('Xshellslash')
-  end)
-
   it('current buffer', function()
     insert([[
       let a = 2

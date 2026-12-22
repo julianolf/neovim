@@ -356,7 +356,6 @@ describe('nvim.zip', function()
   -- and entry paths must always reach it as literal text.
   describe('backend arguments', function()
     it('reads entry selectors literally', function()
-      t.skip(t.is_os('win'), 'N/A: archive contains backslashes in entry paths')
       local archive = stage(fixtures, 'testa.zip', 'special.zip')
       clear_zip()
 
@@ -374,7 +373,6 @@ describe('nvim.zip', function()
     end)
 
     it('runs the backend when the cwd is its directory', function()
-      t.skip(t.is_os('win'), 'N/A: Windows searches the cwd before $PATH')
       local archive = stage(fixtures, 'browser.zip')
       local bin = vim.fs.joinpath(assert(vim.uv.fs_realpath(root)), 'bin')
       t.mkdir(bin)
@@ -398,7 +396,6 @@ describe('nvim.zip', function()
     end)
 
     it('treats archive glob characters literally', function()
-      t.skip(t.is_os('win'), 'N/A: Windows filenames cannot contain these characters')
       local archive = stage(fixtures, 'browser.zip', 'archive::[*?].zip')
       -- Would be matched instead of the archive above if the name were globbed.
       stage(fixtures, 'test.zip', 'archivex.zip')
@@ -419,7 +416,6 @@ describe('nvim.zip', function()
     end)
 
     it('lists and opens entries with difficult names', function()
-      t.skip(t.is_os('win'), 'N/A: Windows filenames cannot contain these characters')
       local archive = browse()
 
       -- "star*" and "-dash" are the glob and option cases; the rest are shell

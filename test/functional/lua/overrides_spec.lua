@@ -154,7 +154,7 @@ describe('print', function()
         print('very slow')
         vim.api.nvim_command('sleep 1m') -- force deferred event processing
       end
-    end, (is_os('win') and 'timeout 1') or 'sleep 0.1')
+    end, 'sleep 0.1')
     eq('very slow\nvery fast', exec_capture('lua test()'))
   end)
 

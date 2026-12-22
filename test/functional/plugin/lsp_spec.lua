@@ -88,9 +88,6 @@ local function verify_single_notification(notification_cb)
 end
 
 -- TODO(justinmk): hangs on Windows https://github.com/neovim/neovim/pull/11837
-if skip(is_os('win')) then
-  return
-end
 
 describe('LSP', function()
   before_each(function()
@@ -3421,7 +3418,7 @@ describe('LSP', function()
     end)
 
     it('can connect to lsp server via pipe or domain_socket', function()
-      local tmpfile = is_os('win') and '\\\\.\\\\pipe\\pipe.test' or tmpname(false)
+      local tmpfile = tmpname(false)
       local result = exec_lua(function()
         local uv = vim.uv
         local server = assert(uv.new_pipe(false))
@@ -4279,7 +4276,6 @@ describe('LSP', function()
         ),
         function()
           if watchfunc == 'inotify' then
-            skip(is_os('win'), 'not supported on windows')
             skip(is_os('mac'), 'flaky test on mac')
             skip(
               not is_ci() and fn.executable('inotifywait') == 0,
@@ -4797,7 +4793,7 @@ describe('LSP', function()
         end)
       end
 
-      eq(is_os('mac') or is_os('win'), check_registered(nil)) -- start{_client}() defaults to make_client_capabilities().
+      eq(is_os('mac'), check_registered(nil)) -- start{_client}() defaults to make_client_capabilities().
       eq(
         false,
         check_registered({

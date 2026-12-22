@@ -5,10 +5,6 @@ local tt = require('test.functional.testterm')
 local describe, it, before_each, after_each = t.describe, t.it, t.before_each, t.after_each
 local ok = t.ok
 
-if t.skip(t.is_os('win')) then
-  return
-end
-
 describe('api', function()
   local screen
   local socket_name = './Xtest_functional_api.sock'

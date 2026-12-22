@@ -2617,7 +2617,7 @@ end)
 
 describe('plugin/shada.vim', function()
   local epoch = os.date('%Y-%m-%dT%H:%M:%S', 0)
-  local eol = t.is_os('win') and '\r\n' or '\n'
+  local eol = '\n'
   before_each(function()
     -- Note: reset() is called explicitly in each test.
     os.remove(fname)

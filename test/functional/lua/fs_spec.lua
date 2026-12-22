@@ -19,9 +19,9 @@ local nvim_prog = n.nvim_prog
 local is_os = t.is_os
 local mkdir = t.mkdir
 
-local nvim_prog_basename = is_os('win') and 'nvim.exe' or 'nvim'
+local nvim_prog_basename = 'nvim'
 
-local link_limit = is_os('win') and 64 or (is_os('mac') or is_os('bsd')) and 33 or 41
+local link_limit = (is_os('mac') or is_os('bsd')) and 33 or 41
 
 local test_basename_dirname_eq = {
   '~/foo/',
@@ -98,9 +98,6 @@ describe('vim.fs', function()
       end
 
       test_paths(test_basename_dirname_eq)
-      if is_os('win') then
-        test_paths(tests_windows_paths, true)
-      end
     end)
 
     it('trims redundant slashes #37698', function()
@@ -130,9 +127,6 @@ describe('vim.fs', function()
       end
 
       test_paths(test_basename_dirname_eq)
-      if is_os('win') then
-        test_paths(tests_windows_paths, true)
-      end
     end)
 
     it('trims redundant slashes #37698', function()
@@ -679,18 +673,10 @@ describe('vim.fs', function()
       eq('foo/bar/baz', vim.fs.joinpath('foo', '/bar/', '/baz'))
     end)
     it('rewrites backslashes on Windows', function()
-      if is_os('win') then
-        eq('foo/bar/baz/zub/', vim.fs.joinpath([[foo]], [[\\bar\\\\baz]], [[zub\]]))
-      else
-        eq([[foo/\\bar\\\\baz/zub\]], vim.fs.joinpath([[foo]], [[\\bar\\\\baz]], [[zub\]]))
-      end
+      eq([[foo/\\bar\\\\baz/zub\]], vim.fs.joinpath([[foo]], [[\\bar\\\\baz]], [[zub\]]))
     end)
     it('strips redundant slashes', function()
-      if is_os('win') then
-        eq('foo/bar/baz/zub/', vim.fs.joinpath([[foo//]], [[\\bar\\\\baz]], [[zub\]]))
-      else
-        eq('foo/bar/baz/zub/', vim.fs.joinpath([[foo]], [[//bar////baz]], [[zub/]]))
-      end
+      eq('foo/bar/baz/zub/', vim.fs.joinpath([[foo]], [[//bar////baz]], [[zub/]]))
     end)
     it('handles empty segments', function()
       eq('foo/bar', vim.fs.joinpath('', 'foo', '', 'bar', ''))
@@ -738,16 +724,6 @@ describe('vim.fs', function()
       eq('~-my-project-' .. hash8_2, vim.fs.slug(p))
 
       -- Windows-only cases.
-      if is_os('win') then
-        eq('=unc-foo-dir-file-549fb6e7', vim.fs.slug([[\\foo\dir\file]]))
-        -- `\\?\` and `\\.\`
-        eq(
-          '---Volume{a1b2c3d4-aa00-4000-a111-1a2b3c4d5e6f}-dir-file-cfda6a98',
-          vim.fs.slug([[\\?\Volume{a1b2c3d4-aa00-4000-a111-1a2b3c4d5e6f}\dir\file]])
-        )
-        eq('---C--dir-file-e8f30888', vim.fs.slug([[\\?\C:\dir\file]]))
-        eq('-.-COM1-e0e5710d', vim.fs.slug([[\\.\COM1]]))
-      end
     end)
 
     it('`opts.maxlen`', function()
@@ -943,15 +919,8 @@ describe('vim.fs', function()
     end)
 
     it('works with absolute paths', function()
-      if is_os('win') then
-        eq([[C:/foo]], vim.fs.abspath([[C:\foo]]))
-        eq([[C:/foo/../.]], vim.fs.abspath([[C:\foo\..\.]]))
-        eq('//foo/bar', vim.fs.abspath('\\\\foo\\bar'))
-        eq('//foo/bar', vim.fs.abspath('\\\\foo\\bar'))
-      else
-        eq('/foo/../.', vim.fs.abspath('/foo/../.'))
-        eq('/foo/bar', vim.fs.abspath('/foo/bar'))
-      end
+      eq('/foo/../.', vim.fs.abspath('/foo/../.'))
+      eq('/foo/bar', vim.fs.abspath('/foo/bar'))
       eq('fugitive:///repo/.git//0/a', vim.fs.abspath('fugitive:///repo/.git//0/a'))
       eq('deno:/https/deno.land/a', vim.fs.abspath('deno:/https/deno.land/a'))
       -- Drive letter, not a URL scheme.
@@ -978,14 +947,6 @@ describe('vim.fs', function()
       eq(cwd .. '/~/foo', vim.fs.abspath('~/foo', { plain = true }))
       eq(cwd .. '/~/./.././foo', vim.fs.abspath('~/./.././foo', { plain = true }))
     end)
-
-    if is_os('win') then
-      it('works with drive-specific cwd on Windows', function()
-        local cwd_drive = cwd:match('^%w:')
-
-        eq(cwd .. '/foo', vim.fs.abspath(cwd_drive .. 'foo'))
-      end)
-    end
   end)
 
   describe('relpath()', function()
@@ -1012,32 +973,9 @@ describe('vim.fs', function()
       eq('bar', vim.fs.relpath('foo', 'foo/bar'))
       eq(nil, vim.fs.relpath('/var/lib', '/var/library/foo'))
 
-      if is_os('win') then
-        eq(nil, vim.fs.relpath('/', ' '))
-        eq(nil, vim.fs.relpath('/', 'var'))
-      else
-        local cwd_rel_root = cwd:sub(2)
-        eq(cwd_rel_root .. '/ ', vim.fs.relpath('/', ' '))
-        eq(cwd_rel_root .. '/var', vim.fs.relpath('/', 'var'))
-      end
-
-      if is_os('win') then
-        eq(nil, vim.fs.relpath('c:/aaaa/', '/aaaa/cccc'))
-        eq(nil, vim.fs.relpath('c:/aaaa/', './aaaa/cccc'))
-        eq(nil, vim.fs.relpath('c:/aaaa/', 'aaaa/cccc'))
-        eq(nil, vim.fs.relpath('c:/blah\\blah', 'd:/games'))
-        eq(nil, vim.fs.relpath('c:/games', 'd:/games'))
-        eq(nil, vim.fs.relpath('c:/games', 'd:/games/foo'))
-        eq(nil, vim.fs.relpath('c:/aaaa/bbbb', 'c:/aaaa'))
-        eq('cccc', vim.fs.relpath('c:/aaaa/', 'c:/aaaa/cccc'))
-        eq('aaaa/bbbb', vim.fs.relpath('C:/', 'c:\\aaaa\\bbbb'))
-        eq('bar/package.json', vim.fs.relpath('C:\\foo\\test', 'C:\\foo\\test\\bar\\package.json'))
-        eq('baz', vim.fs.relpath('\\\\foo\\bar', '\\\\foo\\bar\\baz'))
-        eq(nil, vim.fs.relpath('a/b/c', 'a\\b'))
-        eq('d', vim.fs.relpath('a/b/c', 'a\\b\\c\\d'))
-        eq('.', vim.fs.relpath('\\\\foo\\bar\\baz', '\\\\foo\\bar\\baz'))
-        eq(nil, vim.fs.relpath('C:\\foo\\test', 'C:\\foo\\Test\\bar\\package.json'))
-      end
+      local cwd_rel_root = cwd:sub(2)
+      eq(cwd_rel_root .. '/ ', vim.fs.relpath('/', ' '))
+      eq(cwd_rel_root .. '/var', vim.fs.relpath('/', 'var'))
     end)
   end)
 

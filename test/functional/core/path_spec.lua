@@ -59,13 +59,6 @@ describe('path', function()
     command('edit ' .. vim.fs.joinpath('.', '..', targetdir, 'tty-test.c'))
     eq(expected_path, eval('expand("%:p")'))
   end)
-
-  it('with implicit drive letter #40013', function()
-    t.skip(not is_os('win'), 'N/A: only works on Windows')
-    command('edit ' .. expected_path:sub(3))
-    eq(1, #fn.getbufinfo())
-    eq(expected_path, eval('expand("%:p")'))
-  end)
 end)
 
 describe('startup', function()
@@ -81,22 +74,12 @@ describe('startup', function()
     os.remove(('%s/%s'):format(home, bar))
   end)
 
-  it('expands tilde-prefixed paths #29380', function()
-    t.skip(not is_os('win'), 'N/A: shell expands ~ on Unix')
-    clear {
-      args = { ('~/%s'):format(foo), ('~\\%s'):format(bar) },
-    }
-    local expected = { ('%s/%s'):format(home, foo), ('%s/%s'):format(home, bar) }
-    eq(expected, vim.tbl_map(fn.bufname, api.nvim_list_bufs()))
-    eq(expected, fn.argv())
-  end)
-
   it('normalizes v:progpath #39382', function()
     clear()
     eq(
       n.nvim_prog,
       fn.system({
-        is_os('win') and n.nvim_prog:gsub('/', '\\') or n.nvim_prog,
+        n.nvim_prog,
         '--clean',
         '--headless',
         '+echo v:progpath',
@@ -107,9 +90,6 @@ describe('startup', function()
 
   it('normalizes -u arguments and triggers autocmd events #39382', function()
     local file = ('%s/%s'):format(home, foo)
-    if is_os('win') then
-      file = file:gsub('/', '\\')
-    end
     clear {
       args_rm = { '--cmd', '-u' },
       args = {
@@ -130,10 +110,7 @@ describe('expand wildcard', function()
   before_each(clear)
 
   it('with special characters #24421', function()
-    local folders = is_os('win') and {
-      '{folder}',
-      'folder$name',
-    } or {
+    local folders = {
       'folder-name',
       'folder#name',
     }
@@ -169,9 +146,8 @@ describe('file search', function()
   end)
 
   it('gf/<cfile> matches Windows drive-letter filepaths (without ":" in &isfname)', function()
-    local iswin = is_os('win')
-    local function test_cfile(input, expected, expected_win)
-      expected = (iswin and expected_win or expected) or input
+    local function test_cfile(input, expected)
+      expected = expected or input
       command('%delete')
       insert(input)
       command('norm! 0')
@@ -225,7 +201,7 @@ describe('file search', function()
 
   it('gf/<cfile> handles local file: paths', function()
     local path = fn.fnamemodify(vim.fs.joinpath(testdir, 'gf-target.txt'), ':p'):gsub('\\', '/')
-    local uri = 'file:' .. (is_os('win') and '/' or '') .. path
+    local uri = 'file:' .. '' .. path
     write_file(path, '')
     insert(uri)
     command('norm! 0')

@@ -105,7 +105,7 @@ describe('vim.ui', function()
 
   describe('open()', function()
     it('validation', function()
-      if is_os('win') or not is_ci('github') then
+      if not is_ci('github') then
         exec_lua [[vim.system = function() return { wait=function() return { code=3 } end } end]]
       end
       if not is_os('bsd') then

@@ -17,18 +17,7 @@ local is_os = t.is_os
 local is_ci = t.is_ci
 
 clear()
-if is_os('win') then
-  if is_ci('github') then
-    pending(
-      'Windows runners in Github Actions do not have a stable environment to estimate memory usage',
-      function() end
-    )
-    return
-  elseif eval("executable('wmic')") == 0 then
-    pending('missing "wmic" command', function() end)
-    return
-  end
-elseif eval("executable('ps')") == 0 then
+if eval("executable('ps')") == 0 then
   pending('missing "ps" command', function() end)
   return
 end
@@ -36,11 +25,7 @@ end
 local monitor_memory_usage = {
   memory_usage = function(self)
     local handle
-    if is_os('win') then
-      handle = io.popen('wmic process where processid=' .. self.pid .. ' get WorkingSetSize')
-    else
-      handle = io.popen('ps -o rss= -p ' .. self.pid)
-    end
+    handle = io.popen('ps -o rss= -p ' .. self.pid)
     return tonumber(handle:read('*a'):match('%d+'))
   end,
   op = function(self)

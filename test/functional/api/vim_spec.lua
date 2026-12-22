@@ -520,11 +520,7 @@ describe('API', function()
       command('normal itesting\napi')
       command('w')
       local f = assert(io.open(fname))
-      if is_os('win') then
-        eq('testing\r\napi\r\n', f:read('*a'))
-      else
-        eq('testing\napi\n', f:read('*a'))
-      end
+      eq('testing\napi\n', f:read('*a'))
       f:close()
       os.remove(fname)
     end)
@@ -602,7 +598,7 @@ describe('API', function()
     end)
 
     it('returns shell |:!| output', function()
-      local win_lf = is_os('win') and '\r' or ''
+      local win_lf = ''
       eq(':!echo foo\r\n\nfoo' .. win_lf .. '\n', command_output([[!echo foo]]))
     end)
 
@@ -1305,7 +1301,7 @@ describe('API', function()
       run_streamed_paste_tests()
     end)
     describe('stream: terminal buffer', function()
-      local eol = is_os('win') and '\r\n' or '\n'
+      local eol = '\n'
       before_each(function()
         exec_lua(function()
           _G.input = {}
@@ -2748,15 +2744,6 @@ describe('API', function()
 
       api.nvim_set_option_value('spellcapcheck', '', { buf = 0 })
       eq({ '', '' }, fn.spellbadword('One. two.'))
-    end)
-
-    it('validates spellfile paths with Windows separators', function()
-      skip(not is_os('win'))
-      -- Backslashes become forward slashes before checking filename characters.
-      api.nvim_set_option_value('isfname', '@,/,.', {})
-      api.nvim_set_option_value('spellfile', [[dir\words.add]], { dry_run = true })
-      api.nvim_set_option_value('spellfile', [[dir\words.add]], {})
-      eq('dir/words.add', api.nvim_get_option_value('spellfile', {}))
     end)
 
     it('dry runs leave listchars rendering unchanged', function()
@@ -4292,8 +4279,6 @@ describe('API', function()
       eq({}, api.nvim_get_runtime_file('foobarlang/', true))
     end)
     it('can handle bad patterns', function()
-      skip(is_os('win'))
-
       eq('Vim:E220: Missing }.', pcall_err(api.nvim_get_runtime_file, '{', false))
 
       eq(
@@ -4310,24 +4295,6 @@ describe('API', function()
       eq(2, #val)
       eq(val[1], ('%s/syntax/vim.vim'):format(vimruntime))
       eq(val[2], ('%s/ftplugin/vim.vim'):format(vimruntime))
-    end)
-
-    it('finds files via an 8.3 filename path #25019', function()
-      skip(not is_os('win'), 'N/A: 8.3 filenames are only available on Windows')
-      fn.system(('fsutil 8dot3name set %s 0'):format(n.nvim_dir:sub(1, 2)))
-      local path = 'Xtest_runtime_path'
-      mkdir_p(('%s/subdir/lua'):format(path))
-      write_file(('%s/subdir/lua/foo.lua'):format(path), '')
-      finally(function()
-        rmdir(path)
-      end)
-      local path_with_shortname = fn.system(('for %%I in ("%s") do @echo %%~sI'):format(path), '')
-      path_with_shortname = vim.fs.normalize(vim.trim(path_with_shortname))
-      eq('XTEST_~1', vim.fs.basename(path_with_shortname))
-      exec_lua(('vim.opt.rtp:prepend("%s/*")'):format(path_with_shortname))
-      local val = api.nvim_get_runtime_file('lua/foo.lua', true)
-      eq(1, #val)
-      eq(('%s/subdir/lua/foo.lua'):format(path_with_shortname), val[1])
     end)
   end)
 

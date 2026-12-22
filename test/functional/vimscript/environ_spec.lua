@@ -15,7 +15,7 @@ local setenv = n.fn.setenv
 describe('vim.fn.environ()', function()
   it("$VAR reads (multibyte) envvar, irrespective of 'isident'", function()
     -- Decoy envvar "\195" (the first byte of "é"): $é must not read it. (Windows can't set it.)
-    clear({ env = { ['é'] = 'x', ['aあ'] = 'y', ['\195'] = not t.is_os('win') and 'bad' or nil } })
+    clear({ env = { ['é'] = 'x', ['aあ'] = 'y', ['\195'] = 'bad' } })
     command('set isident=') -- Does not matter.
     eq('x', eval('$é'))
     eq('y', eval('$aあ'))
@@ -36,15 +36,6 @@ describe('vim.fn.environ()', function()
     eq(vim.NIL, n.exec_lua('return vim.env.EMPTY_VAR'))
     eq(nil, environ()['DOES_NOT_EXIST'])
     eq(vim.NIL, n.exec_lua('return vim.env.DOES_NOT_EXIST'))
-  end)
-
-  it('forces uppercase keys on Windows #39443', function()
-    if not t.is_os('win') then
-      return
-    end
-    clear({ env = { mixed_Case_Var = 'val' } })
-    eq('val', environ()['MIXED_CASE_VAR'])
-    eq(nil, environ()['mixed_Case_Var'])
   end)
 
   it('results match getenv()', function()

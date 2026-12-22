@@ -39,11 +39,7 @@ describe(':write', function()
   it('&backupcopy=auto preserves symlinks', function()
     command('set backupcopy=auto')
     write_file('Xtest_bkc_file.txt', 'content0')
-    if is_os('win') then
-      command('silent !mklink Xtest_bkc_link.txt Xtest_bkc_file.txt')
-    else
-      command('silent !ln -s Xtest_bkc_file.txt Xtest_bkc_link.txt')
-    end
+    command('silent !ln -s Xtest_bkc_file.txt Xtest_bkc_link.txt')
     if eval('v:shell_error') ~= 0 then
       pending('Cannot create symlink')
     end
@@ -59,11 +55,7 @@ describe(':write', function()
   it('&backupcopy=no replaces symlink with new file', function()
     command('set backupcopy=no')
     write_file('Xtest_bkc_file.txt', 'content0')
-    if is_os('win') then
-      command('silent !mklink Xtest_bkc_link.txt Xtest_bkc_file.txt')
-    else
-      command('silent !ln -s Xtest_bkc_file.txt Xtest_bkc_link.txt')
-    end
+    command('silent !ln -s Xtest_bkc_file.txt Xtest_bkc_link.txt')
     if eval('v:shell_error') ~= 0 then
       pending('Cannot create symlink')
     end
@@ -77,8 +69,7 @@ describe(':write', function()
   end)
 
   it('appends FIFO file', function()
-    -- mkfifo creates read-only .lnk files on Windows
-    if is_os('win') or eval("executable('mkfifo')") == 0 then
+    if eval("executable('mkfifo')") == 0 then
       pending('N/A: missing "mkfifo" command')
     end
 
@@ -169,15 +160,9 @@ describe(':write', function()
       'Vim(write):E505: "Xtest-functional-ex_cmds-write" is read-only (add ! to override)',
       pcall_err(command, 'write')
     )
-    if is_os('win') then
-      eq(0, os.execute('del /q/f ' .. fname))
-      eq(0, os.execute('rd /q/s ' .. fname_bak))
-    else
-      eq(true, os.remove(fname))
-      eq(true, os.remove(fname_bak))
-    end
+    eq(true, os.remove(fname))
+    eq(true, os.remove(fname_bak))
     write_file(fname_bak, 'TTYX')
-    skip(is_os('win'), [[FIXME: pcall_err(command, 'write!') outputs 0 in Windows]])
     vim.uv.fs_symlink(fname_bak .. ('/xxxxx'):rep(20), fname)
     eq("Vim(write):E166: Can't open linked file for writing", pcall_err(command, 'write!'))
   end)

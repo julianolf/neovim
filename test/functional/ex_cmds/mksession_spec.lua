@@ -172,8 +172,6 @@ describe(':mksession', function()
   end)
 
   it('restores symlinked directory buffer names', function()
-    skip(is_os('win'), 'N/A for Windows')
-
     local cwd_dir = t.fix_slashes(fn.getcwd())
     local link_dir = file_prefix .. '-link'
     assert(vim.uv.fs_symlink(assert(vim.uv.fs_realpath(tab_dir)), link_dir, { dir = true }))
@@ -216,9 +214,6 @@ describe(':mksession', function()
     command('cd ' .. cwd_dir)
     command('mksession ' .. session_path)
     command('sleep 5m | %bwipeout!')
-    if is_os('win') then
-      sleep(100) -- Make sure all child processes have exited.
-    end
 
     -- Create a new test instance of Nvim.
     clear()
@@ -229,14 +224,9 @@ describe(':mksession', function()
     -- Wait some time for the PTY process to call setsid() and chdir(), otherwise
     -- SIGHUP may be sent to the parent, or after_each() may run before chdir().
     command('sleep 5m | %bwipeout!')
-    if is_os('win') then
-      sleep(100) -- Make sure all child processes have exited.
-    end
   end)
 
   it('restores CWD for :terminal buffer at root directory #16988', function()
-    skip(is_os('win'), 'N/A for Windows')
-
     local screen
     local cwd_dir = fn.fnamemodify('.', ':p:~'):gsub([[[\/]*$]], '')
     local session_path = cwd_dir .. '/' .. session_file

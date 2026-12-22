@@ -15,9 +15,6 @@ local read_shada_file = t_shada.read_shada_file
 local wshada, sdrcmd, shada_fname = get_shada_rw('Xtest-functional-shada-merging.shada')
 
 local mock_file_path = '/a/b/'
-if t.is_os('win') then
-  mock_file_path = 'C:/a/'
-end
 
 describe('ShaDa history merging code', function()
   before_each(reset)

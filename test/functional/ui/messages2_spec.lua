@@ -585,9 +585,6 @@ describe('messages2', function()
   end)
 
   it('showmode does not overwrite Visual word count #40824', function()
-    if t.is_os('win') then
-      t.pending('FIXME #40843')
-    end
     api.nvim_buf_set_lines(0, 0, -1, true, { 'one two', 'three four' })
     feed('Vj')
     screen:expect([[

@@ -39,9 +39,7 @@ describe('server', function()
     end)
     clear({ env = { XDG_RUNTIME_DIR = dir } })
     matches(dir, fn.stdpath('run'))
-    if not is_os('win') then
-      matches(dir, fn.serverstart())
-    end
+    matches(dir, fn.serverstart())
   end)
 
   it('broken $XDG_RUNTIME_DIR is not fatal #30282', function()
@@ -50,13 +48,8 @@ describe('server', function()
       env = { NVIM_LOG_FILE = testlog, XDG_RUNTIME_DIR = '/non-existent-dir/subdir//' },
     }
 
-    if is_os('win') then
-      -- Windows pipes have a special namespace and thus aren't decided by $XDG_RUNTIME_DIR.
-      matches('nvim', api.nvim_get_vvar('servername'))
-    else
-      eq('', api.nvim_get_vvar('servername'))
-      t.assert_log('Failed to start server%: no such file or directory', testlog, 100)
-    end
+    eq('', api.nvim_get_vvar('servername'))
+    t.assert_log('Failed to start server%: no such file or directory', testlog, 100)
   end)
 
   it('serverstart(), serverstop() does not set $NVIM', function()
@@ -89,10 +82,7 @@ describe('server', function()
     eq('', api.nvim_get_vvar('servername'))
 
     -- v:servername and $NVIM take the next available server.
-    local servername = (
-      is_os('win') and [[//./pipe/Xtest-functional-server-pipe]]
-      or './Xtest-functional-server-socket'
-    )
+    local servername = './Xtest-functional-server-socket'
     fn.serverstart(servername)
     eq(servername, api.nvim_get_vvar('servername'))
     -- Not set in the current process, only in children.
@@ -170,10 +160,7 @@ describe('server', function()
     local _n = eval('len(serverlist())')
 
     -- Add some servers.
-    local servs = (
-      is_os('win') and { [[//./pipe/Xtest-pipe0934]], [[//./pipe/Xtest-pipe4324]] }
-      or { [[./Xtest-pipe0934]], [[./Xtest-pipe4324]] }
-    )
+    local servs = { [[./Xtest-pipe0934]], [[./Xtest-pipe4324]] }
     for _, s in ipairs(servs) do
       eq(s, eval("serverstart('" .. s .. "')"))
     end
@@ -192,7 +179,6 @@ describe('server', function()
   end)
 
   it('serverlist({peer=true}) gets peer sessions (concurrently)', function()
-    t.skip(is_os('win'), 'peer discovery is not supported on Windows')
     -- Set XDG_RUNTIME_DIR to a temp dir to properly test serverlist({peer=true}). #35492
     local tmp_dir = assert(vim.uv.fs_mkdtemp(vim.fs.dirname(t.tmpname(false)) .. '/XXXXXX'))
     local current_server = clear({ env = { XDG_RUNTIME_DIR = tmp_dir } })
@@ -289,7 +275,6 @@ describe('server', function()
   end)
 
   it(':connect (no args) shows peers + ssh hosts', function()
-    t.skip(is_os('win'), 'peer discovery is not supported on Windows')
     local base = vim.fs.dirname(t.tmpname(false))
     local run_dir = assert(vim.uv.fs_mkdtemp(base .. '/XXXXXX'))
     local peer_dir = assert(vim.uv.fs_mkdtemp(base .. '/XXXXXX'))
@@ -355,7 +340,6 @@ describe('server', function()
     -- Windows named pipes are ephemeral kernel objects that are automatically
     -- cleaned up when the process terminates. Unix domain sockets persist as
     -- files on the filesystem and can become stale after crashes.
-    t.skip(is_os('win'), 'N/A on Windows')
 
     clear()
     clear_serverlist()
@@ -376,8 +360,6 @@ describe('server', function()
   end)
 
   it('does not remove live sockets #36581', function()
-    t.skip(is_os('win'), 'N/A on Windows')
-
     clear()
     local socket_path = './Xtest-live-socket'
     eq(socket_path, fn.serverstart(socket_path))
@@ -397,40 +379,6 @@ describe('server', function()
     neq(0, result.code)
     matches('Failed.*listen', result.stderr)
     fn.serverstop(socket_path)
-  end)
-
-  it('normalizes sep in named pipe paths #39382', function()
-    t.skip(not is_os('win'), 'N/A: Named pipe is Windows feature')
-
-    local name, named_pipe = 'Xtest-server', [[\\.\pipe\Xtest-server]]
-    -- default address
-    clear { args_rm = { '--listen' } }
-    matches('//./pipe/', fn.eval('v:servername'), true)
-
-    clear({ args_rm = { '--listen' }, env = { NVIM_LISTEN_ADDRESS = named_pipe } })
-    eq(vim.fs.normalize(named_pipe), fn.eval('v:servername'))
-
-    clear({ args_rm = { '--listen' }, args = { '--listen', name } })
-    matches(vim.fs.normalize(named_pipe), fn.eval('v:servername'), true)
-
-    clear({ args_rm = { '--listen' }, args = { '--listen', named_pipe } })
-    eq(vim.fs.normalize(named_pipe), fn.eval('v:servername'))
-
-    local server = n.get_session()
-    local client = n.new_session(true)
-    n.set_session(client)
-    local res = fn.system({
-      n.nvim_prog,
-      '--clean',
-      '-es',
-      '--server',
-      named_pipe,
-      '--remote-expr',
-      'v:servername',
-    })
-    eq(vim.fs.normalize(named_pipe), res)
-    client:close()
-    n.set_session(server)
   end)
 end)
 
@@ -455,9 +403,6 @@ describe('startup --listen', function()
     eq(1, r.status)
     matches(expected, (r:output():gsub('\\n', ' ')))
 
-    if is_os('win') then
-      return -- On Windows, output without --headless is garbage.
-    end
     table.remove(cmd, 3) -- Remove '--headless'.
     assert(not vim.tbl_contains(cmd, '--headless'))
     r = run(cmd)
@@ -480,15 +425,12 @@ describe('startup --listen', function()
       ('nvim.*: Failed to %%-%%-listen: [^:]+ already [^:]+: "%s"'):format(vim.pesc(in_use))
     )
     _test({ '--listen', '/' }, nil, 'nvim.*: Failed to %-%-listen: [^:]+: "/"')
-    if not is_os('win') then
-      -- Too-long path is rejected, not silently truncated. #38623
-      local too_long = './Xtest-listen-' .. ('x'):rep(256)
-      _test(
-        { '--listen', too_long },
-        nil,
-        ('nvim.*: Failed to %%-%%-listen: invalid argument: "%s"'):format(vim.pesc(too_long))
-      )
-    end
+    local too_long = './Xtest-listen-' .. ('x'):rep(256)
+    _test(
+      { '--listen', too_long },
+      nil,
+      ('nvim.*: Failed to %%-%%-listen: invalid argument: "%s"'):format(vim.pesc(too_long))
+    )
     _test(
       { '--listen', 'https://example.com' },
       nil,
@@ -516,7 +458,7 @@ describe('startup --listen', function()
   end)
 
   it('sets v:servername, overrides $NVIM_LISTEN_ADDRESS', function()
-    local addr = (is_os('win') and [[//./pipe/Xtest-listen-pipe]] or './Xtest-listen-pipe')
+    local addr = './Xtest-listen-pipe'
     clear({ env = { NVIM_LISTEN_ADDRESS = './Xtest-env-pipe' }, args = { '--listen', addr } })
     eq('', eval('$NVIM_LISTEN_ADDRESS')) -- Cleared on startup.
     eq(addr, api.nvim_get_vvar('servername'))
@@ -528,8 +470,6 @@ describe('startup --listen', function()
 end)
 
 it(':restart! works in headless server (no UI)', function()
-  t.skip(is_os('win'), 'FIXME: --listen not preserved by :restart! on Windows')
-
   local nvim0 = clear()
   local server_pipe = n.new_pipename()
   local dir = vim.fs.normalize(t.tmpname(false))

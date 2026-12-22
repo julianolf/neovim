@@ -129,8 +129,8 @@ end)
 it(':terminal highlight has lower precedence than editor #9964', function()
   clear()
   local screen = Screen.new(30, 4, { rgb = true })
-  local child_blank_attr = is_os('win') and 'N_child' or 'N_child_blank'
-  local child_blank_sep = is_os('win') and '' or '}{N_child_blank:'
+  local child_blank_attr = 'N_child_blank'
+  local child_blank_sep = '}{N_child_blank:'
   screen:set_default_attr_ids({
     -- "Normal" highlight emitted by the child nvim process.
     N_child = {
@@ -342,7 +342,6 @@ describe(':terminal highlight forwarding', function()
   end)
 
   it('will handle cterm and rgb attributes', function()
-    skip(is_os('win'))
     tt.set_fg(3)
     tt.feed_data('text')
     tt.feed_termcode('[38:2:255:128:0m')
@@ -369,7 +368,6 @@ describe(':terminal highlight forwarding', function()
   end)
 
   it('handles truecolor SGR with a colour space id', function()
-    skip(is_os('win'))
     tt.feed_termcode('[38:2::255:128:0m')
     tt.feed_data('color')
     tt.clear_attrs()
@@ -481,8 +479,6 @@ describe(':terminal', function()
   end)
 
   it('zoomout with large horizontal output #30374', function()
-    skip(is_os('win'))
-
     -- Start terminal smaller.
     local screen = Screen.new(50, 50, { rgb = false })
     feed([[:terminal<cr>]])

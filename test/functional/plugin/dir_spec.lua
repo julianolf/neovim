@@ -261,7 +261,6 @@ describe('nvim.dir', function()
   end)
 
   it('failed directory open does not repeat the error on every BufEnter', function()
-    t.skip(t.is_os('win'), 'directory permissions are POSIX-only')
     t.skip(vim.uv.getuid() == 0, 'root ignores directory permissions')
     n.clear({ args = { '--clean' } })
     make_fixture()
@@ -851,7 +850,6 @@ describe('nvim.dir', function()
   it('encodes special filename characters in directory buffers', function()
     -- Windows reserves backslash as a separator and disallows control characters in filenames.
     -- https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
-    t.skip(t.is_os('win'), 'N/A: Windows filenames cannot contain these characters')
     make_fixture()
     n.clear({ args = { '--clean' } })
 

@@ -13,15 +13,9 @@ describe('glob() and globpath()', function()
   setup(clear)
 
   setup(function()
-    if t.is_os('win') then
-      os.execute('md sautest\\autoload')
-      os.execute('.>sautest\\autoload\\Test104.vim 2>nul')
-      os.execute('.>sautest\\autoload\\footest.vim 2>nul')
-    else
-      os.execute('mkdir -p sautest/autoload')
-      os.execute('touch sautest/autoload/Test104.vim')
-      os.execute('touch sautest/autoload/footest.vim')
-    end
+    os.execute('mkdir -p sautest/autoload')
+    os.execute('touch sautest/autoload/Test104.vim')
+    os.execute('touch sautest/autoload/footest.vim')
   end)
 
   it('is working', function()
@@ -31,29 +25,16 @@ describe('glob() and globpath()', function()
     -- Consistent sorting of file names
     command('set nofileignorecase')
 
-    if t.is_os('win') then
-      command([[$put =glob('Xxx{')]])
-      command([[$put =glob('Xxx$')]])
+    command([[$put =glob('Xxx\{')]])
+    command([[$put =glob('Xxx\$')]])
 
-      command('silent w! Xxx{')
-      command([[w! Xxx$]])
-      command([[$put =glob('Xxx{')]])
-      command([[$put =glob('Xxx$')]])
+    command('silent w! Xxx\\{')
+    command([[w! Xxx\$]])
+    command([[$put =glob('Xxx\{')]])
+    command([[$put =glob('Xxx\$')]])
 
-      command([[$put =string(globpath('sautest\autoload', '*.vim'))]])
-      command([[$put =string(globpath('sautest\autoload', '*.vim', 0, 1))]])
-    else
-      command([[$put =glob('Xxx\{')]])
-      command([[$put =glob('Xxx\$')]])
-
-      command('silent w! Xxx\\{')
-      command([[w! Xxx\$]])
-      command([[$put =glob('Xxx\{')]])
-      command([[$put =glob('Xxx\$')]])
-
-      command("$put =string(globpath('sautest/autoload', '*.vim'))")
-      command("$put =string(globpath('sautest/autoload', '*.vim', 0, 1))")
-    end
+    command("$put =string(globpath('sautest/autoload', '*.vim'))")
+    command("$put =string(globpath('sautest/autoload', '*.vim', 0, 1))")
     expect([=[
 
 
@@ -66,11 +47,6 @@ describe('glob() and globpath()', function()
   end)
 
   teardown(function()
-    if t.is_os('win') then
-      os.execute('del /q/f Xxx{ Xxx$')
-      os.execute('rd /q /s sautest')
-    else
-      os.execute('rm -rf sautest Xxx{ Xxx$')
-    end
+    os.execute('rm -rf sautest Xxx{ Xxx$')
   end)
 end)

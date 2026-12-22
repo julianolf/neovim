@@ -22,8 +22,8 @@ describe('title', function()
   end)
 
   it('shows "No Name", CWD if the buffer is unnamed', function()
-    local expected = (is_os('win') and '[No Name] (C:/) - Nvim' or '[No Name] (/) - Nvim')
-    command(is_os('win') and 'cd C:\\' or 'cd /')
+    local expected = '[No Name] (/) - Nvim'
+    command('cd /')
     command('set title')
     screen:expect(function()
       eq(expected, screen.title)
@@ -31,18 +31,18 @@ describe('title', function()
   end)
 
   it('shows filename + directory if the buffer name is outside CWD', function()
-    local expected = (is_os('win') and 'myfile (C:/mydir) - Nvim' or 'myfile (/mydir) - Nvim')
+    local expected = 'myfile (/mydir) - Nvim'
     command('set title')
-    command(is_os('win') and 'file C:\\mydir\\myfile' or 'file /mydir/myfile')
+    command('file /mydir/myfile')
     screen:expect(function()
       eq(expected, screen.title)
     end)
   end)
 
   it('shows filename + CWD if the buffer is in CWD', function()
-    local expected = (is_os('win') and 'myfile (C:/) - Nvim' or 'myfile (/) - Nvim')
+    local expected = 'myfile (/) - Nvim'
     command('set title')
-    command(is_os('win') and 'cd C:\\' or 'cd /')
+    command('cd /')
     command('file myfile')
     screen:expect(function()
       eq(expected, screen.title)
@@ -50,15 +50,15 @@ describe('title', function()
   end)
 
   it('is updated in Insert mode', function()
-    command(is_os('win') and 'cd C:\\' or 'cd /')
+    command('cd /')
     api.nvim_set_option_value('title', true, {})
     screen:expect(function()
-      local expected = (is_os('win') and '[No Name] (C:/) - Nvim' or '[No Name] (/) - Nvim')
+      local expected = '[No Name] (/) - Nvim'
       eq(expected, screen.title)
     end)
     feed('ifoo')
     screen:expect(function()
-      local expected = (is_os('win') and '[No Name] + (C:/) - Nvim' or '[No Name] + (/) - Nvim')
+      local expected = '[No Name] + (/) - Nvim'
       eq(expected, screen.title)
     end)
     feed('<Esc>')
@@ -119,9 +119,9 @@ describe('title', function()
   end)
 
   describe('is not changed by', function()
-    local file1 = is_os('win') and 'C:\\mydir\\myfile1' or '/mydir/myfile1'
-    local file2 = is_os('win') and 'C:\\mydir\\myfile2' or '/mydir/myfile2'
-    local expected = (is_os('win') and 'myfile1 (C:/mydir) - Nvim' or 'myfile1 (/mydir) - Nvim')
+    local file1 = '/mydir/myfile1'
+    local file2 = '/mydir/myfile2'
+    local expected = 'myfile1 (/mydir) - Nvim'
     local buf2
 
     before_each(function()

@@ -269,9 +269,6 @@ function M.setup_child_nvim(args, opts)
   env.XDG_RUNTIME_DIR = env.XDG_RUNTIME_DIR or os.getenv('XDG_RUNTIME_DIR')
 
   local screen = M.setup_screen(opts.extra_rows, argv, opts.cols, env)
-  if t.is_os('win') then
-    override_screen_expect_for_conpty(screen)
-  end
   return screen
 end
 

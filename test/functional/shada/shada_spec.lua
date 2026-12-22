@@ -290,8 +290,6 @@ describe('ShaDa support code', function()
   end)
 
   it('does not crash when ShaDa file directory is not writable', function()
-    skip(is_os('win'))
-
     fn.mkdir(dirname, '', '0')
     eq(0, fn.filewritable(dirname))
     reset { shadafile = dirshada, args = { '--cmd', 'set shada=' } }
@@ -311,9 +309,6 @@ describe('ShaDa support code', function()
     file = api.nvim_buf_get_name(0)
 
     local file_upper = fn.toupper(file)
-    if t.is_os('win') then
-      file_upper = file_upper:sub(3) -- drop drive letter
-    end
 
     nvim_command(('edit %s'):format(file_upper))
     feed('i1<Esc>')
@@ -330,7 +325,7 @@ describe('ShaDa support code', function()
     nvim_command(('rshada! %s'):format(dirshada))
     local oldfiles = api.nvim_get_vvar('oldfiles')
     -- Both filenames appear in shada file, but iteration order is unspecified.
-    if t.is_os('win') or t.is_os('mac') then
+    if t.is_os('mac') then
       eq(1, #oldfiles)
       t.ok(oldfiles[1] == file or oldfiles[1] == file_slash)
     else

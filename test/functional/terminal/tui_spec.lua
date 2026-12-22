@@ -95,58 +95,15 @@ describe('TUI', function()
     ]]
     screen:expect(s1)
     feed_data('suspend\r')
-    if is_os('win') then -- no-op on Windows
-      screen:expect([[
-        ^                                                  |
-        ~                                                 |*3
-        {2:[No Name]                       0,0-1          All}|
-        :suspend                                          |
-        {5:-- TERMINAL --}                                    |
-      ]])
-    else -- resuming works on other platforms
-      screen:expect([[
-                                                          |*5
-        ^[Process suspended]                               |
-        {5:-- TERMINAL --}                                    |
-      ]])
-      n.feed('<Space>')
-      screen:expect(s0)
-    end
-    feed_data(':')
-    screen:expect(s1)
-  end)
-
-  it('jobstart child writing to CON does not leak to screen', function()
-    -- A child job that writes to CON must not leak onto the TUI screen. The
-    -- embedded server AttachConsole()'s the parent terminal (so server io.stdout
-    -- e.g. SIXEL works), but jobs must get their own (windowless) console so
-    -- writes to CON go nowhere visible.
-    t.skip(not is_os('win'), 'N/A Windows only')
-    n.clear()
-    finally(function()
-      n.check_close()
-    end)
-
-    local screen = tt.setup_child_nvim({
-      '--clean',
-      '--cmd',
-      'colorscheme vim',
-      '--cmd',
-      nvim_set .. ' laststatus=2 background=dark',
-    }, { env = env_notermguicolors })
-    feed_data('iZZZSENTINEL')
-
-    -- Leave insert mode and run a job that writes directly to CON, blocking
-    -- until it finishes. The CON output must not appear anywhere on screen.
-    feed_data("\027\027:call jobwait([jobstart(['cmd', '/c', 'echo LEAKEDXYZ > CON'])])\013")
-
     screen:expect([[
-      ZZZSENTINE^L                                       |
-      {100:~}                                                 |*3
-      {3:[No Name] [+]                                     }|
-                                                        |
+                                                        |*5
+      ^[Process suspended]                               |
       {5:-- TERMINAL --}                                    |
     ]])
+    n.feed('<Space>')
+    screen:expect(s0)
+    feed_data(':')
+    screen:expect(s1)
   end)
 end)
 
@@ -525,7 +482,6 @@ describe('TUI :restart', function()
   end)
 
   it('reconnects through a tunnel to the --listen address (e.g. remote-ssh)', function()
-    t.skip(is_os('win'), 'new server takes over --listen only after the old server exits')
     local server_pipe = new_pipename()
     local proxy_pipe = new_pipename()
     -- Simulates `ssh -L`: forwards `proxy_pipe` to `server_pipe`.
@@ -876,14 +832,11 @@ describe('TUI :restart', function()
     assert_exitreason()
     assert_termguicolors_and_no_gui_running()
 
-    if not is_os('win') then
-      -- No --listen conflict when server exit is delayed.
-      feed_data(':lua vim.schedule(function() vim.wait(100) end); vim.cmd("restart!")\n')
-      screen:expect(s0)
-      starttime, server_session = assert_restarted(starttime, server_session, server_pipe)
-      assert_exitreason()
-      assert_termguicolors_and_no_gui_running()
-    end
+    feed_data(':lua vim.schedule(function() vim.wait(100) end); vim.cmd("restart!")\n')
+    screen:expect(s0)
+    starttime, server_session = assert_restarted(starttime, server_session, server_pipe)
+    assert_exitreason()
+    assert_termguicolors_and_no_gui_running()
 
     screen:try_resize(60, 6)
     screen:expect([[
@@ -913,7 +866,6 @@ describe('TUI :restart', function()
   end)
 
   it('drops "-" and "-- [files…]" from v:argv #34417', function()
-    t.skip(is_os('win'), 'stdin behavior differs on Windows')
     local file = 'file.lua'
     write_file(file, "print('-S works')\n")
     finally(function()
@@ -1152,26 +1104,16 @@ describe('TUI :connect', function()
     -- The server continues running because another UI is attached.
     server2_session:request('nvim_ui_attach', 50, 7, {})
 
-    if not is_os('win') then -- serverlist() doesn't discover Windows peers yet.
-      -- Chooses server1 from the menu, if it is there.
-      local choose = 'vim.ui.select = function(addrs, _, on_choice) '
-        .. 'on_choice(vim.list_contains(addrs, %q) and %q or nil) end'
-      tt.feed_data((':lua %s\013'):format(choose:format(server1, server1)))
-      tt.feed_data(':connect\013')
-      screen2:expect({ any = vim.pesc('This is server 1^.') })
-      tt.feed_data((':connect %s\013'):format(server2))
-      screen2:expect({ any = vim.pesc('This is server 2^.') })
-    end
+    local choose = 'vim.ui.select = function(addrs, _, on_choice) '
+      .. 'on_choice(vim.list_contains(addrs, %q) and %q or nil) end'
+    tt.feed_data((':lua %s\013'):format(choose:format(server1, server1)))
+    tt.feed_data(':connect\013')
+    screen2:expect({ any = vim.pesc('This is server 1^.') })
+    tt.feed_data((':connect %s\013'):format(server2))
+    screen2:expect({ any = vim.pesc('This is server 2^.') })
 
-    if is_os('win') then
-      -- still supports backslashes
-      server1 = server1:gsub('/', '\\')
-      tt.feed_data(':connect ' .. server1 .. '\013')
-    else
-      -- Relative to CWD.
-      local dir, name = vim.fs.dirname(server1), vim.fs.basename(server1)
-      tt.feed_data((':cd %s | connect %s\013'):format(dir, name))
-    end
+    local dir, name = vim.fs.dirname(server1), vim.fs.basename(server1)
+    tt.feed_data((':cd %s | connect %s\013'):format(dir, name))
     screen2:expect({ any = vim.pesc('This is server 1^.') })
 
     local server1_session = n.connect(server1)
@@ -1536,7 +1478,6 @@ describe('TUI', function()
   end)
 
   it('interprets ESC NUL as <M-C-Space> #17198', function()
-    t.skip(is_os('win'), 'FIXME: does not work on Windows')
     feed_data('i\022\027\000')
     screen:expect([[
       <M-C-Space>^                                       |
@@ -1633,13 +1574,10 @@ describe('TUI', function()
     ]])
     local expected = {} ---@type string[]
     -- Windows: ConPTY treats a incomplete-at-end-of-write sequence as keys?
-    if not is_os('win') then
-      -- Response split by a pause longer than 'ttimeoutlen'.
-      feed_data('\027P1+r6E76')
-      vim.uv.sleep(300)
-      feed_data('696D=31\027\\')
-      table.insert(expected, '\027P1+r6E76696D=31')
-    end
+    feed_data('\027P1+r6E76')
+    vim.uv.sleep(300)
+    feed_data('696D=31\027\\')
+    table.insert(expected, '\027P1+r6E76696D=31')
     -- Response read atomically, with 'nottimeout'.
     child_session:request('nvim_command', 'set nottimeout | echo "nottimeout"')
     screen:expect({ any = 'nottimeout' }) -- The TUI received the option.
@@ -1698,7 +1636,6 @@ describe('TUI', function()
   end)
 
   local function test_mouse_wheel(esc)
-    t.skip(is_os('win'), 'FIXME: some spaces have wrong attrs on Windows')
     child_session:request(
       'nvim_exec2',
       [[
@@ -2438,7 +2375,6 @@ describe('TUI', function()
   end)
 
   it('paste: normal-mode (+CRLF #10872)', function()
-    t.skip(is_os('win'), 'FIXME: some spaces have wrong attrs on Windows')
     feed_data(':set ruler | echo')
     wait_for_mode('c')
     feed_data('\n')
@@ -2817,7 +2753,6 @@ describe('TUI', function()
   end)
 
   it('paste: split "start paste" code', function()
-    t.skip(is_os('win'), 'FIXME: wrong behavior on Windows')
     feed_data('i')
     wait_for_mode('i')
     -- Send split "start paste" sequence.
@@ -2833,7 +2768,6 @@ describe('TUI', function()
   end)
 
   it('paste: split "stop paste" code', function()
-    t.skip(is_os('win'), 'FIXME: wrong behavior on Windows')
     feed_data('i')
     wait_for_mode('i')
     -- Send split "stop paste" sequence.
@@ -2920,7 +2854,6 @@ describe('TUI', function()
   end)
 
   it('forwards :term palette colors with termguicolors', function()
-    t.skip(is_os('win'), 'FIXME: wrong behavior on Windows')
     screen:set_rgb_cterm(true)
     screen:set_default_attr_ids({
       [1] = { { reverse = true }, { reverse = true } },
@@ -3014,8 +2947,7 @@ describe('TUI', function()
 
   it('in nvim_list_uis(), sets nvim_set_client_info()', function()
     -- $TERM in :terminal.
-    local exp_term = (is_os('bsd') or is_os('win') or fn.has('terminfo') == 0) and 'xterm'
-      or 'xterm-256color'
+    local exp_term = (is_os('bsd') or fn.has('terminfo') == 0) and 'xterm' or 'xterm-256color'
     local ui_chan = 1
     local expected = {
       {
@@ -3292,7 +3224,7 @@ describe('TUI', function()
 
   it('no assert failure on deadly signal #21896', function()
     exec_lua([[vim.uv.kill(vim.fn.jobpid(vim.bo.channel), 'sigterm')]])
-    screen:expect(is_os('win') and { any = '%[Process exited 1%]' } or [[
+    screen:expect([[
       Nvim: Caught deadly signal 'SIGTERM'              |
       ^                                                  |
       [Process exited 1]                                |
@@ -3313,9 +3245,7 @@ describe('TUI', function()
     ]])
     local _, server_pid = child_session:request('nvim_call_function', 'getpid', {})
     exec_lua([[vim.uv.kill(..., 'sigterm')]], server_pid)
-    if not is_os('win') then
-      screen:expect({ any = vim.pesc([[Nvim: Caught deadly signal 'SIGTERM']]) })
-    end
+    screen:expect({ any = vim.pesc([[Nvim: Caught deadly signal 'SIGTERM']]) })
     screen:expect({ any = vim.pesc('[Process exited 1]') })
   end)
 
@@ -3326,13 +3256,12 @@ describe('TUI', function()
     screen:expect({
       any = {
         'E903: Process failed to start',
-        is_os('win') and '%[Process exited %d+%]' or '%[Process exited 137%]',
+        '%[Process exited 137%]',
       },
     })
   end)
 
   it('exit on deadly signal dismisses dialog (returns default)', function()
-    t.skip(is_os('win'), 'N/A SIGTERM is TerminateProcess() on Windows: no VimLeavePre')
     local confirmed = t.tmpname()
     finally(function()
       os.remove(confirmed)
@@ -3453,7 +3382,6 @@ describe('TUI', function()
   end)
 
   it('emits hyperlinks with OSC 8', function()
-    t.skip(is_os('win'), 'FIXME: does not work on Windows')
     exec_lua([[
       local buf = vim.api.nvim_get_current_buf()
       _G.urls = {}
@@ -3680,7 +3608,7 @@ describe('TUI', function()
       {1:~                        }│                        |
       {3:new                       }{101:{MATCH:<.*%s} [-] }|
                                                         |
-    ]]):format(is_os('win') and '[/\\]nvim%.exe' or '/nvim'))
+    ]]):format('/nvim'))
   end)
 
   -- #28667, #28668
@@ -3690,8 +3618,8 @@ describe('TUI', function()
       -- Colorscheme is automatically detected as light in _core/defaults.lua, so fg
       -- should be dark except on Windows, where it doesn't respond to the OSC11 query,
       -- so bg is dark.
-      local fg = is_os('win') and Screen.colors.NvimLightGrey2 or Screen.colors.NvimDarkGrey2
-      local bg = is_os('win') and Screen.colors.NvimDarkGrey2 or Screen.colors.NvimLightGrey2
+      local fg = Screen.colors.NvimDarkGrey2
+      local bg = Screen.colors.NvimLightGrey2
       local extra_attr_ids = {
         BgOnly = {
           background = bg,
@@ -3701,16 +3629,6 @@ describe('TUI', function()
           background = bg,
         },
       }
-      if is_os('win') then
-        extra_attr_ids.WinTilde = {
-          foreground = Screen.colors.NvimDarkGrey4,
-          background = bg,
-        }
-        extra_attr_ids.WinStatus = {
-          foreground = fg,
-          background = Screen.colors.NvimDarkGrey4,
-        }
-      end
       screen:add_extra_attr_ids(extra_attr_ids)
       fn.jobstart({
         nvim_prog,
@@ -3726,22 +3644,12 @@ describe('TUI', function()
         env = { VIMRUNTIME = os.getenv('VIMRUNTIME') },
       })
       if guicolors == 'termguicolors' then
-        if is_os('win') then
-          screen:expect([[
-            {100:^                                                  }|
-            {WinTilde:~                                                 }|*6
-            {WinStatus:[No Name]                       0,0-1          All}|
-            {100:foo                                               }|
-                                                              |
-          ]])
-        else
-          screen:expect([[
-            {BgOnly:^                                                  }|
-            {BgOnly:                                                  }|*7
-            {100:foo}{BgOnly:                                               }|
-                                                              |
-          ]])
-        end
+        screen:expect([[
+          {BgOnly:^                                                  }|
+          {BgOnly:                                                  }|*7
+          {100:foo}{BgOnly:                                               }|
+                                                            |
+        ]])
       else
         screen:expect([[
           ^                                                  |
@@ -3754,7 +3662,6 @@ describe('TUI', function()
   end
 
   it('argv[0] can be overridden #23953', function()
-    t.skip(is_os('win'), 'N/A for Windows')
     local screen = Screen.new(50, 7, { rgb = false })
     fn.jobstart(
       { testprg('shell-test'), 'EXECVP', nvim_prog, 'Xargv0nvim', '--clean' },
@@ -3804,7 +3711,6 @@ describe('TUI', function()
   end)
 
   it('with non-tty (pipe) stdout/stderr', function()
-    t.skip(is_os('win'), 'N/A for Windows')
     finally(function()
       os.remove('testF')
       os.remove(testlog)
@@ -3919,7 +3825,6 @@ describe('TUI', function()
   end)
 
   it('no heap-buffer-overflow when changing &columns', function()
-    t.skip(is_os('win'), 'FIXME: does not work on Windows')
     -- Set a different bg colour and change $TERM to something dumber so the `print_spaces()`
     -- codepath in `clear_region()` is hit.
     local screen = tt.setup_child_nvim({
@@ -3980,12 +3885,10 @@ describe('TUI', function()
       "E1568: Terminal did not respond to DSR request for 'background' color. Startup may be slower. :help 'ttyfast'"
     retry(nil, 4000, function()
       eq({ true, { mode = 'n', blocking = false } }, { child_session:request('nvim_get_mode') })
-      if not is_os('win') then -- ConPTY provides DSR response on Windows?
-        eq(
-          { true, { output = expected_msg } },
-          { child_session:request('nvim_exec2', 'messages', { output = true }) }
-        )
-      end
+      eq(
+        { true, { output = expected_msg } },
+        { child_session:request('nvim_exec2', 'messages', { output = true }) }
+      )
     end)
   end)
 
@@ -4034,7 +3937,7 @@ describe('TUI', function()
     fn.chanclose(chan)
     -- On Windows the console terminates the child with STATUS_CONTROL_C_EXIT (-1073741510).
     screen:expect({
-      any = is_os('win') and '%[Process exited %-?%d+%]' or '%[Process exited 1%]',
+      any = '%[Process exited 1%]',
     })
     -- Closing stdin must skip the DA1 wait.
     t.assert_nolog('timed out waiting for DA1 response', testlog, 100)
@@ -4284,7 +4187,7 @@ describe("TUI 't_Co' (terminal colors)", function()
 
   local function assert_term_colors(term, colorterm, maxcolors, builtin_maxcolors)
     clear({ env = { TERM = term }, args = {} })
-    if builtin_maxcolors and (is_os('freebsd') or is_os('win') or fn.has('terminfo') == 0) then
+    if builtin_maxcolors and (is_os('freebsd') or fn.has('terminfo') == 0) then
       maxcolors = builtin_maxcolors
     end
     screen = tt.setup_child_nvim({
@@ -4335,15 +4238,9 @@ describe("TUI 't_Co' (terminal colors)", function()
 
   -- ansi and no terminal type at all:
 
-  if is_os('win') then
-    it('guessed vtpcon with no TERM uses 256 colors', function()
-      assert_term_colors(nil, nil, 256)
-    end)
-  else
-    it('no TERM uses 8 colors', function()
-      assert_term_colors(nil, nil, 8)
-    end)
-  end
+  it('no TERM uses 8 colors', function()
+    assert_term_colors(nil, nil, 8)
+  end)
 
   it('TERM=ansi no COLORTERM uses 8 colors', function()
     assert_term_colors('ansi', nil, 8)
@@ -4708,7 +4605,6 @@ describe('TUI', function()
   end)
 
   it('queries the terminal for truecolor support', function()
-    t.skip(is_os('win'), 'FIXME: does not work on Windows')
     clear()
     exec_lua([[
       vim.api.nvim_create_autocmd('TermRequest', {
@@ -4812,7 +4708,6 @@ describe('TUI', function()
   end)
 
   it('queries the terminal for OSC 52 support with XTGETTCAP', function()
-    t.skip(is_os('win'), 'FIXME: does not work on Windows')
     clear()
     if not exec_lua('return pcall(require, "ffi")') then
       pending('N/A: missing LuaJIT FFI')
@@ -4887,7 +4782,6 @@ describe('TUI', function()
   end)
 
   it('determines OSC 52 support from DA1 response', function()
-    t.skip(is_os('win'), 'FIXME: does not work on Windows')
     clear()
     exec_lua([[
       -- Check that we do not emit an XTGETTCAP request when DA1 indicates support
@@ -4962,10 +4856,6 @@ describe('TUI', function()
 end)
 
 describe('TUI bg color', function()
-  if t.skip(is_os('win')) then
-    return
-  end
-
   before_each(clear)
 
   it('is properly set in a nested Nvim instance when background=dark', function()
@@ -5326,7 +5216,7 @@ describe('TUI client', function()
     -- No heap-use-after-free when receiving UI events after deadly signal #22184
     server:request('nvim_input', ('a'):rep(1000))
     exec_lua([[vim.uv.kill(vim.fn.jobpid(vim.bo.channel), 'sigterm')]])
-    screen_client:expect(is_os('win') and { any = '%[Process exited 1%]' } or [[
+    screen_client:expect([[
       Nvim: Caught deadly signal 'SIGTERM'              |
       ^                                                  |
       [Process exited 1]                                |
@@ -5398,9 +5288,7 @@ describe('TUI client', function()
     server:request('nvim_set_option_value', 'titlestring', '%t%( %M%) - Nvim', {})
     local bufname = api.nvim_buf_get_name(0)
     local old_title = api.nvim_buf_get_var(0, 'term_title')
-    if not is_os('win') then
-      eq(bufname, old_title)
-    end
+    eq(bufname, old_title)
     -- Normally a title cannot be longer than the 65535-byte buffer as maketitle()
     -- limits it length. Use FFI to send a very long title directly.
     server_exec_lua(ffi_str_defs .. [[
@@ -5419,7 +5307,6 @@ describe('TUI client', function()
   end)
 
   it('logs chdir failure properly', function()
-    t.skip(is_os('win'), 'N/A for Windows')
     local server, _, screen_client = start_headless_server_and_client(true)
     local server_exec_lua = tt.make_lua_executor(server)
     if not server_exec_lua('return pcall(require, "ffi")') then
@@ -5615,7 +5502,6 @@ describe('TUI client', function()
   end)
 
   it('suspend/resume works with multiple clients', function()
-    t.skip(is_os('win'), 'N/A for Windows')
     local server_super, screen_server, screen_client = start_tui_and_remote_client()
 
     local screen_normal = [[

@@ -242,21 +242,15 @@ describe("'wildmenu'", function()
   end)
 
   it('with laststatus=0, :vsplit, :term #2255', function()
-    if not is_os('win') then
-      command('set shell=sh') -- Need a predictable "$" prompt.
-      command('let $PS1 = "$"')
-    end
+    command('set shell=sh') -- Need a predictable "$" prompt.
+    command('let $PS1 = "$"')
     command('set laststatus=0')
     command('vsplit')
     command('term')
 
     -- Check for a shell prompt to verify that the terminal loaded.
     retry(nil, nil, function()
-      if is_os('win') then
-        eq('Microsoft', eval("matchstr(join(getline(1, '$')), 'Microsoft')"))
-      else
-        eq('$', eval([[matchstr(getline(1), '\$')]]))
-      end
+      eq('$', eval([[matchstr(getline(1), '\$')]]))
     end)
 
     feed([[<C-\><C-N>]])

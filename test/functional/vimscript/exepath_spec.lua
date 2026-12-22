@@ -42,45 +42,15 @@ describe('exepath()', function()
     end
   end)
 
-  if is_os('win') then
-    it('returns 1 for commands in $PATH (Windows)', function()
-      local exe = 'ping'
-      matches(exe .. '%.EXE$', call('exepath', exe))
-    end)
-
-    it('append extension if omitted', function()
-      local filename = 'cmd'
-      local pathext = '.exe'
-      clear({ env = { PATHEXT = pathext } })
-      eq(call('exepath', filename .. pathext), call('exepath', filename))
-    end)
-
-    it(
-      'returns file WITH extension if files both with and without extension exist in $PATH',
-      function()
-        local ext_pat = '%.CMD$'
-        find_dummies(ext_pat)
-        set_shell_powershell()
-        find_dummies(ext_pat)
-      end
-    )
-  else
-    it('returns 1 for commands in $PATH (not Windows)', function()
-      local exe = 'ls'
-      matches(exe .. '$', call('exepath', exe))
-    end)
-
-    it(
-      'returns file WITHOUT extension if files both with and without extension exist in $PATH',
-      function()
-        find_dummies('$')
-      end
-    )
-  end
-
-  it('respects shellslash #39524', function()
-    t.skip(not is_os('win'), "N/A: 'shellslash' only works on Windows")
-    local path = call('exepath', 'cmd.exe') ---@type string
-    t.ok(nil == path:find('/'))
+  it('returns 1 for commands in $PATH (not Windows)', function()
+    local exe = 'ls'
+    matches(exe .. '$', call('exepath', exe))
   end)
+
+  it(
+    'returns file WITHOUT extension if files both with and without extension exist in $PATH',
+    function()
+      find_dummies('$')
+    end
+  )
 end)

@@ -164,11 +164,7 @@ describe('fileio', function()
     command('write')
 
     -- Backup filename = fullpath, separators replaced with "%".
-    local backup_file_name = string.gsub(
-      currentdir() .. '/Xtest_startup_file1',
-      is_os('win') and '[:/\\]' or '/',
-      '%%'
-    ) .. '~'
+    local backup_file_name = string.gsub(currentdir() .. '/Xtest_startup_file1', '/', '%%') .. '~'
     local foo_contents = trim(read_file('Xtest_backupdir/' .. backup_file_name))
     local foobar_contents = trim(read_file('Xtest_startup_file1'))
 
@@ -188,11 +184,7 @@ describe('fileio', function()
     command('write')
 
     -- Backup filename = fullpath, separators replaced with "%".
-    local backup_file_name = string.gsub(
-      currentdir() .. '/Xtest_startup_file1',
-      is_os('win') and '[:/\\]' or '/',
-      '%%'
-    ) .. '~'
+    local backup_file_name = string.gsub(currentdir() .. '/Xtest_startup_file1', '/', '%%') .. '~'
     local foo_contents = trim(read_file('Xtest_backupdir with spaces/' .. backup_file_name))
     local foobar_contents = trim(read_file('Xtest_startup_file1'))
 
@@ -394,7 +386,6 @@ describe('tmpdir', function()
     assert_log('tempdir root not a directory', testlog, 100)
 
     -- "…/nvim.<user>/" has wrong permissions:
-    skip(is_os('win'), 'TODO(justinmk): need setfperm/getfperm on Windows. #8244')
     os.remove(testlog)
     os.remove(tmproot)
     mkdir(tmproot)

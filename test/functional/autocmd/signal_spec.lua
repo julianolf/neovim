@@ -13,10 +13,6 @@ local read_file = t.read_file
 local feed = n.feed
 local retry = t.retry
 
-if skip(is_os('win'), 'N/A: Only applies to POSIX systems') then
-  return
-end
-
 describe("'autowriteall' on signal exit", function()
   before_each(clear)
 

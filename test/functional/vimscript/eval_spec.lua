@@ -79,19 +79,10 @@ describe('backtick expansion', function()
   end)
 
   it("with default 'shell'", function()
-    if t.is_os('win') then
-      command(':silent args `dir /b *2`')
-    else
-      command(':silent args `echo ***2`')
-    end
+    command(':silent args `echo ***2`')
     eq({ 'file2' }, eval('argv()'))
-    if t.is_os('win') then
-      command(':silent args `dir /s/b *4`')
-      eq({ 'subdir/file4' }, eval('map(argv(), \'fnamemodify(v:val, ":.")\')'))
-    else
-      command(':silent args `echo */*4`')
-      eq({ 'subdir/file4' }, eval('argv()'))
-    end
+    command(':silent args `echo */*4`')
+    eq({ 'subdir/file4' }, eval('argv()'))
   end)
 
   it('with shell=fish', function()

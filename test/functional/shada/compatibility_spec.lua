@@ -12,10 +12,6 @@ local wshada, sdrcmd, shada_fname = get_shada_rw('Xtest-functional-shada-compati
 
 local mock_file_path = '/a/b/'
 local mock_file_path2 = '/d/e/'
-if t.is_os('win') then
-  mock_file_path = 'C:/a/'
-  mock_file_path2 = 'C:/d/'
-end
 
 describe('ShaDa forward compatibility support code', function()
   before_each(reset)

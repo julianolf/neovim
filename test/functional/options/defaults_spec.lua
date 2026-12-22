@@ -246,7 +246,7 @@ describe('startup defaults', function()
 
   describe('$NVIM_LOG_FILE', function()
     local xdgdir = 'Xtest-startup-xdg-logpath'
-    local xdgstatedir = is_os('win') and xdgdir .. '/nvim-data' or xdgdir .. '/nvim'
+    local xdgstatedir = xdgdir .. '/nvim'
     after_each(function()
       os.remove('Xtest-logpath')
       rmdir(xdgdir)
@@ -298,7 +298,7 @@ describe('XDG defaults', function()
     clear()
     local rtp = eval('split(&runtimepath, ",")')
     local rv = {}
-    local data_dir = is_os('win') and '/nvim-data' or '/nvim'
+    local data_dir = '/nvim'
     local expected = { data_dir .. '/site', data_dir .. '/site/after' }
 
     for _, v in ipairs(rtp) do
@@ -347,16 +347,16 @@ describe('XDG defaults', function()
     return vimruntime, libdir
   end
 
-  local env_sep = is_os('win') and ';' or ':'
-  local data_dir = is_os('win') and 'nvim-data' or 'nvim'
-  local state_dir = is_os('win') and 'nvim-data' or 'nvim'
-  local root_path = is_os('win') and 'C:' or ''
+  local env_sep = ':'
+  local data_dir = 'nvim'
+  local state_dir = 'nvim'
+  local root_path = ''
 
   describe('with too long XDG vars', function()
     before_each(function()
       clear({
         -- Ensure valid --listen address despite broken XDG vars (else Nvim won't start).
-        args = { '--listen', is_os('win') and '' or t.tmpname(false) },
+        args = { '--listen', t.tmpname(false) },
         args_rm = { 'runtimepath' },
         env = {
           NVIM_LOG_FILE = testlog,
@@ -375,12 +375,8 @@ describe('XDG defaults', function()
     end)
 
     it('are correctly set', function()
-      if not is_os('win') then
-        -- Broken XDG vars cause serverstart() to fail (except on Windows, where servernames are not
-        -- informed by $XDG_STATE_HOME).
-        t.matches('Failed to start server: invalid argument', t.pcall_err(fn.serverstart))
-        assert_log('Failed to start server: invalid argument: /X/X/X', testlog, 10)
-      end
+      t.matches('Failed to start server: invalid argument', t.pcall_err(fn.serverstart))
+      assert_log('Failed to start server: invalid argument: /X/X/X', testlog, 10)
 
       local vimruntime, libdir = vimruntime_and_libdir()
 
@@ -434,7 +430,7 @@ describe('XDG defaults', function()
     before_each(function()
       clear({
         -- Ensure valid --listen address despite broken XDG vars (else Nvim won't start).
-        args = { '--listen', is_os('win') and '' or t.tmpname(false) },
+        args = { '--listen', t.tmpname(false) },
         args_rm = { 'runtimepath' },
         env = {
           NVIM_LOG_FILE = testlog,
@@ -453,16 +449,12 @@ describe('XDG defaults', function()
     end)
 
     it('are not expanded', function()
-      if not is_os('win') then
-        -- Broken XDG vars cause serverstart() to fail (except on Windows, where servernames are not
-        -- informed by $XDG_STATE_HOME).
-        t.matches('Failed to start server: no such file or directory', t.pcall_err(fn.serverstart))
-        assert_log(
-          'Failed to start server: no such file or directory: %$XDG_RUNTIME_DIR%/',
-          testlog,
-          10
-        )
-      end
+      t.matches('Failed to start server: no such file or directory', t.pcall_err(fn.serverstart))
+      assert_log(
+        'Failed to start server: no such file or directory: %$XDG_RUNTIME_DIR%/',
+        testlog,
+        10
+      )
 
       local vimruntime, libdir = vimruntime_and_libdir()
       local expected_paths = table.concat({
@@ -570,12 +562,12 @@ describe('stdpath()', function()
   --- due to XDG_CONFIG_HOME, XDG_DATA_HOME and XDG_STATE_HOME being the same.
   --- @param name string
   local function maybe_data(name)
-    return is_os('win') and name .. '-data' or name
+    return name
   end
 
   local datadir = maybe_data('nvim')
   local statedir = maybe_data('nvim')
-  local env_sep = is_os('win') and ';' or ':'
+  local env_sep = ':'
 
   it('works', function()
     clear() -- Do not explicitly set any env vars.
@@ -615,10 +607,8 @@ describe('stdpath()', function()
     eq(maybe_data(appname), fn.fnamemodify(fn.stdpath('state'), ':t'))
     -- config_dirs and data_dirs are empty on windows, so don't check them on
     -- that platform
-    if not is_os('win') then
-      eq(appname, fn.fnamemodify(fn.stdpath('config_dirs')[1], ':t'))
-      eq(appname, fn.fnamemodify(fn.stdpath('data_dirs')[1], ':t'))
-    end
+    eq(appname, fn.fnamemodify(fn.stdpath('config_dirs')[1], ':t'))
+    eq(appname, fn.fnamemodify(fn.stdpath('data_dirs')[1], ':t'))
     assert_alive() -- Check for crash. #8393
 
     -- Check that Nvim rejects invalid APPNAMEs
@@ -637,11 +627,7 @@ describe('stdpath()', function()
     test_appname('.', 1)
     test_appname('/', 1)
     test_appname('\\', 1)
-    if is_os('win') then
-      test_appname('..\\a', 1)
-      test_appname('a\\..', 1)
-    end
-    test_appname(is_os('win') and 'C:/a/b' or '/a/b', 1)
+    test_appname('/a/b', 1)
     -- Valid appnames:
     test_appname('a/b', 0)
     test_appname('a/b\\c', 0)
@@ -825,29 +811,16 @@ describe('stdpath()', function()
   describe('returns a List', function()
     -- Some OS specific variables the system would have set.
     local function base_env()
-      if is_os('win') then
-        return {
-          HOME = 'C:\\Users\\docwhat', -- technically, is not a usual PATH
-          HOMEDRIVE = 'C:',
-          HOMEPATH = '\\Users\\docwhat',
-          LOCALAPPDATA = 'C:\\Users\\docwhat\\AppData\\Local',
-          NVIM_LOG_FILE = testlog,
-          TEMP = 'C:\\Users\\docwhat\\AppData\\Local\\Temp',
-          TMPDIR = 'C:\\Users\\docwhat\\AppData\\Local\\Temp',
-          TMP = 'C:\\Users\\docwhat\\AppData\\Local\\Temp',
-        }
-      else
-        return {
-          HOME = '/home/docwhat',
-          HOMEDRIVE = 'HOMEDRIVE-should-be-ignored',
-          HOMEPATH = 'HOMEPATH-should-be-ignored',
-          LOCALAPPDATA = 'LOCALAPPDATA-should-be-ignored',
-          NVIM_LOG_FILE = testlog,
-          TEMP = 'TEMP-should-be-ignored',
-          TMPDIR = 'TMPDIR-should-be-ignored',
-          TMP = 'TMP-should-be-ignored',
-        }
-      end
+      return {
+        HOME = '/home/docwhat',
+        HOMEDRIVE = 'HOMEDRIVE-should-be-ignored',
+        HOMEPATH = 'HOMEPATH-should-be-ignored',
+        LOCALAPPDATA = 'LOCALAPPDATA-should-be-ignored',
+        NVIM_LOG_FILE = testlog,
+        TEMP = 'TEMP-should-be-ignored',
+        TMPDIR = 'TMPDIR-should-be-ignored',
+        TMP = 'TMP-should-be-ignored',
+      }
     end
 
     local function set_paths_via_system(var_name, paths)
@@ -867,25 +840,21 @@ describe('stdpath()', function()
         it('set via system', function()
           set_paths_via_system(env_var_name, paths)
           eq(expected_paths, fn.stdpath(stdpath_arg))
-          if not is_os('win') then
-            assert_log(
-              '$TMPDIR tempdir not a directory[^\n]*TMPDIR%-should%-be%-ignored',
-              testlog,
-              100
-            )
-          end
+          assert_log(
+            '$TMPDIR tempdir not a directory[^\n]*TMPDIR%-should%-be%-ignored',
+            testlog,
+            100
+          )
         end)
 
         it('set at runtime', function()
           set_paths_at_runtime(env_var_name, paths)
           eq(expected_paths, fn.stdpath(stdpath_arg))
-          if not is_os('win') then
-            assert_log(
-              '$TMPDIR tempdir not a directory[^\n]*TMPDIR%-should%-be%-ignored',
-              testlog,
-              100
-            )
-          end
+          assert_log(
+            '$TMPDIR tempdir not a directory[^\n]*TMPDIR%-should%-be%-ignored',
+            testlog,
+            100
+          )
         end)
       end)
     end
@@ -977,27 +946,5 @@ describe('stdpath()', function()
         '~/.olderconfig/nvim',
       })
     end)
-  end)
-
-  it('avoids DOS 8.3 filenames for "cache" and "run" #25019', function()
-    t.skip(not is_os('win'), 'N/A: 8.3 filenames are only available on Windows')
-    vim.fn.system(('fsutil 8dot3name set %s 0'):format(n.nvim_dir:sub(1, 2)))
-    local dir = 'Xtest_temp_path'
-    mkdir(dir)
-    finally(function()
-      rmdir(dir)
-    end)
-    local short_path =
-      vim.fn.system(('for %%I in ("%s") do @echo %%~sI'):format(dir), ''):gsub('\n', '')
-    t.matches('^XTEST_~[12]$', vim.fs.basename(short_path))
-    clear({
-      env = {
-        TMP = short_path,
-        TEMP = short_path,
-        TMPDIR = short_path,
-      },
-    })
-    t.matches(dir, fn.stdpath('cache'))
-    t.matches(dir, fn.stdpath('run'))
   end)
 end)

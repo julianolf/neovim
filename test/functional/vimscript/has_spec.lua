@@ -58,7 +58,7 @@ describe('has()', function()
   end)
 
   it('"unnamedplus"', function()
-    if (not is_os('win')) and fn.has('clipboard') == 1 then
+    if fn.has('clipboard') == 1 then
       eq(1, fn.has('unnamedplus'))
     else
       eq(0, fn.has('unnamedplus'))

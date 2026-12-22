@@ -30,7 +30,7 @@ describe('vim.secure', function()
 
     before_each(function()
       clear { env = { XDG_STATE_HOME = xstate } }
-      n.mkdir_p(vim.fs.joinpath(xstate, is_os('win') and 'nvim-data' or 'nvim'))
+      n.mkdir_p(vim.fs.joinpath(xstate, 'nvim'))
 
       t.mkdir('Xdir')
       t.mkdir('Xdir/Xsubdir')
@@ -258,10 +258,6 @@ describe('vim.secure', function()
     end)
 
     it('(v)iew action does not execute malicious filename #39914', function()
-      if t.skip(t.is_os('win'), 'N/A: filename cannot have "|" char') then
-        return
-      end
-
       local evil = 'Xfile|let g:secure_poc=42'
       t.write_file(evil, 'pwned\n')
       finally(function()
@@ -298,21 +294,11 @@ describe('vim.secure', function()
         victim
       )
       local tab = vim.fs.joinpath(cwd, 'Xdir', 'X\tfile')
-      if t.is_os('win') then
-        -- Windows filenames can't contain control chars: fake them, resolving to themselves.
-        exec_lua(function()
-          local fs_realpath = vim.uv.fs_realpath
-          vim.uv.fs_realpath = function(path)
-            return path:find('%c') and path or fs_realpath(path)
-          end
-        end)
-      else
-        fn.mkdir(evil, 'p')
-        t.write_file(tab, '')
-        finally(function()
-          n.rmdir(('%s/Xevil\n%s '):format(cwd, hash))
-        end)
-      end
+      fn.mkdir(evil, 'p')
+      t.write_file(tab, '')
+      finally(function()
+        n.rmdir(('%s/Xevil\n%s '):format(cwd, hash))
+      end)
 
       eq(
         { false, ('path contains a control character: "%s/Xdir/X\\tfile"'):format(cwd) },
@@ -358,7 +344,7 @@ describe('vim.secure', function()
     end)
 
     before_each(function()
-      n.mkdir_p(vim.fs.joinpath(xstate, is_os('win') and 'nvim-data' or 'nvim'))
+      n.mkdir_p(vim.fs.joinpath(xstate, 'nvim'))
       t.write_file(test_file, 'test')
       t.write_file(empty_file, '')
       t.mkdir(test_dir)

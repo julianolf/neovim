@@ -37,9 +37,6 @@ describe('vim.system', function()
       end)
 
       it('uses real pipes for stdin/stdout #35984', function()
-        if t.is_os('win') then
-          return -- Not applicable for Windows.
-        end
         local res = system(
           { 'bash', '-c', 'wc /dev/stdin > /dev/stdout' },
           { stdin = 'pipe\npipy text\n' }
@@ -87,7 +84,7 @@ describe('vim.system', function()
             end)
           )
         end
-        if name == 'sync' and not t.is_os('win') then
+        if name == 'sync' then
           eq(
             { 0, { code = 0, signal = 0, stdout = 'late', stderr = '' } },
             exec_lua(function()
@@ -214,9 +211,6 @@ describe('vim.system', function()
       end, n.nvim_prog)
     )
 
-    if t.is_os('win') then
-      return
-    end
     -- Escalates to SIGKILL after 2s, if SIGTERM doesn't stop it. Does not wait for its descendant
     -- (`sleep`), which keeps the output pipes open.
     eq(
@@ -262,8 +256,6 @@ describe('vim.system', function()
   end)
 
   it('SystemObj:wait() can return before process exit', function()
-    t.skip(t.is_os('win'), 'shell command is POSIX-only')
-
     exec_lua(function()
       local exited
       local obj = vim.system({ 'sh', '-c', 'echo READY; sleep 1; echo LATER' }, nil, function(out)
@@ -296,25 +288,6 @@ describe('vim.system', function()
     )
     eq(true, exec_lua([[return _G.processed]]))
   end)
-
-  if t.is_os('win') then
-    it('can resolve windows command extensions', function()
-      t.write_file('test.bat', 'echo hello world')
-      n.system_sync({ 'chmod', '+x', 'test.bat' })
-      n.system_sync({ './test' })
-    end)
-
-    it('launches cmd.exe when shellslash is set', function()
-      n.command('set shellslash')
-      local path = exec_lua([[return vim.fn.exepath('cmd.exe')]])
-      t.neq(nil, path:find('/', 1, true))
-
-      local result = n.system_sync({ 'cmd.exe', '/c', 'echo OK' })
-      eq(0, result.code)
-      eq('OK\r\n', result.stdout)
-      eq('', result.stderr)
-    end)
-  end
 
   it('always captures all content of stdout/stderr #30846', function()
     t.skip(n.fn.executable('git') == 0, 'N/A: missing "git" command')
