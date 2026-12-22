@@ -52,8 +52,7 @@ end
 
 local M = {}
 
-local os_sep = package.config:sub(1, 1)
-local iswin = os_sep == '\\'
+local os_sep = '/'
 
 --- Iterate over all the parents of the given path (not expanded/resolved, the caller must do that).
 ---
@@ -103,11 +102,7 @@ function M.dirname(file)
   end
   vim.validate('file', file, 'string')
   --- @cast file string
-  local dir = vim.fn.fnamemodify(file, ':h')
-  if iswin then
-    return (dir:gsub(os_sep, '/'))
-  end
-  return dir
+  return vim.fn.fnamemodify(file, ':h')
 end
 
 --- Gets the basename of the given path (not expanded/resolved).
@@ -122,23 +117,18 @@ function M.basename(file)
   end
   vim.validate('file', file, 'string')
   --- @cast file string
-  local name = vim.fn.fnamemodify(file, ':t')
-  if iswin then
-    return (name:gsub(os_sep, '/'))
-  end
-  return name
+  return vim.fn.fnamemodify(file, ':t')
 end
 
 --- Concatenates partial paths (one absolute or relative path followed by zero or more relative
---- paths). Slashes are normalized: redundant slashes are removed, and (on Windows) backslashes are
---- replaced with forward-slashes. Empty segments are removed. Paths are not expanded/resolved.
+--- paths). Redundant slashes are removed. Empty segments are removed. Paths are not
+--- expanded/resolved.
 ---
 --- To join URI paths, see |vim.uri.join()|.
 ---
 --- Examples:
 --- - "foo/", "/bar" => "foo/bar"
 --- - "", "after/plugin" => "after/plugin"
---- - Windows: "a\foo\", "\bar" => "a/foo/bar"
 ---
 ---@since 12
 ---@param ... string
@@ -156,7 +146,7 @@ function M.joinpath(...)
 
   local path = table.concat(segments, '/')
 
-  return (path:gsub(iswin and '[/\\][/\\]*' or '//+', '/'))
+  return (path:gsub('//+', '/'))
 end
 
 --- Gets a filesystem-safe, mnemonic slug (readable prefix + short hash) of an arbitrary filepath or
@@ -167,7 +157,6 @@ end
 --- - Unsafe chars are replaced with "-".
 --- - `$HOME` is replaced with "~".
 --- - URIs (`scheme://...`) are prefixed with "=uri-{scheme}-".
---- - UNC paths (Windows) are prefixed with "=unc-".
 --- - If `opts.maxlen` is exceeded, the result will be truncated to `{head}~~~{tail}-{hash8}`.
 --- - If the sanitized name is empty, the reserved label `=special` will be used.
 ---
@@ -207,21 +196,10 @@ function M.slug(path, opts)
   if uri_scheme then
     -- Replace scheme prefix with "=uri-{scheme}-"
     s = '=uri-' .. uri_scheme .. '-' .. s:sub(#uri_scheme + 3) -- `+ 3` skips`:/`
-  elseif vim.startswith(s, '/') or (iswin and s:match('^%w:/')) then
+  elseif vim.startswith(s, '/') then
     -- Replace $HOME with `~`
     -- `fnamemodify` resolves relative paths against CWD, so only call it on absolute paths
     s = vim.fn.fnamemodify(s, ':~')
-  end
-
-  -- Replace UNC `//...` (Windows only) with `=unc-`
-  -- `//?/` and `//./` are NT namespace prefixes, not UNC
-  if
-    iswin
-    and vim.startswith(s, '//')
-    and not vim.startswith(s, '//?/')
-    and not vim.startswith(s, '//./')
-  then
-    s = '=unc-' .. s:sub(3)
   end
 
   -- Sanitize unsafe chars and trim trailing "-" and "."
@@ -826,8 +804,9 @@ end
 ---
 --- @field package _fast? boolean
 ---
---- Path is a Windows path.
---- (default: `true` in Windows, `false` otherwise)
+--- Path is a Windows path: backslashes (`\`) are converted to forward slashes (`/`), and drive
+--- letters and UNC prefixes are handled.
+--- (default: `false`)
 --- @field win? boolean
 
 --- Normalize a path to a standard format. Expands environment variables, and tilde "~" at the
@@ -843,20 +822,14 @@ end
 --- - ".." in the root directory returns the root directory.
 ---   - "/../../" => "/"
 ---
---- On Windows, backslashes (`\`) are converted to forward slashes (`/`).
----
 --- Examples:
 --- ```lua
---- [[C:\Users\jdoe]]                         --> "C:/Users/jdoe"
 --- "~/src/neovim"                            --> "/home/jdoe/src/neovim"
 --- "$XDG_CONFIG_HOME/nvim/init.vim"          --> "/Users/jdoe/.config/nvim/init.vim"
 --- "~/src/nvim/api/../tui/./tui.c"           --> "/home/jdoe/src/nvim/tui/tui.c"
 --- "./foo/bar"                               --> "foo/bar"
 --- "foo/../../../bar"                        --> "../../bar"
 --- "/home/jdoe/../../../bar"                 --> "/bar"
---- "C:foo/../../baz"                         --> "C:../baz"
---- "C:/foo/../../baz"                        --> "C:/baz"
---- [[\\?\UNC\server\share\foo\..\..\..\bar]] --> "//?/UNC/server/share/bar"
 --- ```
 ---
 ---@since 10
@@ -872,7 +845,7 @@ function M.normalize(path, opts)
     vim.validate('win', opts.win, 'boolean', true)
   end
 
-  local win = opts.win == nil and iswin or not not opts.win
+  local win = not not opts.win
   local os_sep_local = win and '\\' or '/'
 
   -- Empty path is already normalized
@@ -1057,31 +1030,16 @@ function M.abspath(path, opts)
     path = expand_home(path)
   end
 
-  -- Convert path separator to `/`
-  path = path:gsub(os_sep, '/')
-
-  local prefix = ''
-
-  if iswin then
-    prefix, path = split_windows_path(path)
-  end
-
-  if prefix == '//' or vim.startswith(path, '/') then
+  if vim.startswith(path, '/') then
     -- Path is already absolute, do nothing
-    return prefix .. path
+    return path
   end
 
-  -- Windows allows paths like C:foo/bar, these paths are relative to the current working directory
-  -- of the drive specified in the path
-  local cwd =
-    assert((iswin and prefix:match('^%w:$')) and uv.fs_realpath(prefix) or opts.cwd or uv.cwd())
-  -- Convert cwd path separator to `/`
-  cwd = cwd:gsub(os_sep, '/')
+  local cwd = assert(opts.cwd or uv.cwd())
 
   if path == '.' then
     return cwd
   end
-  -- Prefix is not needed for expanding relative paths, `cwd` already contains it.
   return M.joinpath(cwd, path)
 end
 
@@ -1110,11 +1068,7 @@ function M.relpath(base, target, opts)
     return '.'
   end
 
-  local prefix = ''
-  if iswin then
-    prefix, base = split_windows_path(base)
-  end
-  base = prefix .. base .. (base ~= '/' and '/' or '')
+  base = base .. (base ~= '/' and '/' or '')
 
   return vim.startswith(target, base) and target:sub(#base + 1) or nil
 end

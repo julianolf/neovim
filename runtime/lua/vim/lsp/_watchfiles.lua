@@ -6,7 +6,7 @@ local protocol = require('vim.lsp.protocol')
 
 local M = {}
 
-if vim.fn.has('win32') == 1 or vim.fn.has('mac') == 1 then
+if vim.fn.has('mac') == 1 then
   M._watchfunc = watch.watch
 elseif vim.fn.executable('inotifywait') == 1 then
   M._watchfunc = watch.inotify

@@ -151,8 +151,8 @@ end
 --- Command used to open the path or URL.
 ---@field cmd? string[]
 
---- Opens `path` with the system default handler (macOS `open`, Windows `explorer.exe`, Linux
---- `xdg-open`, …), or returns (but does not show) an error message on failure.
+--- Opens `path` with the system default handler (macOS `open`, Linux `xdg-open`, …), or returns
+--- (but does not show) an error message on failure.
 ---
 --- Can also be invoked with `:Open`. [:Open]()
 ---
@@ -201,9 +201,6 @@ function M.open(path, opt)
     if open_cmd[1] == 'xdg-open' then
       job_opt.stdout = false
       job_opt.stderr = false
-    elseif open_cmd[1] == 'cmd.exe' and not path:find('[%s"]') then
-      -- Escape cmd.exe special chars, unless libuv quotes the arg (it has whitespace or '"').
-      path = path:gsub('([&|<>^%%!])', '^%1')
     end
     cmd = vim.list_extend(open_cmd, { path })
   end
@@ -218,8 +215,6 @@ end
 function M._get_open_cmd()
   if vim.fn.has('mac') == 1 then
     return { 'open' }, nil
-  elseif vim.fn.has('win32') == 1 then
-    return { 'cmd.exe', '/c', 'start', '' }, nil
   elseif vim.fn.executable('xdg-open') == 1 then
     return { 'xdg-open' }, nil
   elseif vim.fn.executable('wslview') == 1 then

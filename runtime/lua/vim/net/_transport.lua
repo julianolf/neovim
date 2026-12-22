@@ -44,8 +44,7 @@ function TransportRun:listen(on_read, on_exit)
     assert(stat and stat.type == 'directory' or false, 'cwd must be a directory')
   end
 
-  -- Default to non-detached on Windows.
-  local detached = vim.fn.has('win32') ~= 1
+  local detached = true
   if self.extra_spawn_params.detached ~= nil then
     detached = self.extra_spawn_params.detached
   end

@@ -215,13 +215,11 @@ local function loader_cached(modname)
   return ("\n\tcache_loader: module '%s' not found"):format(modname)
 end
 
-local is_win = vim.fn.has('win32') == 1
-
 --- The `package.loaders` loader for libs
 --- @param modname string module name
 --- @return string|function
 local function loader_lib_cached(modname)
-  local ret = M.find(modname, { patterns = { is_win and '.dll' or '.so' } })[1]
+  local ret = M.find(modname, { patterns = { '.so' } })[1]
   if not ret then
     return ("\n\tcache_loader_lib: module '%s' not found"):format(modname)
   end

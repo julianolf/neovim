@@ -129,37 +129,6 @@ describe('vim.ui', function()
       )
     end)
 
-    it('escapes cmd.exe metacharacters #41337', function()
-      eq(
-        {
-          { 'cmd.exe', '/c', 'start', '', 'https://example.com/?q=^&^|^<^>^^^%^!' },
-          { 'cmd.exe', '/c', 'start', '', 'C:/a^&b.pdf' },
-          -- Not escaped: libuv quotes it.
-          { 'cmd.exe', '/c', 'start', '', 'C:/a b&c.pdf' },
-        },
-        exec_lua(function()
-          vim.fn.has = function(feat)
-            return feat == 'win32' and 1 or 0
-          end
-          local captured --- @type string[]
-          vim.system = function(cmd)
-            captured = cmd
-            return {
-              wait = function()
-                return { code = 0 }
-              end,
-            }
-          end
-          local cmds = {} --- @type string[][]
-          for _, path in ipairs({ 'https://example.com/?q=&|<>^%!', 'C:/a&b.pdf', 'C:/a b&c.pdf' }) do
-            vim.ui.open(path)
-            cmds[#cmds + 1] = captured
-          end
-          return cmds
-        end)
-      )
-    end)
-
     it('opt.cmd #29490', function()
       t.matches(
         'ENOENT: no such file or directory',

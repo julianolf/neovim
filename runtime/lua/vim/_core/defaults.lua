@@ -742,8 +742,7 @@ do
     local info = vim.fn.swapinfo(vim.v.swapname)
     local passwd = vim.uv.os_get_passwd()
     local user = passwd and passwd.username
-    local iswin = 1 == vim.fn.has('win32')
-    if info.error or info.pid <= 0 or (not iswin and (not user or info.user ~= user)) then
+    if info.error or info.pid <= 0 or not user or info.user ~= user then
       vim.v.swapchoice = '' -- Show the prompt.
       return
     end

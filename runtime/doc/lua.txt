@@ -2856,16 +2856,14 @@ vim.fs.find({names}, {opts})                                   *vim.fs.find()*
 
 vim.fs.joinpath({...})                                     *vim.fs.joinpath()*
     Concatenates partial paths (one absolute or relative path followed by zero
-    or more relative paths). Slashes are normalized: redundant slashes are
-    removed, and (on Windows) backslashes are replaced with forward-slashes.
-    Empty segments are removed. Paths are not expanded/resolved.
+    or more relative paths). Redundant slashes are removed. Empty segments are
+    removed. Paths are not expanded/resolved.
 
     To join URI paths, see |vim.uri.join()|.
 
     Examples:
     • "foo/", "/bar" => "foo/bar"
     • "", "after/plugin" => "after/plugin"
-    • Windows: "a\foo\", "\bar" => "a/foo/bar"
 
     Attributes: ~
         Since: 0.10.0
@@ -2904,19 +2902,13 @@ vim.fs.normalize({path}, {opts})                          *vim.fs.normalize()*
     • ".." in the root directory returns the root directory.
       • "/../../" => "/"
 
-    On Windows, backslashes (`\`) are converted to forward slashes (`/`).
-
     Examples: >lua
-        [[C:\Users\jdoe]]                         --> "C:/Users/jdoe"
         "~/src/neovim"                            --> "/home/jdoe/src/neovim"
         "$XDG_CONFIG_HOME/nvim/init.vim"          --> "/Users/jdoe/.config/nvim/init.vim"
         "~/src/nvim/api/../tui/./tui.c"           --> "/home/jdoe/src/nvim/tui/tui.c"
         "./foo/bar"                               --> "foo/bar"
         "foo/../../../bar"                        --> "../../bar"
         "/home/jdoe/../../../bar"                 --> "/bar"
-        "C:foo/../../baz"                         --> "C:../baz"
-        "C:/foo/../../baz"                        --> "C:/baz"
-        [[\\?\UNC\server\share\foo\..\..\..\bar]] --> "//?/UNC/server/share/bar"
 <
 
     Attributes: ~
@@ -2927,8 +2919,9 @@ vim.fs.normalize({path}, {opts})                          *vim.fs.normalize()*
       • {opts}  (`table?`) A table with the following fields:
                 • {plain}? (`boolean`, default: `false`) Do not expand
                   environment variables and leading tildes "~".
-                • {win}? (`boolean`, default: `true` in Windows, `false`
-                  otherwise) Path is a Windows path.
+                • {win}? (`boolean`, default: `false`) Path is a Windows path:
+                  backslashes (`\`) are converted to forward slashes (`/`),
+                  and drive letters and UNC prefixes are handled.
 
     Return: ~
         (`string`) Normalized path
@@ -3051,7 +3044,6 @@ vim.fs.slug({path}, {opts})                                    *vim.fs.slug()*
     • Unsafe chars are replaced with "-".
     • `$HOME` is replaced with "~".
     • URIs (`scheme://...`) are prefixed with "=uri-{scheme}-".
-    • UNC paths (Windows) are prefixed with "=unc-".
     • If `opts.maxlen` is exceeded, the result will be truncated to
       `{head}~~~{tail}-{hash8}`.
     • If the sanitized name is empty, the reserved label `=special` will be
@@ -5740,9 +5732,9 @@ vim.ui.input({opts}, {on_confirm})                            *vim.ui.input()*
                       `nil` if the user aborted the dialog.
 
 vim.ui.open({path}, {opt})                                     *vim.ui.open()*
-    Opens `path` with the system default handler (macOS `open`, Windows
-    `explorer.exe`, Linux `xdg-open`, …), or returns (but does not show) an
-    error message on failure.
+    Opens `path` with the system default handler (macOS `open`, Linux
+    `xdg-open`, …), or returns (but does not show) an error message on
+    failure.
 
     Can also be invoked with `:Open`.                                  *:Open*
 

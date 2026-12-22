@@ -6,7 +6,6 @@
 local M = {}
 local sbyte = string.byte
 local schar = string.char
-local iswin = package.config:sub(1, 1) == '\\'
 local PATTERNS = {
   -- RFC 2396 https://tools.ietf.org/html/rfc2396#section-2.3
   rfc2396 = "^A-Za-z0-9%-_.!~*'()",
@@ -511,7 +510,7 @@ function M.from_fname(path)
   if vim._core.path_is_url(path) then
     return path
   end
-  if iswin or path:find('^%a:') then
+  if path:find('^%a:') then
     path = path:gsub('\\', '/') ---@type string
   end
   if path ~= '' and not path:find('^/') and not path:find('^%a:') then

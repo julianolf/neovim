@@ -236,30 +236,28 @@ end
 ---@async
 local function check_limits()
   -- 'ulimit -n' (RLIMIT_NOFILE): each Nvim buffer may hold an open swapfile. Sockets, channels, filewatchers also consume file descriptors.
-  if vim.fn.has('win32') == 0 then
-    local ok, out = system({ 'sh', '-c', 'ulimit -Sn' }) -- Must use a shell.
-    out = vim.trim(out or '')
-    local soft = tonumber(out)
-    local used = require('vim._core.proc').count_open_fds()
-    local used_str = used and (', currently open: %d'):format(used) or ''
-    local raise_advice = {
-      '\'swapfile\' buffers, sockets, channels, and file-watchers consume file descriptors. A low limit causes "(libuv) kqueue(): Too many open files" (EMFILE) errors.',
-      'Increase the limit: add `ulimit -n 8192` to your shell rc. On macOS see also `launchctl limit maxfiles`; on Linux see `/etc/security/limits.conf` and systemd `LimitNOFILE`.',
-    }
-    if out == 'unlimited' then
-      health.ok(('ulimit -n (max open files): unlimited%s'):format(used_str))
-    elseif not ok or soft == nil then
-      health.info(('ulimit -n (max open files): unknown (%s)%s'):format(out, used_str))
-    elseif soft < 1024 then
-      health.warn(('ulimit -n (max open files) is low: %d%s'):format(soft, used_str), raise_advice)
-    elseif used and used > soft * 0.8 then
-      health.warn(
-        ('Open files near the limit: %d of %d (ulimit -n)'):format(used, soft),
-        raise_advice
-      )
-    else
-      health.ok(('ulimit -n (max open files): %d%s'):format(soft, used_str))
-    end
+  local ok, out = system({ 'sh', '-c', 'ulimit -Sn' }) -- Must use a shell.
+  out = vim.trim(out or '')
+  local soft = tonumber(out)
+  local used = require('vim._core.proc').count_open_fds()
+  local used_str = used and (', currently open: %d'):format(used) or ''
+  local raise_advice = {
+    '\'swapfile\' buffers, sockets, channels, and file-watchers consume file descriptors. A low limit causes "(libuv) kqueue(): Too many open files" (EMFILE) errors.',
+    'Increase the limit: add `ulimit -n 8192` to your shell rc. On macOS see also `launchctl limit maxfiles`; on Linux see `/etc/security/limits.conf` and systemd `LimitNOFILE`.',
+  }
+  if out == 'unlimited' then
+    health.ok(('ulimit -n (max open files): unlimited%s'):format(used_str))
+  elseif not ok or soft == nil then
+    health.info(('ulimit -n (max open files): unknown (%s)%s'):format(out, used_str))
+  elseif soft < 1024 then
+    health.warn(('ulimit -n (max open files) is low: %d%s'):format(soft, used_str), raise_advice)
+  elseif used and used > soft * 0.8 then
+    health.warn(
+      ('Open files near the limit: %d of %d (ulimit -n)'):format(used, soft),
+      raise_advice
+    )
+  else
+    health.ok(('ulimit -n (max open files): %d%s'):format(soft, used_str))
   end
 
   -- Linux inotify limits filewatchers (LSP, vim._watch). Exhausting them reports ENOSPC ("no space on device").
@@ -449,17 +447,7 @@ local function check_infocmp()
   local kbs_entry = vim.fn.matchstr(out, 'key_backspace=[^,[:space:]]*')
   local kdch1_entry = vim.fn.matchstr(out, 'key_dc=[^,[:space:]]*')
 
-  if
-    not ok
-    and (
-      vim.fn.has('win32') == 0
-      or vim.fn.matchstr(
-          out,
-          [[infocmp: couldn't open terminfo file .\+\%(conemu\|vtpcon\|win32con\)]]
-        )
-        == ''
-    )
-  then
+  if not ok then
     health.error(('command failed: %s\n%s'):format(vim.inspect(cmd), out))
   else
     health.info(
@@ -610,23 +598,17 @@ local function check_external_tools()
     if ssh_job.code == 0 then
       health.ok(('%s (%s)'):format(ssh_out, ssh_path))
 
-      if vim.fn.has('win32') == 1 then
-        health.warn(
-          'Win32-OpenSSH lacks ControlMaster (multiplexing), so :connect ssh:// is not supported.'
-        )
+      -- Asks `ssh` itself (ignoring ssh_config): `-G` fails on an option it does not support.
+      -- `accept-new` (OpenSSH 7.6) is the newest option that :connect ssh:// uses.
+      local cmd = { ssh_path, '-F', 'none', '-G', '-o', 'StrictHostKeyChecking=accept-new', 'x' }
+      local check = vim.system(cmd, { text = true }):wait()
+      if check.code == 0 then
+        health.ok('ssh supports :connect ssh://')
       else
-        -- Asks `ssh` itself (ignoring ssh_config): `-G` fails on an option it does not support.
-        -- `accept-new` (OpenSSH 7.6) is the newest option that :connect ssh:// uses.
-        local cmd = { ssh_path, '-F', 'none', '-G', '-o', 'StrictHostKeyChecking=accept-new', 'x' }
-        local check = vim.system(cmd, { text = true }):wait()
-        if check.code == 0 then
-          health.ok('ssh supports :connect ssh://')
-        else
-          health.warn(
-            'ssh lacks StrictHostKeyChecking=accept-new (OpenSSH 7.6+), needed by :connect ssh://',
-            { vim.trim(check.stderr or '') }
-          )
-        end
+        health.warn(
+          'ssh lacks StrictHostKeyChecking=accept-new (OpenSSH 7.6+), needed by :connect ssh://',
+          { vim.trim(check.stderr or '') }
+        )
       end
     else
       health.warn('ssh is installed but failed to run `ssh -V`', { ssh_job.stderr })

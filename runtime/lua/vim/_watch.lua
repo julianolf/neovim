@@ -1,9 +1,7 @@
 local uv = vim.uv
 local log = vim.log.new({ name = 'nvim-watch' })
-local is_win = vim.fn.has('win32') == 1
 
 local M = {}
-local poll_ms = 1000 --- Interval (ms) between stats of a polled file.
 
 --- @enum vim._watch.FileChangeType
 --- Types of events watchers will emit.
@@ -421,39 +419,7 @@ local function skip(path, opts)
     or (opts.exclude ~= nil and opts.exclude.pattern:match(path) ~= nil)
 end
 
---- Windows watch() alternative, using an "active" `uv_fs_poll_t`, as opposed to "passive"
---- `uv_fs_event_t`. Avoids an open handle between `poll_ms` intervals, so ancestors of the parent
---- dir can be renamed. #43106
----
---- @param path string File to poll.
---- @param opts vim._watch.BackendOpts
---- @param callback vim._watch.Callback
---- @return fun()? cancel Stops polling; nil if startup failed.
-local function watch_poll(path, opts, callback)
-  local handle = assert(uv.new_fs_poll())
-  local _, start_err = handle:start(path, poll_ms, function(err, prev, curr)
-    if skip(path, opts) or (opts.matches and not opts.matches(path)) then
-      return
-    elseif err and err ~= 'ENOENT' then
-      return opts.on_error(err, path)
-    end
-    local T = M.FileChangeType
-    -- New inode: a new file replaced `path` (e.g. atomic save).
-    callback(path, err and T.Deleted or prev.ino ~= curr.ino and T.Created or T.Changed)
-  end)
-
-  if start_err then
-    handle:close()
-    opts.on_error(start_err)
-    return nil
-  end
-
-  return function()
-    handle:close()
-  end
-end
-
---- Starts a `uv_fs_event_t` watch, or (Windows) a `uv_fs_poll_t` poll if `path` is a file.
+--- Starts a `uv_fs_event_t` watch.
 ---
 --- @param path string The path to watch
 --- @param opts vim._watch.BackendOpts Options:
@@ -464,10 +430,6 @@ end
 local function watch(path, opts, callback)
   local stat = uv.fs_stat(path)
   local watching_dir = (stat or {}).type == 'directory'
-  if is_win and stat and not watching_dir then
-    -- Windows: active poll, to avoid open handle. #43106
-    return watch_poll(path, opts, callback)
-  end
 
   local on_error = opts.on_error
   local handle = assert(uv.new_fs_event())

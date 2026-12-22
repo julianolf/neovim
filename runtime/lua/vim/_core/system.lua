@@ -425,8 +425,6 @@ local function setup_env(env, clear_env)
   return renv
 end
 
-local is_win = vim.fn.has('win32') == 1
-
 --- @class (private) vim.SystemSpawnOpts : uv.spawn.options
 --- @field stdio [integer?, integer?, integer?]
 
@@ -436,14 +434,6 @@ local is_win = vim.fn.has('win32') == 1
 --- @param on_error fun()
 --- @return uv.uv_process_t, integer
 local function spawn(cmd, opts, on_exit, on_error)
-  if is_win then
-    local cmd1 = vim.fn.exepath(cmd)
-    if cmd1 ~= '' then
-      -- Use native separators when launching a resolved Windows executable.
-      cmd = cmd1:gsub('/', '\\')
-    end
-  end
-
   local handle, pid_or_err = uv.spawn(cmd, opts, on_exit)
   -- close child stdio fd:s regardless of error
   for i = 1, 3 do

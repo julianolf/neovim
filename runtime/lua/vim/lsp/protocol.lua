@@ -632,7 +632,7 @@ function protocol.make_client_capabilities()
         -- TODO(lewis6991): do not advertise didChangeWatchedFiles on Linux
         -- or BSD since all the current backends are too limited.
         -- Ref: #27807, #28058, #23291, #26520
-        dynamicRegistration = sysname == 'Darwin' or sysname == 'Windows_NT',
+        dynamicRegistration = sysname == 'Darwin',
         relativePatternSupport = true,
       },
       codeLens = {
