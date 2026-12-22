@@ -364,7 +364,8 @@ pub fn build(b: *std.Build) !void {
         .HAVE_BE64TOH = modern_unix and !is_darwin,
         .ORDER_BIG_ENDIAN = t.cpu.arch.endian() == .big,
         .ENDIAN_INCLUDE_FILE = "endian.h",
-        .HAVE_EXECINFO_BACKTRACE = modern_unix and !t.isMuslLibC(),
+        // backtrace() is in libc only there.
+        .HAVE_EXECINFO_BACKTRACE = is_darwin or t.isGnuLibC(),
         .HAVE_BUILTIN_ADD_OVERFLOW = true,
         .HAVE_WIMPLICIT_FALLTHROUGH_FLAG = true,
         .HAVE_BITSCANFORWARD64 = null,
@@ -559,11 +560,6 @@ pub fn build(b: *std.Build) !void {
     } else if (is_darwin or target.result.os.tag == .openbsd) {
         // iconv isn't part of libc there (OpenBSD: the libiconv package).
         nvim_mod.linkSystemLibrary("iconv", .{});
-    }
-    switch (target.result.os.tag) {
-        // backtrace() is in libexecinfo there.
-        .freebsd, .openbsd, .netbsd, .dragonfly => nvim_mod.linkSystemLibrary("execinfo", .{}),
-        else => {},
     }
     if (sys_opts.utf8proc) {
         nvim_mod.linkSystemLibrary("utf8proc", .{});
