@@ -115,7 +115,7 @@
 # endif
 #endif
 
-#if defined(MSWIN) && !defined(MAKE_LIB)
+#ifdef MSWIN
 # include "nvim/mbyte.h"
 #endif
 
@@ -248,12 +248,7 @@ static void early_init(mparm_T *paramp)
   qf_init_stack();
 }
 
-#ifdef MAKE_LIB
-int nvim_main(int argc, char **argv);  // silence -Wmissing-prototypes
-int nvim_main(int argc, char **argv)
-#else
 int main(int argc, char **argv)
-#endif
 {
   argv0 = argv[0];
   TO_SLASH(argv0);
@@ -700,7 +695,7 @@ int main(int argc, char **argv)
   // Main loop: never returns.
   normal_enter();
 
-#if defined(MSWIN) && !defined(MAKE_LIB)
+#ifdef MSWIN
   xfree(argv);
 #endif
   return 0;

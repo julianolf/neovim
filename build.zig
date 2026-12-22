@@ -45,12 +45,6 @@ pub fn lazyArtifact(d: *std.Build.Dependency, name: []const u8) ?*std.Build.Step
     return found;
 }
 
-fn addEmscriptenIncludes(emscripten_include: ?std.Build.LazyPath, artifact: *std.Build.Step.Compile) void {
-    if (emscripten_include) |inc| {
-        artifact.root_module.addSystemIncludePath(inc);
-    }
-}
-
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -63,7 +57,6 @@ pub fn build(b: *std.Build) !void {
     const is_linux = (os_tag == .linux);
     const is_darwin = os_tag.isDarwin();
     const modern_unix = is_darwin or os_tag.isBSD() or is_linux;
-    const is_wasm = t.cpu.arch == .wasm32;
 
     const h = b.graph.host.result;
     const host = b.option([]const u8, "host", "target for host ") orelse
@@ -71,25 +64,7 @@ pub fn build(b: *std.Build) !void {
     const cross_compiling = host.len > 0;
     const target_host = if (cross_compiling) b.resolveTargetQuery(try std.Build.parseTargetQuery(.{ .arch_os_abi = host })) else target;
 
-    const emscripten_sysroot = b.option([]const u8, "emscripten-sysroot", "path to emscripten sysroot");
-    const emscripten_include = if (emscripten_sysroot) |s|
-        std.Build.LazyPath{ .cwd_relative = b.pathJoin(&.{ s, "include" }) }
-    else
-        null;
-
     const system_install_path = b.option([]const u8, "install-path", "Install path (for packagers)");
-
-    const emscripten_libc_path: ?std.Build.LazyPath = if (is_wasm) blk: {
-        if (emscripten_sysroot) |s| {
-            const libc_txt = b.fmt(
-                "include_dir={s}/include\nsys_include_dir={s}/include\ncrt_dir={s}/lib/wasm32-emscripten\nmsvc_lib_dir=\nkernel32_lib_dir=\ngcc_dir=\ndarwin_sdk_dir=\n",
-                .{ s, s, s },
-            );
-            const wf = b.addWriteFiles();
-            break :blk wf.add("emscripten-libc.txt", libc_txt);
-        }
-        break :blk null;
-    } else null;
 
     // without cross_compiling we like to reuse libluv etc at the same optimize level
     const optimize_host = if (cross_compiling) .safe else optimize;
@@ -99,7 +74,7 @@ pub fn build(b: *std.Build) !void {
     // puc lua 5.1 is not Optimize.safe "safe"
     const optimize_lua = if (optimize == .debug or optimize == .safe) .small else optimize;
 
-    const use_luajit = b.option(bool, "luajit", "use luajit") orelse !is_wasm;
+    const use_luajit = b.option(bool, "luajit", "use luajit") orelse true;
     const lualib_name = if (use_luajit) "luajit" else "lua5.1";
     const host_use_luajit = if (cross_compiling) false else use_luajit;
     const E = enum { luajit, lua51 };
@@ -123,14 +98,6 @@ pub fn build(b: *std.Build) !void {
         .@"emit-lib-vt" = true,
         .@"emit-xcframework" = false,
     });
-    // libghostty links libc only with `-Dsimd`, which doesn't build for WASM. Without libc, its
-    // default allocator grows the WASM memory itself, which fails: Emscripten owns it.
-    // TODO(justinmk): enable this (if still needed) after: https://github.com/ghostty-org/ghostty/discussions/15613
-    // if (ghostty != null and emscripten_libc_path != null) {
-    //     const vt = ghostty.?.artifact("ghostty-vt-static");
-    //     vt.root_module.link_libc = true;
-    //     vt.setLibCFile(emscripten_libc_path.?);
-    // }
 
     const ziglua = b.dependency("zlua", .{
         .target = target,
@@ -152,7 +119,6 @@ pub fn build(b: *std.Build) !void {
         // this is currently not necessary, as ziglua currently doesn't use lazy dependencies
         // to circumvent ziglua.artifact() failing in a bad way.
         lua = lazyArtifact(ziglua, "lua") orelse return;
-        addEmscriptenIncludes(emscripten_include, lua.?);
 
         if (cross_compiling) {
             _ = lazyArtifact(ziglua_host, "lua") orelse return;
@@ -164,15 +130,10 @@ pub fn build(b: *std.Build) !void {
         const optimize_uv = if (optimize == .debug and target.result.os.tag == .windows) .safe else optimize;
         if (b.lazyDependency("libuv", .{ .target = target, .optimize = optimize_uv })) |dep| {
             libuv = dep.artifact("uv");
-
-            if (emscripten_libc_path) |lp| libuv.?.setLibCFile(lp);
-            addEmscriptenIncludes(emscripten_include, libuv.?);
         }
     }
     if (!sys_opts.luv and (sys_opts.uv or libuv != null)) {
         libluv = try build_lua.build_libluv(b, target, optimize, lua, libuv, use_luajit);
-
-        if (libluv) |luv| addEmscriptenIncludes(emscripten_include, luv);
 
         libluv_host = if (cross_compiling) libluv_host: {
             const libuv_dep_host = b.lazyDependency("libuv", .{
@@ -211,15 +172,6 @@ pub fn build(b: *std.Build) !void {
         .target = target,
         .optimize = optimize_ts,
     });
-
-    if (utf8proc) |dep|
-        addEmscriptenIncludes(emscripten_include, dep.artifact("utf8proc"));
-
-    if (unibilium) |dep|
-        addEmscriptenIncludes(emscripten_include, dep.artifact("unibilium"));
-
-    if (treesitter) |dep|
-        addEmscriptenIncludes(emscripten_include, dep.artifact("tree-sitter"));
 
     const nlua0 = try build_lua.build_nlua0(
         b,
@@ -527,16 +479,9 @@ pub fn build(b: *std.Build) !void {
     const nvim_zig = b.addLibrary(.{ .linkage = .static, .name = "nvim_zig", .root_module = nvim_zig_mod });
     nvim_mod.linkLibrary(nvim_zig);
 
-    const nvim_exe = if (is_wasm) b.addLibrary(.{
-        .linkage = .static,
-        .name = "nvim",
-        .root_module = nvim_mod,
-    }) else b.addExecutable(.{ .name = "nvim", .root_module = nvim_mod });
+    const nvim_exe = b.addExecutable(.{ .name = "nvim", .root_module = nvim_mod });
     nvim_exe.rdynamic = true; // -E
     nvim_exe.link_gc_sections = false; // prevent linker from gc:ing exported symbols #40622
-    if (emscripten_libc_path) |lp| nvim_exe.setLibCFile(lp);
-    if (is_wasm) nvim_exe.entry = .disabled;
-    if (is_wasm) nvim_exe.linker_allow_shlib_undefined = true;
 
     if (sys_opts.lua) {
         nvim_exe.root_module.linkSystemLibrary(lualib_name, .{});
@@ -623,8 +568,6 @@ pub fn build(b: *std.Build) !void {
         if (is_windows) "-DWIN32_LEAN_AND_MEAN" else "",
         if (is_windows) "-DUTF8PROC_STATIC" else "",
         if (use_unibilium) "-DHAVE_UNIBILIUM" else "",
-        if (is_wasm) "-flto" else "",
-        if (is_wasm) "-DMAKE_LIB" else "",
     };
     nvim_mod.addCSourceFiles(.{ .files = src_paths, .flags = &flags });
 
@@ -640,94 +583,20 @@ pub fn build(b: *std.Build) !void {
         "src/cjson/strbuf.c",
     }, .flags = &flags });
 
-    if (is_wasm) {
-        nvim_mod.addCSourceFiles(.{ .files = &.{
-            "src/wasm/wasm_stubs.c",
-            "src/static_ts_registry.c",
-        }, .flags = &flags });
-    }
-
     if (is_windows) {
         nvim_mod.addWin32ResourceFile(.{ .file = b.path("src/nvim/os/nvim.rc") });
     }
 
     const nvim_exe_step = b.step("nvim_bin", "only the binary (not a fully working install!)");
-    const nvim_exe_install = b.addInstallArtifact(nvim_exe, .{ .dest_dir = if (is_wasm) .{ .override = .{ .custom = "wasm" } } else .default });
+    const nvim_exe_install = b.addInstallArtifact(nvim_exe, .{});
     const gen_runtime = try runtime.nvim_gen_runtime(b, nlua0, funcs_data);
     // build files and desktop integration, not part of the runtime
     const runtime_exclude: []const []const u8 = &.{ ".zig", ".rc", ".png", ".xml", ".desktop" };
 
-    if (is_wasm) {
-        const s = emscripten_sysroot orelse @panic("-Demscripten-sysroot required for wasm target");
-        const emcc = b.addSystemCommand(&.{"emcc"});
-        emcc.step.dependOn(&nvim_exe.step);
-
-        emcc.addArg("-Wl,--whole-archive");
-        emcc.addFileArg(nvim_exe.getEmittedBin());
-        emcc.addFileArg(nvim_zig.getEmittedBin());
-        if (lua) |l| emcc.addFileArg(l.getEmittedBin());
-        if (libuv) |uv| emcc.addFileArg(uv.getEmittedBin());
-        if (libluv) |luv| emcc.addFileArg(luv.getEmittedBin());
-        if (utf8proc) |dep| emcc.addFileArg(dep.artifact("utf8proc").getEmittedBin());
-        if (unibilium) |dep| emcc.addFileArg(dep.artifact("unibilium").getEmittedBin());
-        if (treesitter) |dep| emcc.addFileArg(dep.artifact("tree-sitter").getEmittedBin());
-        if (ghostty) |dep| emcc.addFileArg(dep.artifact("ghostty-vt-static").getEmittedBin());
-        emcc.addArg("-Wl,--no-whole-archive");
-
-        const merged_subdir = "wasm-runtime-merged";
-        const install_static_runtime = b.addInstallDirectory(.{
-            .source_dir = b.path("runtime"),
-            .install_dir = .prefix,
-            .install_subdir = merged_subdir,
-            .exclude_extensions = runtime_exclude,
-        });
-        const install_gen_runtime = b.addInstallDirectory(.{
-            .source_dir = gen_runtime.getDirectory(),
-            .install_dir = .prefix,
-            .install_subdir = merged_subdir,
-        });
-
-        emcc.step.dependOn(&install_static_runtime.step);
-        emcc.step.dependOn(&install_gen_runtime.step);
-
-        emcc.addArgs(&.{
-            b.fmt("--sysroot={s}", .{s}),
-            "-lidbfs.js",
-            "--profiling-funcs",
-            "-sEXPORTED_FUNCTIONS=_nvim_main,_malloc,_free",
-            "-Wno-undefined",
-            "-sEXPORTED_RUNTIME_METHODS=stringToUTF8,lengthBytesUTF8,setValue,getValue,UTF8ToString,ENV,FS,HEAPU8,IDBFS,ccall,cwrap",
-            "-sSTACK_SIZE=8388608",
-            "-sINITIAL_MEMORY=268435456",
-            "-sFORCE_FILESYSTEM=1",
-            "-sNODERAWFS=0",
-            "-sERROR_ON_UNDEFINED_SYMBOLS=1",
-            "-sEXIT_RUNTIME=0",
-            "-sINVOKE_RUN=0",
-            "-sMODULARIZE=1",
-            "-sEXPORT_NAME=createNvim",
-            "--no-entry",
-            "-fexceptions",
-            "-flto",
-            "-sSTACK_OVERFLOW_CHECK=2",
-            "-sASSERTIONS=1",
-            "-pthread",
-            "-sSHARED_MEMORY=1",
-        });
-
-        emcc.addDirectoryArg2(b.graph.path(.install_prefix, merged_subdir), .{ .prefix = "--preload-file=", .suffix = "@/runtime" });
-
-        emcc.addArg("-o");
-        const nvim_js = emcc.addOutputFileArg("nvim.js");
-        nvim_exe_step.dependOn(&b.addInstallFileWithDir(nvim_js, .bin, "nvim.js").step);
-        nvim_exe_step.dependOn(&b.addInstallFileWithDir(nvim_js.dirname().path(b, "nvim.wasm"), .bin, "nvim.wasm").step);
-        nvim_exe_step.dependOn(&b.addInstallFileWithDir(nvim_js.dirname().path(b, "nvim.data"), .bin, "nvim.data").step);
-    } else {
-        nvim_exe_step.dependOn(&nvim_exe_install.step);
-    }
+    nvim_exe_step.dependOn(&nvim_exe_install.step);
 
     const test_deps = b.step("test_deps", "test prerequisites");
-    if (!is_wasm) test_deps.dependOn(&nvim_exe_install.step); // running tests doesn't require copying the static runtime, only the generated stuff
+    test_deps.dependOn(&nvim_exe_install.step); // running tests doesn't require copying the static runtime, only the generated stuff
     const test_runtime_install = b.addInstallDirectory(.{
         .source_dir = gen_runtime.getDirectory(),
         .install_dir = .prefix,
@@ -745,7 +614,7 @@ pub fn build(b: *std.Build) !void {
     const nvim_dev = b.step("nvim_dev", "build the editor for development");
     b.default_step = nvim_dev;
 
-    if (!is_wasm) nvim_dev.dependOn(&nvim_exe_install.step);
+    nvim_dev.dependOn(&nvim_exe_install.step);
     nvim_dev.dependOn(&test_runtime_install.step);
 
     // run from dev environment
@@ -767,7 +636,7 @@ pub fn build(b: *std.Build) !void {
 
     // installation
     const install = b.getInstallStep();
-    if (!is_wasm) install.dependOn(&nvim_exe_install.step);
+    install.dependOn(&nvim_exe_install.step);
     b.installDirectory(.{
         .source_dir = b.path("runtime/"),
         .install_dir = .prefix,
@@ -848,36 +717,6 @@ pub fn build(b: *std.Build) !void {
     const parser_query = b.dependency("treesitter_query", .{ .target = target, .optimize = optimize_ts });
     parser_deps.dependOn(add_ts_parser(b, "query", parser_query.path("."), false, target, optimize_ts));
 
-    if (is_wasm) {
-        const WasmTsParser = struct {
-            name: []const u8,
-            dir: LazyPath,
-            has_scanner: bool,
-        };
-        const wasm_ts_parsers = [_]WasmTsParser{
-            .{ .name = "lua", .dir = parser_lua.path("."), .has_scanner = true },
-            .{ .name = "c", .dir = parser_c.path("."), .has_scanner = false },
-            .{ .name = "diff", .dir = parser_diff.path("."), .has_scanner = false },
-            .{ .name = "markdown", .dir = parser_markdown.path("tree-sitter-markdown/"), .has_scanner = true },
-            .{ .name = "markdown_inline", .dir = parser_markdown.path("tree-sitter-markdown-inline/"), .has_scanner = true },
-            .{ .name = "vimdoc", .dir = parser_vimdoc.path("."), .has_scanner = false },
-            .{ .name = "query", .dir = parser_query.path("."), .has_scanner = false },
-        };
-
-        for (wasm_ts_parsers) |p| {
-            nvim_mod.addCSourceFile(.{
-                .file = p.dir.path(b, "src/parser.c"),
-                .flags = &flags,
-            });
-            if (p.has_scanner) {
-                nvim_mod.addCSourceFile(.{
-                    .file = p.dir.path(b, "src/scanner.c"),
-                    .flags = &flags,
-                });
-            }
-            nvim_mod.addIncludePath(p.dir.path(b, "src"));
-        }
-    }
     var unit_headers: ?[]const LazyPath = null;
     if (support_unittests) {
         try unittest_include_path.append(b.allocator, gen_headers.getDirectory());

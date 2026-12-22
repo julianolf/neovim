@@ -35,10 +35,6 @@
 #define TS_META_QUERYCURSOR "treesitter_querycursor"
 #define TS_META_QUERYMATCH "treesitter_querymatch"
 
-#ifdef __EMSCRIPTEN__
-extern const TSLanguage *nvim_ts_get_parser(const char *lang);
-#endif
-
 typedef struct {
   LuaRef cb;
   lua_State *lstate;
@@ -65,15 +61,6 @@ static PMap(cstr_t) langs = MAP_INIT;
 static int tslua_has_language(lua_State *L)
 {
   const char *lang_name = luaL_checkstring(L, 1);
-#ifdef __EMSCRIPTEN__
-  // Parsers are compiled in, there are no parser files to search for.
-  if (!map_has(cstr_t, &langs, lang_name)) {
-    const TSLanguage *static_lang = nvim_ts_get_parser(lang_name);
-    if (static_lang != NULL) {
-      pmap_put(cstr_t)(&langs, xstrdup(lang_name), (TSLanguage *)static_lang);
-    }
-  }
-#endif
   lua_pushboolean(L, map_has(cstr_t, &langs, lang_name));
   return 1;
 }
@@ -117,13 +104,6 @@ static int tslua_add_language_from_object(lua_State *L)
 static const TSLanguage *load_language_from_object(lua_State *L, const char *path,
                                                    const char *lang_name, const char *symbol)
 {
-#ifdef __EMSCRIPTEN__
-  const TSLanguage *static_lang = nvim_ts_get_parser(symbol);
-  if (static_lang != NULL) {
-    return static_lang;
-  }
-#endif
-
   uv_lib_t lib;
   if (uv_dlopen(path, &lib)) {
     xstrlcpy(IObuff, uv_dlerror(&lib), sizeof(IObuff));
