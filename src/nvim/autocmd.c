@@ -1377,6 +1377,98 @@ bool apply_autocmds_data(event_T event, char *fname, char *fname_io, bool force,
   return retval;
 }
 
+/// The key in `ev.data` that callbacks of "event" set to answer.
+static const char *answer_key(event_T event)
+{
+  switch (event) {
+  case EVENT_CMDLINELEAVE:
+    return "abort";
+  case EVENT_INSERTENTER:
+  case EVENT_INSERTCHARPRE:
+    return "char";
+  case EVENT_SWAPEXISTS:
+    return "swapchoice";
+  case EVENT_FILECHANGEDSHELL:
+    return "choice";
+  default:
+    abort();  // event has no answer
+  }
+}
+
+/// Interpreter bridge: the v: variable that Vimscript autocommands answer "event" through.
+static typval_T *answer_vvar(event_T event)
+{
+  switch (event) {
+  case EVENT_CMDLINELEAVE: {
+    // Not read-only, unlike the rest of v:event.
+    dict_T *v_event = get_vim_var_dict(VV_EVENT);
+    dictitem_T *di = tv_dict_find(v_event, S_LEN("abort"));
+    if (di == NULL) {
+      tv_dict_add_bool(v_event, S_LEN("abort"), kBoolVarFalse);
+      di = tv_dict_find(v_event, S_LEN("abort"));
+    }
+    return &di->di_tv;
+  }
+  case EVENT_INSERTENTER:
+  case EVENT_INSERTCHARPRE:
+    return get_vim_var_tv(VV_CHAR);
+  case EVENT_SWAPEXISTS:
+    return get_vim_var_tv(VV_SWAPCHOICE);
+  case EVENT_FILECHANGEDSHELL:
+    return get_vim_var_tv(VV_FCS_CHOICE);
+  default:
+    abort();  // event has no answer
+  }
+}
+
+/// Interpreter bridge: give the answer to Vimscript autocommands.
+static void answer_to_vim(const AutoAnswer *answer)
+{
+  typval_T tv;
+  Error err = ERROR_INIT;
+  object_to_vim(*answer->value, &tv, &err);
+  api_clear_error(&err);
+  typval_T *vvar = answer_vvar(answer->event);
+  tv_clear(vvar);
+  *vvar = tv;
+}
+
+/// Interpreter bridge: take the answer a Vimscript autocommand may have set.
+static void answer_from_vim(const AutoAnswer *answer)
+{
+  Object value = vim_to_object(answer_vvar(answer->event), NULL, false);
+  if (answer->value->type == kObjectTypeBoolean && value.type == kObjectTypeInteger) {
+    value = BOOLEAN_OBJ(value.data.integer != 0);  // `let v:event.abort = 1`
+  }
+  api_free_object(*answer->value);
+  *answer->value = value;
+}
+
+/// Execute autocommands for "event" with event data "data", like apply_autocmds_data(); callbacks
+/// may answer by setting a key of `ev.data` (Lua) or a v: variable (Vimscript), see answer_key().
+///
+/// @param[in,out] answer  the answer callbacks start with, set to their final answer. Owned by the
+///                        caller: free it with api_free_object().
+bool apply_autocmds_answer(event_T event, char *fname, char *fname_io, bool force, buf_T *buf,
+                           Dict data, Object *answer)
+{
+  save_v_event_T save_v_event;
+  dict_T *v_event = set_v_event(data, &save_v_event);
+  tv_dict_set_keys_readonly(v_event);
+  AutoAnswer ans = { .event = event, .key = answer_key(event), .value = answer };
+  answer_to_vim(&ans);
+  Object obj = DICT_OBJ(data);
+  bool retval = apply_autocmds_ext(event, fname, fname_io, force, AUGROUP_ALL, buf, curwin, NULL,
+                                   &obj, &ans, false);
+  answer_from_vim(&ans);
+  if (event != EVENT_CMDLINELEAVE) {  // v:event.abort goes with v:event
+    tv_clear(answer_vvar(event));
+    *answer_vvar(event) = (typval_T){ .v_type = VAR_STRING, .vval.v_string = NULL };
+  }
+  restore_v_event(v_event, &save_v_event);
+  return retval;
+}
+
 bool apply_autocmds(event_T event, char *fname, char *fname_io, bool force, buf_T *buf)
 {
   return apply_autocmds_group(event, fname, fname_io, force, AUGROUP_ALL, buf, curwin, NULL, NULL,
@@ -1485,6 +1577,15 @@ bool trigger_cursorhold(void) FUNC_ATTR_PURE FUNC_ATTR_WARN_UNUSED_RESULT
 /// @return true if some commands were executed.
 bool apply_autocmds_group(event_T event, char *fname, char *fname_io, bool force, int group,
                           buf_T *buf, win_T *win, exarg_T *eap, Object *data, bool with_buf)
+{
+  return apply_autocmds_ext(event, fname, fname_io, force, group, buf, win, eap, data, NULL,
+                            with_buf);
+}
+
+/// Like apply_autocmds_group(), with the "answer" callbacks may set (NULL for none).
+static bool apply_autocmds_ext(event_T event, char *fname, char *fname_io, bool force, int group,
+                               buf_T *buf, win_T *win, exarg_T *eap, Object *data,
+                               AutoAnswer *answer, bool with_buf)
 {
   char *sfname = NULL;  // short file name
   bool retval = false;
@@ -1747,6 +1848,7 @@ bool apply_autocmds_group(event_T event, char *fname, char *fname_io, bool force
 
     // Attach data to command
     patcmd.data = data;
+    patcmd.answer = answer;
 
     // set v:cmdarg (only when there is a matching pattern)
     varnumber_T save_cmdbang = get_vim_var_nr(VV_CMDBANG);
@@ -1985,7 +2087,7 @@ static bool au_callback(const AutoCmd *ac, const AutoPatCmd *apc)
     PUT_C(data, "buf", INTEGER_OBJ(autocmd_bufnr));
     PUT_C(data, "win", INTEGER_OBJ(autocmd_winid));
 
-    if (apc->data) {
+    if (apc->data && !apc->answer) {
       PUT_C(data, "data", *apc->data);
     }
 
@@ -2001,6 +2103,25 @@ static bool au_callback(const AutoCmd *ac, const AutoPatCmd *apc)
     default:
       PUT_C(data, "group", INTEGER_OBJ(group));
       break;
+    }
+
+    if (apc->answer) {
+      AutoAnswer *answer = apc->answer;
+      answer_from_vim(answer);  // a Vimscript autocommand may have answered before
+      // ev.data is the event data with the current answer.
+      Dict event_data = apc->data ? apc->data->data.dict : (Dict)ARRAY_DICT_INIT;
+      Arena arena = ARENA_EMPTY;
+      Dict with_answer = arena_dict(&arena, event_data.size + 1);
+      for (size_t i = 0; i < event_data.size; i++) {
+        kv_push_c(with_answer, event_data.items[i]);
+      }
+      PUT_C(with_answer, answer->key, *answer->value);
+      PUT_C(data, "data", DICT_OBJ(with_answer));
+      Object result = nlua_call_ref_answer(callback.data.luaref, data, answer->key,
+                                           answer->value);
+      arena_mem_free(arena_finish(&arena));
+      answer_to_vim(answer);
+      return LUARET_TRUTHY(result);
     }
 
     MAXSIZE_TEMP_ARRAY(args, 1);

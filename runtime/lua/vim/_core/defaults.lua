@@ -738,15 +738,15 @@ do
   nvim_on('SwapExists', vim.api.nvim_create_augroup('nvim.swapfile'), {
     pattern = '*',
     desc = 'Skip the swapfile prompt when the swapfile is owned by a running Nvim process',
-  }, function()
-    local info = vim.fn.swapinfo(vim.v.swapname)
+  }, function(ev)
+    local info = vim.fn.swapinfo(ev.data.swapname)
     local passwd = vim.uv.os_get_passwd()
     local user = passwd and passwd.username
     if info.error or info.pid <= 0 or not user or info.user ~= user then
-      vim.v.swapchoice = '' -- Show the prompt.
+      ev.data.swapchoice = '' -- Show the prompt.
       return
     end
-    vim.v.swapchoice = 'e' -- Choose "(E)dit".
+    ev.data.swapchoice = 'e' -- Choose "(E)dit".
     vim.notify(
       ('W325: Ignoring swapfile from Nvim process %d'):format(info.pid),
       vim.log.levels.WARN,

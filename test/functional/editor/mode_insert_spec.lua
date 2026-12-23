@@ -78,10 +78,10 @@ describe('insert-mode', function()
     n.exec_lua([[
       _G.n = 0
       vim.api.nvim_create_autocmd('InsertCharPre', {
-        callback = function()
+        callback = function(ev)
           _G.n = _G.n + 1
-          if vim.v.char == '(' then
-            vim.v.char = '()'
+          if ev.data.char == '(' then
+            ev.data.char = '()'
           end
         end,
       })

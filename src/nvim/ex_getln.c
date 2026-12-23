@@ -856,26 +856,22 @@ static uint8_t *command_line_enter(int firstc, int count, int indent, bool clear
   }
 
   if (has_event(EVENT_CMDLINELEAVE)) {
-    MAXSIZE_TEMP_DICT(data, 3);
+    MAXSIZE_TEMP_DICT(data, 2);
     PUT_C(data, "cmdtype", CSTR_AS_OBJ(firstcbuf));
     PUT_C(data, "cmdlevel", INTEGER_OBJ(ccline.level));
-    save_v_event_T save_v_event;
-    dict_T *dict = set_v_event(data, &save_v_event);
-    tv_dict_set_keys_readonly(dict);
-    // Not read-only: a Vimscript autocommand can set it to cancel the command line.
-    tv_dict_add_bool(dict, S_LEN("abort"), s->gotesc ? kBoolVarTrue : kBoolVarFalse);
-    PUT_C(data, "abort", BOOLEAN_OBJ(s->gotesc));
-    Object obj = DICT_OBJ(data);
+    // A callback can set "abort" to cancel the command line.
+    Object abort = BOOLEAN_OBJ(s->gotesc);
     set_vim_var_char(s->c);  // Set v:char
     TRY_WRAP(&err, {
-      apply_autocmds_group(EVENT_CMDLINELEAVE, firstcbuf, firstcbuf, false, AUGROUP_ALL, curbuf,
-                           curwin, NULL, &obj, false);
+      apply_autocmds_answer(EVENT_CMDLINELEAVE, firstcbuf, firstcbuf, false, curbuf, data, &abort);
       // error printed below, to avoid redraw issues
     });
-    if (tv_dict_get_number(dict, "abort") != 0) {
+    Error abort_err = ERROR_INIT;
+    if (api_object_to_bool(abort, "abort", false, &abort_err)) {
       s->gotesc = true;
     }
-    restore_v_event(dict, &save_v_event);
+    api_clear_error(&abort_err);
+    api_free_object(abort);
   }
 
   cmdmsg_rl = false;

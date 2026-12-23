@@ -540,6 +540,7 @@ CmdlineLeave						*CmdlineLeave*
 				Note: `abort` can only be changed from false
 				to true: cannot execute an already aborted
 				cmdline by changing it to false.
+				Lua callbacks set `ev.data.abort`.
 
 CmdlineLeavePre						*CmdlineLeavePre*
 				Just before leaving the command line, and
@@ -790,6 +791,8 @@ FileChangedShell					*FileChangedShell*
 				prompt is not given.
 				|v:fcs_reason| indicates what happened. Set
 				|v:fcs_choice| to control what happens next.
+				Lua callbacks get `ev.data.reason` and set
+				`ev.data.choice`.
 				NOTE: Current buffer "%" is not the target
 				buffer "<afile>" and "<abuf>". |<buffer=abuf>|
 							*E246* *E811*
@@ -903,6 +906,7 @@ InsertCharPre						*InsertCharPre*
 				a different character.  When |v:char| is set
 				to more than one character this text is
 				inserted literally.
+				Lua callbacks read and set `ev.data.char`.
 
 				Not triggered for |.| redo, |i_CTRL-R|, |i_CTRL-A|.
 
@@ -915,8 +919,8 @@ InsertEnter						*InsertEnter*
 				Be careful not to do anything else that the
 				user does not expect.
 				The cursor is restored afterwards.  If you do
-				not want that set |v:char| to a non-empty
-				string.
+				not want that set |v:char| (`ev.data.char`
+				in Lua) to a non-empty string.
 
 InsertLeavePre						*InsertLeavePre*
 				Just before leaving Insert mode.  Also when
@@ -1248,6 +1252,8 @@ SwapExists						*SwapExists*
 					'a'	abort, like hitting CTRL-C
 				When set to an empty string the user will be
 				asked, as if there was no SwapExists autocmd.
+				Lua callbacks get `ev.data.swapname` and set
+				`ev.data.swapchoice`.
 							*E812*
 				Cannot change to another buffer, change
 				the buffer name or change directory.

@@ -177,8 +177,11 @@ static void insert_enter(InsertState *s)
 
     const char *const ptr = s->cmdchar == 'R' ? "r" : s->cmdchar == 'V' ? "v" : "i";
     set_vim_var_string(VV_INSERTMODE, ptr, 1);
-    set_vim_var_string(VV_CHAR, NULL, -1);
-    ins_apply_autocmds(EVENT_INSERTENTER);
+    // A callback can set "char" to keep the cursor where it moved it.
+    Object answer = STRING_OBJ(STRING_INIT);
+    ins_apply_autocmds_answer(EVENT_INSERTENTER, (Dict)ARRAY_DICT_INIT, &answer);
+    const bool keep_cursor = answer.type == kObjectTypeString && answer.data.string.size > 0;
+    api_free_object(answer);
 
     // Check for changed highlighting, e.g. for ModeMsg.
     if (need_highlight_changed) {
@@ -190,9 +193,9 @@ static void insert_enter(InsertState *s)
     // a call to check_cursor_col() may move the cursor, especially with
     // the "A" command, thus set State to avoid that. Also check that the
     // line number is still valid (lines may have been deleted).
-    // Do not restore if v:char was set to a non-empty string.
+    // Do not restore if "char" was set to a non-empty string.
     if (!equalpos(curwin->w_cursor, save_cursor)
-        && *get_vim_var_str(VV_CHAR) == NUL
+        && !keep_cursor
         && save_cursor.lnum <= curbuf->b_ml.ml_line_count) {
       int save_state = State;
 
@@ -4399,19 +4402,21 @@ static char *do_insert_char_pre(int c)
 
   // Lock the text to avoid weird things from happening.
   textlock++;
-  set_vim_var_string(VV_CHAR, buf, (ptrdiff_t)buflen);  // set v:char
+  // A callback can replace "char".
+  Object answer = STRING_OBJ(cbuf_to_string(buf, buflen));
 
   char *res = NULL;
-  if (ins_apply_autocmds(EVENT_INSERTCHARPRE)) {
-    // Get the value of v:char.  It may be empty or more than one
-    // character.  Only use it when changed, otherwise continue with the
-    // original character to avoid breaking autoindent.
-    if (strcmp(buf, get_vim_var_str(VV_CHAR)) != 0) {
-      res = xstrdup(get_vim_var_str(VV_CHAR));
+  if (ins_apply_autocmds_answer(EVENT_INSERTCHARPRE, (Dict)ARRAY_DICT_INIT, &answer)
+      && answer.type == kObjectTypeString) {
+    // The answer may be empty or more than one character.  Only use it when changed, otherwise
+    // continue with the original character to avoid breaking autoindent.
+    String s = answer.data.string;
+    if (s.size != buflen || memcmp(buf, s.data, buflen) != 0) {
+      res = xmemdupz(s.data ? s.data : "", s.size);
     }
   }
 
-  set_vim_var_string(VV_CHAR, NULL, -1);
+  api_free_object(answer);
   textlock--;
 
   // Restore the State, it may have been changed.
@@ -4436,6 +4441,17 @@ int ins_apply_autocmds(event_T event)
   const CmdOrigin origin = atom_origin();
 
   int r = apply_autocmds(event, NULL, NULL, false, curbuf);
+
+  ins_autocmd_done(event, origin);
+  return r;
+}
+
+/// Like ins_apply_autocmds(), with event data "data" and an answer (see apply_autocmds_answer()).
+int ins_apply_autocmds_answer(event_T event, Dict data, Object *answer)
+{
+  const CmdOrigin origin = atom_origin();
+
+  int r = apply_autocmds_answer(event, NULL, NULL, false, curbuf, data, answer);
 
   ins_autocmd_done(event, origin);
   return r;

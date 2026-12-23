@@ -3159,16 +3159,26 @@ int buf_check_timestamp(buf_T *buf)
       // Avoid being called recursively by setting "busy".
       busy = true;
       set_vim_var_string(VV_FCS_REASON, reason, (int)reasonlen);
-      set_vim_var_string(VV_FCS_CHOICE, "", 0);
+      MAXSIZE_TEMP_DICT(data, 1);
+      PUT_C(data, "reason", STRING_OBJ(cbuf_as_string(reason, reasonlen)));
+      // A callback can set "choice" to say what to do with the buffer.
+      Object answer = STRING_OBJ(STRING_INIT);
       allbuf_lock++;
-      bool n = apply_autocmds(EVENT_FILECHANGEDSHELL, buf->b_fname, buf->b_fname, false, buf);
+      bool n = apply_autocmds_answer(EVENT_FILECHANGEDSHELL, buf->b_fname, buf->b_fname, false,
+                                     buf, data, &answer);
       allbuf_lock--;
       busy = false;
+      char choice[8] = "";
+      if (answer.type == kObjectTypeString && answer.data.string.size < sizeof(choice)) {
+        xmemcpyz(choice, answer.data.string.data ? answer.data.string.data : "",
+                 answer.data.string.size);
+      }
+      api_free_object(answer);
       if (n) {
         if (!bufref_valid(&bufref)) {
           emsg(_("E246: FileChangedShell autocommand deleted buffer"));
         }
-        char *s = get_vim_var_str(VV_FCS_CHOICE);
+        char *s = choice;
         if (strcmp(s, "reload") == 0 && *reason != 'd') {
           reload = RELOAD_NORMAL;
         } else if (strcmp(s, "edit") == 0) {

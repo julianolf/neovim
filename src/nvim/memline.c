@@ -3402,17 +3402,24 @@ static void attention_message(buf_T *buf, char *fname, char *fhname, StringBuild
 static sea_choice_T do_swapexists(buf_T *buf, char *fname)
 {
   set_vim_var_string(VV_SWAPNAME, fname, -1);
-  set_vim_var_string(VV_SWAPCHOICE, NULL, -1);
+  MAXSIZE_TEMP_DICT(data, 1);
+  PUT_C(data, "swapname", CSTR_AS_OBJ(fname));
+  // A callback can set "swapchoice" to answer the swap file dialog.
+  Object answer = STRING_OBJ(STRING_INIT);
 
   // Trigger SwapExists autocommands with <afile> set to the file being
   // edited.  Disallow changing directory here.
   allbuf_lock++;
-  apply_autocmds(EVENT_SWAPEXISTS, buf->b_fname, NULL, false, NULL);
+  apply_autocmds_answer(EVENT_SWAPEXISTS, buf->b_fname, NULL, false, NULL, data, &answer);
   allbuf_lock--;
 
   set_vim_var_string(VV_SWAPNAME, NULL, -1);
 
-  switch (*get_vim_var_str(VV_SWAPCHOICE)) {
+  char choice = answer.type == kObjectTypeString && answer.data.string.size > 0
+                ? answer.data.string.data[0] : NUL;
+  api_free_object(answer);
+
+  switch (choice) {
   case 'o':
     return SEA_CHOICE_READONLY;
   case 'e':

@@ -1204,7 +1204,8 @@ local function trigger(bufnr, clients, ctx)
 end
 
 --- @param handle vim.lsp.completion.BufHandle
-local function on_insert_char_pre(handle)
+--- @param char string? the typed character
+local function on_insert_char_pre(handle, char)
   if Context.isIncomplete then
     reset_timer()
 
@@ -1232,7 +1233,6 @@ local function on_insert_char_pre(handle)
     return
   end
 
-  local char = vim.v.char
   local matched_clients = handle.triggers[char]
   -- Discard pending trigger char, complete the "latest" one.
   -- Can happen if a mapping inputs multiple trigger chars simultaneously.
@@ -1318,8 +1318,8 @@ local function enable_completions(client_id, bufnr, opts)
     end)
 
     if opts.autotrigger then
-      nvim_on('InsertCharPre', group, { buf = bufnr }, function()
-        on_insert_char_pre(buf_handles[bufnr])
+      nvim_on('InsertCharPre', group, { buf = bufnr }, function(ev)
+        on_insert_char_pre(buf_handles[bufnr], ev.data and ev.data.char)
       end)
       nvim_on('InsertLeave', group, { buf = bufnr }, on_insert_leave)
     end

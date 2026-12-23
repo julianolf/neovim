@@ -1812,6 +1812,49 @@ Object nlua_call_ref_ctx(bool fast, LuaRef ref, const char *name, Array args, Lu
   return nlua_call_pop_retval(lstate, mode, arena, top, err);
 }
 
+/// Calls autocmd callback "ref" with "ev", then reads `ev.data[key]` back into "*value", so the
+/// callback can answer by setting it. "*value" is left alone when the key is nil; otherwise the
+/// caller frees it with api_free_object().
+///
+/// @return the callback's result, as with kRetNilBool.
+Object nlua_call_ref_answer(LuaRef ref, Dict ev, const char *key, Object *value)
+  FUNC_ATTR_NONNULL_ALL
+{
+  lua_State *const lstate = active_lstate;
+  int top = lua_gettop(lstate);
+  nlua_pushref(lstate, ref);
+  Object ev_obj = DICT_OBJ(ev);
+  nlua_push_Object(lstate, &ev_obj, 0);
+  // Keep "ev" below the call: the callback may set ev.data[key] or replace ev.data.
+  lua_pushvalue(lstate, -1);
+  lua_insert(lstate, top + 1);
+
+  Object result = NIL;
+  if (nlua_pcall(lstate, 1, 1)) {
+    nlua_error(lstate, _("Lua callback: %.*s"));
+  } else {
+    result = nlua_call_pop_retval(lstate, kRetNilBool, NULL, top + 1, NULL);
+  }
+
+  lua_settop(lstate, top + 1);
+  lua_getfield(lstate, top + 1, "data");
+  if (lua_istable(lstate, -1)) {
+    lua_getfield(lstate, -1, key);
+    if (!lua_isnil(lstate, -1)) {
+      Error err = ERROR_INIT;
+      Object answer = nlua_pop_Object(lstate, false, NULL, &err);
+      if (ERROR_SET(&err)) {
+        api_clear_error(&err);
+      } else {
+        api_free_object(*value);
+        *value = answer;
+      }
+    }
+  }
+  lua_settop(lstate, top);
+  return result;
+}
+
 static Object nlua_call_pop_retval(lua_State *lstate, LuaRetMode mode, Arena *arena, int pretop,
                                    Error *err)
 {

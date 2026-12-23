@@ -40,7 +40,9 @@ M.vars = {
       Argument for evaluating 'formatexpr' and used for the typed
       character when using <expr> in an abbreviation |:map-<expr>|.
       It is also used by the |InsertCharPre|, |InsertEnter|,
-      |CmdlineLeave| and |CmdlineLeavePre| events.
+      |CmdlineLeave| and |CmdlineLeavePre| events.  Lua callbacks of
+      |InsertCharPre| and |InsertEnter| read and set `ev.data.char`
+      instead.
     ]=],
   },
   charconvert_from = {
@@ -199,7 +201,8 @@ M.vars = {
       Keys vary by event; see the documentation for the specific
       event, e.g. |DirChanged| or |TextYankPost|.
       Lua callbacks get the same data as `ev.data`, see
-      |nvim_create_autocmd()|.
+      |nvim_create_autocmd()|.  A |CmdlineLeave| callback can set
+      `ev.data.abort` to cancel the command line.
         KEY              DESCRIPTION ~
         abort            Whether the event triggered during
                          an aborting condition (e.g. |c_Esc| or
@@ -320,6 +323,7 @@ M.vars = {
                 everything that needs to be done.
       The default is empty.  If another (invalid) value is used then
       Vim behaves like it is empty, there is no warning message.
+      Lua callbacks set `ev.data.choice` instead.
     ]=],
   },
   fcs_reason = {
@@ -334,6 +338,7 @@ M.vars = {
       - changed   file contents has changed
       - mode      mode of file changed
       - time      only file timestamp changed
+      Lua callbacks get it as `ev.data.reason`.
     ]=],
   },
   fname = {
@@ -831,6 +836,7 @@ M.vars = {
       The value should be a single-character string.  An empty value
       results in the user being asked, as would happen when there is
       no SwapExists autocommand.  The default is empty.
+      Lua callbacks set `ev.data.swapchoice` instead.
     ]=],
   },
   swapcommand = {
@@ -848,7 +854,7 @@ M.vars = {
     desc = [=[
       Name of the swapfile found.
       Only valid during |SwapExists| event.
-      Read-only.
+      Read-only.  Lua callbacks get it as `ev.data.swapname`.
     ]=],
   },
   t_blob = {

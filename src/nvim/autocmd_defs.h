@@ -30,6 +30,13 @@ typedef struct {
   bool nested;              ///< If autocommands nest here
 } AutoCmd;
 
+/// The answer that callbacks of an event may set, see apply_autocmds_answer().
+typedef struct {
+  event_T event;
+  const char *key;          ///< Key in `ev.data` that Lua callbacks set
+  Object *value;            ///< Current answer, owned by the caller
+} AutoAnswer;
+
 /// Struct used to keep status while executing autocommands for an event.
 typedef struct AutoPatCmd_S AutoPatCmd;
 struct AutoPatCmd_S {
@@ -45,6 +52,7 @@ struct AutoPatCmd_S {
   sctx_T script_ctx;        ///< Script context where it is defined
   int arg_bufnr;            ///< Initially equal to <abuf>, set to zero when buf is deleted
   Object *data;             ///< Arbitrary data
+  AutoAnswer *answer;       ///< Answer callbacks may set, or NULL
   AutoPatCmd *next;         ///< Chain of active apc-s for auto-invalidation
 };
 

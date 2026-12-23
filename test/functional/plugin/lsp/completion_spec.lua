@@ -1107,9 +1107,8 @@ describe('vim.lsp.completion: protocol', function()
 
     feed('h')
     exec_lua(function()
-      vim.v.char = 'h'
       vim.cmd.startinsert()
-      vim.api.nvim_exec_autocmds('InsertCharPre', {})
+      vim.api.nvim_exec_autocmds('InsertCharPre', { data = { char = 'h' } })
     end)
 
     assert_matches(function(matches)
