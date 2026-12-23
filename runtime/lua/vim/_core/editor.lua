@@ -542,7 +542,8 @@ do
   end
 
   vim.g = make_dict_accessor('g', false) --[[@as vim.g]]
-  vim.v = make_dict_accessor('v', false) --[[@as vim.v]]
+  -- vim.v reads core state, not the interpreter: unknown names and read-only ones raise errors.
+  vim.v = setmetatable({}, { __index = vim._getvvar, __newindex = vim._setvvar }) --[[@as vim.v]]
   vim.b = make_dict_accessor('b') --[[@as vim.b]]
   vim.w = make_dict_accessor('w') --[[@as vim.w]]
   vim.t = make_dict_accessor('t') --[[@as vim.t]]
@@ -1106,6 +1107,10 @@ function vim._expand_pat(pat, env)
       :map(function(s)
         s = s:gsub('[()]+$', '') -- strip '(' and ')' for function completions
         return s:sub(#prefix + 1) -- strip the prefix, e.g., 'g:foo' => 'foo'
+      end)
+      :filter(function(s)
+        -- vim.v serves only some v: variables, and raises an error for the others.
+        return final_env ~= vim.v or (pcall(vim._getvvar, vim.v, s))
       end)
       :fold({}, _fold_to_map))
   end

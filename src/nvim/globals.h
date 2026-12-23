@@ -414,6 +414,8 @@ EXTERN int sc_col;              // column for shown command
 EXTERN int starting INIT( = NO_SCREEN);
 // Planning to exit. Might keep running if there is a changed buffer.
 EXTERN bool exiting INIT( = false);
+/// The exit code once getout() runs, -1 before (v:exiting).
+EXTERN int v_exiting INIT( = -1);
 // Internal value of v:dying
 EXTERN int v_dying INIT( = 0);
 // Is stdin a terminal?

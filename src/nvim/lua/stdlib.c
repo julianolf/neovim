@@ -16,7 +16,10 @@
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/channel_defs.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
+#include "nvim/drawscreen.h"
 #include "nvim/eval/typval.h"
 #include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
@@ -39,13 +42,16 @@
 #include "nvim/memline.h"
 #include "nvim/memory.h"
 #include "nvim/message.h"
+#include "nvim/option_vars.h"
 #include "nvim/path.h"
 #include "nvim/pos_defs.h"
 #include "nvim/regexp.h"
 #include "nvim/regexp_defs.h"
 #include "nvim/runtime.h"
+#include "nvim/search.h"
 #include "nvim/strings.h"
 #include "nvim/types_defs.h"
+#include "nvim/version.h"
 #include "nvim/window.h"
 
 #include "lua/stdlib.c.generated.h"
@@ -468,6 +474,161 @@ int nlua_getvar(lua_State *lstate)
   return 1;
 }
 
+/// v: variables that vim.v still reads and writes through the interpreter, until it goes.
+static const struct {
+  const char *name;
+  VimVarIndex idx;
+} vvar_bridge[] = {
+  { "oldfiles", VV_OLDFILES },  // scripts edit the list in place
+  { "char", VV_CHAR },          // set by many expression and event paths
+  { "event", VV_EVENT },        // vim.hl.on_yank() reads it in Vimscript autocommands
+};
+
+/// Index of "name" in vvar_bridge, or -1.
+static int vvar_bridge_find(const char *name)
+{
+  for (size_t i = 0; i < ARRAY_SIZE(vvar_bridge); i++) {
+    if (strequal(name, vvar_bridge[i].name)) {
+      return (int)i;
+    }
+  }
+  return -1;
+}
+
+/// Push v:{name} from editor state. Returns false if vim.v doesn't serve "name".
+static bool push_vvar(lua_State *lstate, const char *name, size_t len)
+{
+  CoreVar var;
+  if (corestate_lookup(name, len, &var)) {
+    switch (var.kind) {
+    case kCoreVarStr:
+      lua_pushstring(lstate, corestr_get((CoreStr)var.index));
+      return true;
+    case kCoreVarFlag:
+      if (var.index == kCoreFlagCascading) {  // the only Boolean one
+        lua_pushboolean(lstate, coreflag_get(kCoreFlagCascading));
+      } else {
+        lua_pushinteger(lstate, coreflag_get((CoreFlag)var.index));
+      }
+      return true;
+    case kCoreVarNum:
+      lua_pushnumber(lstate, (lua_Number)corenum_get((CoreNum)var.index));
+      return true;
+    case kCoreVarArgs: {
+      int argc;
+      char *const *argv = coreargs_get((CoreArgs)var.index, &argc);
+      lua_createtable(lstate, argc, 0);
+      for (int i = 0; i < argc; i++) {
+        lua_pushstring(lstate, argv[i]);
+        lua_rawseti(lstate, -2, i + 1);
+      }
+      return true;
+    }
+    case kCoreVarCount:
+      lua_pushnumber(lstate, (lua_Number)cmdcount_get().count);
+      return true;
+    case kCoreVarCount1:
+      lua_pushnumber(lstate, (lua_Number)cmdcount_get().count1);
+      return true;
+    case kCoreVarPrevcount:
+      lua_pushnumber(lstate, (lua_Number)cmdcount_get().prevcount);
+      return true;
+    case kCoreVarExitreason:
+      lua_pushstring(lstate, exitreason_name(exitreason_get()));
+      return true;
+    }
+  }
+
+  if (strequal(name, "exiting")) {
+    if (v_exiting < 0) {
+      Object nil = NIL;
+      nlua_push_Object(lstate, &nil, 0);  // vim.NIL: not exiting
+    } else {
+      lua_pushinteger(lstate, v_exiting);
+    }
+  } else if (strequal(name, "dying")) {
+    lua_pushinteger(lstate, v_dying);
+  } else if (strequal(name, "echospace")) {
+    lua_pushinteger(lstate, sc_col - 1);
+  } else if (strequal(name, "hlsearch")) {
+    lua_pushinteger(lstate, !Search.no_hlsearch && p_hls);
+  } else if (strequal(name, "searchforward")) {
+    lua_pushinteger(lstate, search_forward());
+  } else if (strequal(name, "maxcol")) {
+    lua_pushinteger(lstate, MAXCOL);
+  } else if (strequal(name, "stderr")) {
+    lua_pushinteger(lstate, CHAN_STDERR);
+  } else if (strequal(name, "version")) {
+    lua_pushinteger(lstate, min_vim_version());
+  } else if (strequal(name, "versionlong")) {
+    lua_pushinteger(lstate, min_vim_version() * 10000 + highest_patch());
+  } else {
+    int i = vvar_bridge_find(name);
+    if (i < 0) {
+      return false;
+    }
+    nlua_push_typval(lstate, get_vim_var_tv(vvar_bridge[i].idx), 0);
+  }
+  return true;
+}
+
+/// __index of vim.v (table, name): core editor state behind v:{name}, without the interpreter.
+static int nlua_getvvar(lua_State *lstate)
+{
+  size_t len;
+  const char *name = luaL_checklstring(lstate, 2, &len);
+  if (!push_vvar(lstate, name, len)) {
+    return luaL_error(lstate, "unknown v: variable: %s", name);
+  }
+  return 1;
+}
+
+/// Lua value at "idx" as a v: Number: a number, or a boolean.
+static int64_t lua_vvar_number(lua_State *lstate, int idx)
+{
+  if (lua_isboolean(lstate, idx)) {
+    return lua_toboolean(lstate, idx);
+  }
+  return (int64_t)luaL_checknumber(lstate, idx);
+}
+
+/// __newindex of vim.v (table, name, value): only for the v: variables meant to be set.
+static int nlua_setvvar(lua_State *lstate)
+{
+  size_t len;
+  const char *name = luaL_checklstring(lstate, 2, &len);
+  if (strequal(name, "errmsg") || strequal(name, "this_session")) {
+    size_t vlen;
+    const char *value = luaL_checklstring(lstate, 3, &vlen);
+    corestr_set(strequal(name, "errmsg") ? kCoreStrErrmsg : kCoreStrThisSession, value,
+                (ptrdiff_t)vlen);
+  } else if (strequal(name, "testing")) {
+    coreflag_set(kCoreFlagTesting, lua_vvar_number(lstate, 3) != 0);
+  } else if (strequal(name, "hlsearch")) {
+    set_no_hlsearch(lua_vvar_number(lstate, 3) == 0);
+    redraw_all_later(UPD_SOME_VALID);
+  } else if (strequal(name, "searchforward")) {
+    set_search_forward(lua_vvar_number(lstate, 3) != 0);
+  } else if (strequal(name, "oldfiles")) {
+    // Interpreter bridge until it goes.
+    lua_settop(lstate, 3);
+    typval_T tv;
+    if (!nlua_pop_typval(lstate, &tv) || tv.v_type != VAR_LIST) {
+      tv_clear(&tv);
+      return luaL_error(lstate, "v:oldfiles must be a list");
+    }
+    set_vim_var_list(VV_OLDFILES, tv.vval.v_list);
+    tv_clear(&tv);
+  } else {
+    lua_settop(lstate, 2);
+    if (!push_vvar(lstate, name, len)) {
+      return luaL_error(lstate, "unknown v: variable: %s", name);
+    }
+    return luaL_error(lstate, "v:%s is read-only", name);
+  }
+  return 0;
+}
+
 /// Checks if a path is a URL. See path_with_url().
 static int nlua_path_is_url(lua_State *const lstate) FUNC_ATTR_NONNULL_ALL
 {
@@ -753,6 +914,14 @@ static void nlua_state_add_internal(lua_State *const lstate)
   // _setvar
   lua_pushcfunction(lstate, &nlua_setvar);
   lua_setfield(lstate, -2, "_setvar");
+
+  // _getvvar
+  lua_pushcfunction(lstate, &nlua_getvvar);
+  lua_setfield(lstate, -2, "_getvvar");
+
+  // _setvvar
+  lua_pushcfunction(lstate, &nlua_setvvar);
+  lua_setfield(lstate, -2, "_setvvar");
 
   // _updatefolds
   lua_pushcfunction(lstate, &nlua_foldupdate);

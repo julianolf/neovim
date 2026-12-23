@@ -784,7 +784,7 @@ describe(':terminal buffer', function()
           buf = 0,
           callback = function(ev)
             _G.sequence = ev.data.sequence
-            _G.v_termrequest = vim.v.termrequest
+            _G.v_termrequest = vim.api.nvim_get_vvar('termrequest')
           end,
         })
         vim.api.nvim_create_autocmd('TermEnter', {

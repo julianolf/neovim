@@ -313,7 +313,7 @@ void evalvars_init(void)
   set_vim_var_nr(VV_SEARCHFORWARD, 1);
   set_vim_var_nr(VV_HLSEARCH, 1);
   vimvars_sync_count();
-  set_vim_var_string(VV_STARTREASON, S_LEN("normal"));
+  corestr_set(kCoreStrStartreason, S_LEN("normal"));
   set_vim_var_special(VV_EXITING, kSpecialVarNull);
 
   set_vim_var_nr(VV_TYPE_NUMBER, VAR_TYPE_NUMBER);
@@ -348,7 +348,7 @@ void evalvars_init(void)
   const char *startreason = os_getenv_noalloc(ENV_STARTREASON);
   if (strequal(startreason, "restart!") || strequal(startreason, "restart")
       || strequal(startreason, "remote-ssh")) {
-    set_vim_var_string(VV_STARTREASON, startreason, -1);
+    corestr_set(kCoreStrStartreason, startreason, -1);
   }
   if (os_env_exists(ENV_STARTREASON, false)) {
     os_unsetenv(ENV_STARTREASON);
@@ -426,10 +426,10 @@ int eval_charconvert(const char *const enc_from, const char *const enc_to,
 {
   const sctx_T saved_sctx = current_sctx;
 
-  set_vim_var_string(VV_CC_FROM, enc_from, -1);
-  set_vim_var_string(VV_CC_TO, enc_to, -1);
-  set_vim_var_string(VV_FNAME_IN, fname_from, -1);
-  set_vim_var_string(VV_FNAME_OUT, fname_to, -1);
+  corestr_set(kCoreStrCharconvertFrom, enc_from, -1);
+  corestr_set(kCoreStrCharconvertTo, enc_to, -1);
+  corestr_set(kCoreStrFnameIn, fname_from, -1);
+  corestr_set(kCoreStrFnameOut, fname_to, -1);
   sctx_T *ctx = get_option_sctx(kOptCharconvert);
   if (ctx != NULL) {
     current_sctx = *ctx;
@@ -447,10 +447,10 @@ int eval_charconvert(const char *const enc_from, const char *const enc_to,
     tv_clear(&tv);
   }
 
-  set_vim_var_string(VV_CC_FROM, NULL, -1);
-  set_vim_var_string(VV_CC_TO, NULL, -1);
-  set_vim_var_string(VV_FNAME_IN, NULL, -1);
-  set_vim_var_string(VV_FNAME_OUT, NULL, -1);
+  corestr_set(kCoreStrCharconvertFrom, NULL, -1);
+  corestr_set(kCoreStrCharconvertTo, NULL, -1);
+  corestr_set(kCoreStrFnameIn, NULL, -1);
+  corestr_set(kCoreStrFnameOut, NULL, -1);
   current_sctx = saved_sctx;
 
   if (err) {
@@ -462,9 +462,9 @@ int eval_charconvert(const char *const enc_from, const char *const enc_to,
 void eval_diff(const char *const origfile, const char *const newfile, const char *const outfile)
 {
   const sctx_T saved_sctx = current_sctx;
-  set_vim_var_string(VV_FNAME_IN, origfile, -1);
-  set_vim_var_string(VV_FNAME_NEW, newfile, -1);
-  set_vim_var_string(VV_FNAME_OUT, outfile, -1);
+  corestr_set(kCoreStrFnameIn, origfile, -1);
+  corestr_set(kCoreStrFnameNew, newfile, -1);
+  corestr_set(kCoreStrFnameOut, outfile, -1);
 
   sctx_T *ctx = get_option_sctx(kOptDiffexpr);
   if (ctx != NULL) {
@@ -478,18 +478,18 @@ void eval_diff(const char *const origfile, const char *const newfile, const char
     tv_clear(&tv);
   }
 
-  set_vim_var_string(VV_FNAME_IN, NULL, -1);
-  set_vim_var_string(VV_FNAME_NEW, NULL, -1);
-  set_vim_var_string(VV_FNAME_OUT, NULL, -1);
+  corestr_set(kCoreStrFnameIn, NULL, -1);
+  corestr_set(kCoreStrFnameNew, NULL, -1);
+  corestr_set(kCoreStrFnameOut, NULL, -1);
   current_sctx = saved_sctx;
 }
 
 void eval_patch(const char *const origfile, const char *const difffile, const char *const outfile)
 {
   const sctx_T saved_sctx = current_sctx;
-  set_vim_var_string(VV_FNAME_IN, origfile, -1);
-  set_vim_var_string(VV_FNAME_DIFF, difffile, -1);
-  set_vim_var_string(VV_FNAME_OUT, outfile, -1);
+  corestr_set(kCoreStrFnameIn, origfile, -1);
+  corestr_set(kCoreStrFnameDiff, difffile, -1);
+  corestr_set(kCoreStrFnameOut, outfile, -1);
 
   sctx_T *ctx = get_option_sctx(kOptPatchexpr);
   if (ctx != NULL) {
@@ -503,9 +503,9 @@ void eval_patch(const char *const origfile, const char *const difffile, const ch
     tv_clear(&tv);
   }
 
-  set_vim_var_string(VV_FNAME_IN, NULL, -1);
-  set_vim_var_string(VV_FNAME_DIFF, NULL, -1);
-  set_vim_var_string(VV_FNAME_OUT, NULL, -1);
+  corestr_set(kCoreStrFnameIn, NULL, -1);
+  corestr_set(kCoreStrFnameDiff, NULL, -1);
+  corestr_set(kCoreStrFnameOut, NULL, -1);
   current_sctx = saved_sctx;
 }
 
@@ -2195,9 +2195,8 @@ void set_reg_var(int c)
   }
   regname[1] = NUL;
   // Avoid free/alloc when the value is already right.
-  typval_T *tv = get_vim_var_tv(VV_REG);
-  if (tv->vval.v_string == NULL || tv->vval.v_string[0] != c) {
-    set_vim_var_string(VV_REG, regname, 1);
+  if (corestr_get(kCoreStrRegister)[0] != regname[0]) {
+    corestr_set(kCoreStrRegister, regname, 1);
   }
 }
 
@@ -2280,6 +2279,16 @@ static const VimVarIndex corestr_vv[] = {
   [kCoreStrCtype] = VV_CTYPE,
   [kCoreStrCollate] = VV_COLLATE,
   [kCoreStrSwapcommand] = VV_SWAPCOMMAND,
+  [kCoreStrFolddashes] = VV_FOLDDASHES,
+  [kCoreStrFname] = VV_FNAME,
+  [kCoreStrFnameIn] = VV_FNAME_IN,
+  [kCoreStrFnameOut] = VV_FNAME_OUT,
+  [kCoreStrFnameNew] = VV_FNAME_NEW,
+  [kCoreStrFnameDiff] = VV_FNAME_DIFF,
+  [kCoreStrCharconvertFrom] = VV_CC_FROM,
+  [kCoreStrCharconvertTo] = VV_CC_TO,
+  [kCoreStrRegister] = VV_REG,
+  [kCoreStrStartreason] = VV_STARTREASON,
 };
 
 /// The v: variable that mirrors each flag in corestate.zig.
@@ -2295,6 +2304,16 @@ static const VimVarIndex corenum_vv[] = {
   [kCoreNumShellError] = VV_SHELL_ERROR,
   [kCoreNumStarttime] = VV_STARTTIME,
   [kCoreNumUseractive] = VV_USERACTIVE,
+  [kCoreNumLnum] = VV_LNUM,
+  [kCoreNumVirtnum] = VV_VIRTNUM,
+  [kCoreNumRelnum] = VV_RELNUM,
+  [kCoreNumFoldstart] = VV_FOLDSTART,
+  [kCoreNumFoldend] = VV_FOLDEND,
+  [kCoreNumFoldlevel] = VV_FOLDLEVEL,
+  [kCoreNumMouseWin] = VV_MOUSE_WIN,
+  [kCoreNumMouseWinid] = VV_MOUSE_WINID,
+  [kCoreNumMouseLnum] = VV_MOUSE_LNUM,
+  [kCoreNumMouseCol] = VV_MOUSE_COL,
 };
 
 /// The v: variable that mirrors each argument list in corestate.zig.

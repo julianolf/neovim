@@ -2075,8 +2075,8 @@ describe('multicursor', function()
           return findstart == 1 and vim.fn.col('.') - 1 or { 'xx' }
         end
         vim.api.nvim_create_autocmd('CompleteDone', {
-          callback = function()
-            if vim.v.completed_item.word == 'xx' then
+          callback = function(ev)
+            if ev.data.completed_item.word == 'xx' then
               vim.api.nvim_put({ '()' }, 'c', false, true)
             end
           end,

@@ -2315,9 +2315,9 @@ DictAs(eval_statusline_ret) nvim_eval_statusline(String str, Dict(eval_statuslin
       stc_hl_id = HLF_N;
     }
 
-    set_vim_var_nr(VV_LNUM, lnum);
-    set_vim_var_nr(VV_RELNUM, labs(get_cursor_rel_lnum(wp, lnum)));
-    set_vim_var_nr(VV_VIRTNUM, 0);
+    corenum_set(kCoreNumLnum, lnum);
+    corenum_set(kCoreNumRelnum, labs(get_cursor_rel_lnum(wp, lnum)));
+    corenum_set(kCoreNumVirtnum, 0);
   } else if (fillchar == 0 && !opts->use_tabline) {
     if (opts->use_winbar) {
       fillchar = wp->w_p_fcs_chars.wbr;

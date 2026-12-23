@@ -872,8 +872,8 @@ int fex_format(linenr_T lnum, long count, int c)
 
   // Set v:lnum to the first line number and v:count to the number of lines.
   // Set v:char to the character to be inserted (can be NUL).
-  set_vim_var_nr(VV_LNUM, (varnumber_T)lnum);
-  set_vim_var_nr(VV_COUNT, (varnumber_T)count);
+  corenum_set(kCoreNumLnum, (varnumber_T)lnum);
+  cmdcount_set(count, cmdcount_get().count1, false);
   set_vim_var_char(c);
 
   current_sctx = curbuf->b_p_script_ctx[kBufOptFormatexpr];

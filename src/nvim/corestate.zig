@@ -77,6 +77,26 @@ pub const Str = enum(c_int) {
     collate,
     /// `v:swapcommand`: the Normal mode command to run after the file being edited opens.
     swapcommand,
+    /// `v:folddashes`: dashes of the closed fold, for 'foldtext'.
+    folddashes,
+    /// `v:fname`: the file name for 'includeexpr'.
+    fname,
+    /// `v:fname_in`: the input file for 'charconvert', 'patchexpr' and 'diffexpr'.
+    fname_in,
+    /// `v:fname_out`: the output file for 'charconvert', 'patchexpr' and 'diffexpr'.
+    fname_out,
+    /// `v:fname_new`: the new file for 'diffexpr'.
+    fname_new,
+    /// `v:fname_diff`: the patch file for 'patchexpr'.
+    fname_diff,
+    /// `v:charconvert_from`: the encoding to convert from, for 'charconvert'.
+    charconvert_from,
+    /// `v:charconvert_to`: the encoding to convert to, for 'charconvert'.
+    charconvert_to,
+    /// `v:register`: the register named for the current Normal mode command.
+    register,
+    /// `v:startreason`: why nvim started ("normal", "restart", ...).
+    startreason,
 };
 
 pub const Strings = struct {
@@ -122,6 +142,26 @@ pub const Num = enum(c_int) {
     starttime,
     /// `v:useractive`: when the user last typed, in ns.
     useractive,
+    /// `v:lnum`: the line number for an option expression.
+    lnum,
+    /// `v:virtnum`: the virtual line number for 'statuscolumn'.
+    virtnum,
+    /// `v:relnum`: the relative line number for 'statuscolumn'.
+    relnum,
+    /// `v:foldstart`: first line of the closed fold, for 'foldtext'.
+    foldstart,
+    /// `v:foldend`: last line of the closed fold, for 'foldtext'.
+    foldend,
+    /// `v:foldlevel`: level of the closed fold, for 'foldtext'.
+    foldlevel,
+    /// `v:mouse_win`: window number of the last mouse click from getchar().
+    mouse_win,
+    /// `v:mouse_winid`: window ID of the last mouse click from getchar().
+    mouse_winid,
+    /// `v:mouse_lnum`: line number of the last mouse click from getchar().
+    mouse_lnum,
+    /// `v:mouse_col`: column of the last mouse click from getchar().
+    mouse_col,
 };
 
 /// Argument lists, copied and owned here.
@@ -130,6 +170,31 @@ pub const ArgList = enum(c_int) {
     start,
     /// `v:argf`: the full paths of the file arguments.
     files,
+};
+
+/// What a `v:` variable name refers to here: which state, and which item of it.
+pub const Var = extern struct {
+    kind: Kind,
+    index: c_int = 0,
+
+    pub const Kind = enum(c_int) { str, flag, num, args, count, count1, prevcount, exitreason };
+
+    /// The state behind `v:{name}`, or null if it isn't kept here.
+    pub fn lookup(name: []const u8) ?Var {
+        if (std.meta.stringToEnum(Str, name)) |s| return .{ .kind = .str, .index = @backingInt(s) };
+        if (std.meta.stringToEnum(Flag, name)) |f| return .{ .kind = .flag, .index = @backingInt(f) };
+        if (std.meta.stringToEnum(Num, name)) |n| return .{ .kind = .num, .index = @backingInt(n) };
+        return others.get(name);
+    }
+
+    const others: std.StaticStringMap(Var) = .initComptime(.{
+        .{ "argv", Var{ .kind = .args, .index = @backingInt(ArgList.start) } },
+        .{ "argf", Var{ .kind = .args, .index = @backingInt(ArgList.files) } },
+        .{ "count", Var{ .kind = .count } },
+        .{ "count1", Var{ .kind = .count1 } },
+        .{ "prevcount", Var{ .kind = .prevcount } },
+        .{ "exitreason", Var{ .kind = .exitreason } },
+    });
 };
 
 /// An argument list, copied and owned here.
@@ -241,6 +306,11 @@ const c = struct {
         vimvars_sync_args(l);
     }
 
+    fn corestate_lookup(name: [*]const u8, len: usize, out: *Var) callconv(.c) bool {
+        out.* = Var.lookup(name[0..len]) orelse return false;
+        return true;
+    }
+
     fn coreargs_get(l: ArgList, argc: *c_int) callconv(.c) [*]const [*:0]const u8 {
         const items = arg_lists.get(l).items;
         argc.* = @intCast(items.len);
@@ -265,6 +335,7 @@ comptime {
         @export(&c.corenum_set, .{ .name = "corenum_set" });
         @export(&c.coreargs_set, .{ .name = "coreargs_set" });
         @export(&c.coreargs_get, .{ .name = "coreargs_get" });
+        @export(&c.corestate_lookup, .{ .name = "corestate_lookup" });
     }
 }
 
@@ -321,4 +392,15 @@ test Args {
 
     try args.set(gpa, &.{"nvim"}); // the old copy is freed
     try std.testing.expectEqual(1, args.items.len);
+}
+
+test "Var.lookup" {
+    try std.testing.expectEqual(Var{ .kind = .str, .index = @backingInt(Str.servername) }, Var.lookup("servername").?);
+    try std.testing.expectEqual(Var{ .kind = .num, .index = @backingInt(Num.lnum) }, Var.lookup("lnum").?);
+    try std.testing.expectEqual(Var{ .kind = .flag, .index = @backingInt(Flag.testing) }, Var.lookup("testing").?);
+    try std.testing.expectEqual(Var{ .kind = .args, .index = @backingInt(ArgList.files) }, Var.lookup("argf").?);
+    try std.testing.expectEqual(Var{ .kind = .count1 }, Var.lookup("count1").?);
+    try std.testing.expectEqual(null, Var.lookup("event"));
+    try std.testing.expectEqual(null, Var.lookup("start")); // ArgList tags are not v: names
+    try std.testing.expectEqual(null, Var.lookup(""));
 }

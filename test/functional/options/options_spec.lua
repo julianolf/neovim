@@ -172,8 +172,8 @@ describe('callback (func/expr) options', function()
         local optset
         vim.api.nvim_create_autocmd('OptionSet', {
           pattern = 'operatorfunc',
-          callback = function()
-            optset = { old = vim.v.option_old, new = vim.v.option_new }
+          callback = function(ev)
+            optset = { old = ev.data.old, new = ev.data.new }
           end,
         })
         vim.o.operatorfunc = fn

@@ -2025,10 +2025,10 @@ static void getchar_common(typval_T *argvars, typval_T *rettv, bool allow_number
     ui_busy_stop();
   }
 
-  set_vim_var_nr(VV_MOUSE_WIN, 0);
-  set_vim_var_nr(VV_MOUSE_WINID, 0);
-  set_vim_var_nr(VV_MOUSE_LNUM, 0);
-  set_vim_var_nr(VV_MOUSE_COL, 0);
+  corenum_set(kCoreNumMouseWin, 0);
+  corenum_set(kCoreNumMouseWinid, 0);
+  corenum_set(kCoreNumMouseLnum, 0);
+  corenum_set(kCoreNumMouseCol, 0);
 
   if (n != 0 && (!allow_number || IS_SPECIAL(n) || mod_mask != 0)) {
     char temp[10];                // modifier: 3, mbyte-char: 6, NUL: 1
@@ -2071,10 +2071,10 @@ static void getchar_common(typval_T *argvars, typval_T *rettv, bool allow_number
         for (wp = firstwin; wp != win; wp = wp->w_next) {
           winnr++;
         }
-        set_vim_var_nr(VV_MOUSE_WIN, winnr);
-        set_vim_var_nr(VV_MOUSE_WINID, wp->handle);
-        set_vim_var_nr(VV_MOUSE_LNUM, lnum);
-        set_vim_var_nr(VV_MOUSE_COL, col + 1);
+        corenum_set(kCoreNumMouseWin, winnr);
+        corenum_set(kCoreNumMouseWinid, wp->handle);
+        corenum_set(kCoreNumMouseLnum, lnum);
+        corenum_set(kCoreNumMouseCol, col + 1);
       }
     }
   } else if (!allow_number) {

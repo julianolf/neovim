@@ -759,10 +759,10 @@ int build_statuscol_str(win_T *wp, linenr_T lnum, int relnum, int virtnum, CharB
                         statuscol_T *stcp)
 {
   if (relnum >= 0) {
-    set_vim_var_nr(VV_LNUM, lnum);
-    set_vim_var_nr(VV_RELNUM, relnum);
+    corenum_set(kCoreNumLnum, lnum);
+    corenum_set(kCoreNumRelnum, relnum);
   }
-  set_vim_var_nr(VV_VIRTNUM, virtnum);
+  corenum_set(kCoreNumVirtnum, virtnum);
 
   StlClickRecord *clickrec;
   char *stc = xstrdup(wp->w_p_stc);
@@ -1623,12 +1623,13 @@ int build_stl_str_hl(win_T *wp, CharBuf out, char *fmt, OptIndex opt_idx, int op
     case STL_LINE:
       // Overload %l with v:(re)lnum for 'statuscolumn'. Place a sign when 'signcolumn'
       // is set to "number". Take care of alignment for 'number' + 'relativenumber'.
-      if (stcp != NULL && (wp->w_p_nu || wp->w_p_rnu) && get_vim_var_nr(VV_VIRTNUM) == 0) {
+      if (stcp != NULL && (wp->w_p_nu || wp->w_p_rnu) && corenum_get(kCoreNumVirtnum) == 0) {
         if (wp->w_maxscwidth == SCL_NUM && stcp->sattrs[0].text[0]) {
           goto stcsign;
         }
-        int relnum = (int)get_vim_var_nr(VV_RELNUM);
-        num = (!wp->w_p_rnu || (wp->w_p_nu && relnum == 0)) ? (int)get_vim_var_nr(VV_LNUM) : relnum;
+        int relnum = (int)corenum_get(kCoreNumRelnum);
+        num = (!wp->w_p_rnu
+               || (wp->w_p_nu && relnum == 0)) ? (int)corenum_get(kCoreNumLnum) : relnum;
         left_align_num = wp->w_p_rnu && wp->w_p_nu && relnum == 0;
         if (!left_align_num) {
           stl_items[curitem].type = Separate;
@@ -1753,11 +1754,11 @@ stcsign:
         break;
       }
       foldsignitem = curitem;
-      lnum = (linenr_T)get_vim_var_nr(VV_LNUM);
+      lnum = (linenr_T)corenum_get(kCoreNumLnum);
 
       if (fdc > 0) {
         schar_T fold_buf[9];
-        fill_foldcolumn(wp, stcp->foldinfo, stcp->lnum, 0, fdc, get_vim_var_nr(VV_VIRTNUM) < 0,
+        fill_foldcolumn(wp, stcp->foldinfo, stcp->lnum, 0, fdc, corenum_get(kCoreNumVirtnum) < 0,
                         NULL, stcp->fold_vcol, fold_buf);
         stl_items[curitem].minwid = -(use_cursor_line_highlight(wp, lnum) ? HLF_CLF : HLF_FC);
         size_t buflen = 0;
@@ -1773,7 +1774,7 @@ stcsign:
         stl_items[curitem].start = out_p + signlen;
         if (fdc == 0) {
           SignTextAttrs sattr = stcp->sattrs[i];
-          if (sattr.text[0] && get_vim_var_nr(VV_VIRTNUM) == 0) {
+          if (sattr.text[0] && corenum_get(kCoreNumVirtnum) == 0) {
             signlen += describe_sign_text(buf_tmp + signlen, sattr.text);
             stl_items[curitem].minwid = -(stcp->sign_cul_id ? stcp->sign_cul_id : sattr.hl_id);
           } else {

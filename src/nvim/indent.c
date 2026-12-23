@@ -1605,7 +1605,7 @@ int get_expr_indent(void)
   pos_T save_pos = curwin->w_cursor;
   colnr_T save_curswant = curwin->w_curswant;
   bool save_set_curswant = curwin->w_set_curswant;
-  set_vim_var_nr(VV_LNUM, (varnumber_T)curwin->w_cursor.lnum);
+  corenum_set(kCoreNumLnum, (varnumber_T)curwin->w_cursor.lnum);
 
   textlock++;
   current_sctx = curbuf->b_p_script_ctx[kBufOptIndentexpr];

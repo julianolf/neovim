@@ -727,8 +727,8 @@ bool do_mouse(oparg_T *oap, int c, int dir, int count, bool fixindent)
       if (wp->w_p_rl) {
         click_col = wp->w_view_width - click_col - 1;
       }
-      int lnum = (int)get_vim_var_nr(VV_LNUM);
-      int virtnum = (int)get_vim_var_nr(VV_VIRTNUM);
+      int lnum = (int)corenum_get(kCoreNumLnum);
+      int virtnum = (int)corenum_get(kCoreNumVirtnum);
       StcClicks lnum_click_defs = map_get(int, StcClicks)(wp->w_statuscol_click_defs, lnum);
       StcClick row_click_defs = map_get(int, StcClick)(&lnum_click_defs, virtnum);
       click_defs = row_click_defs.def;
@@ -1753,8 +1753,8 @@ bool mouse_comp_pos(win_T *win, int *rowp, int *colp, linenr_T *lnump)
   } else if (row < virt_lines + diff_fill - skip_fill) {
     virtnum = -row;
   }
-  set_vim_var_nr(VV_LNUM, lnum);
-  set_vim_var_nr(VV_VIRTNUM, virtnum);
+  corenum_set(kCoreNumLnum, lnum);
+  corenum_set(kCoreNumVirtnum, virtnum);
 
   row -= virt_lines + diff_fill - skip_fill;
 

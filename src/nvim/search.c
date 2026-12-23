@@ -1003,7 +1003,20 @@ void set_search_direction(int cdir)
 
 static void set_vv_searchforward(void)
 {
-  set_vim_var_nr(VV_SEARCHFORWARD, spats[0].off.dir == '/');
+  set_vim_var_nr(VV_SEARCHFORWARD, search_forward());
+}
+
+/// Whether "n" searches forward (v:searchforward).
+bool search_forward(void)
+{
+  return spats[0].off.dir == '/';
+}
+
+/// Set whether "n" searches forward (v:searchforward).
+void set_search_forward(bool forward)
+{
+  set_search_direction(forward ? '/' : '?');
+  set_vv_searchforward();
 }
 
 // Return the number of the first subpat that matched.

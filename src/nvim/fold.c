@@ -1660,16 +1660,16 @@ char *get_foldtext(win_T *wp, linenr_T lnum, linenr_T lnume, foldinfo_T foldinfo
     char dashes[MAX_LEVEL + 2];
 
     // Set "v:foldstart" and "v:foldend".
-    set_vim_var_nr(VV_FOLDSTART, (varnumber_T)lnum);
-    set_vim_var_nr(VV_FOLDEND, (varnumber_T)lnume);
+    corenum_set(kCoreNumFoldstart, (varnumber_T)lnum);
+    corenum_set(kCoreNumFoldend, (varnumber_T)lnume);
 
     // Set "v:folddashes" to a string of "level" dashes.
     // Set "v:foldlevel" to "level".
     int level = MIN(foldinfo.fi_level, (int)sizeof(dashes) - 1);
     memset(dashes, '-', (size_t)level);
     dashes[level] = NUL;
-    set_vim_var_string(VV_FOLDDASHES, dashes, level);
-    set_vim_var_nr(VV_FOLDLEVEL, (varnumber_T)level);
+    corestr_set(kCoreStrFolddashes, dashes, level);
+    corenum_set(kCoreNumFoldlevel, (varnumber_T)level);
 
     // skip evaluating 'foldtext' on errors
     if (!got_fdt_error) {
@@ -1709,7 +1709,7 @@ char *get_foldtext(win_T *wp, linenr_T lnum, linenr_T lnume, foldinfo_T foldinfo
     }
     last_lnum = lnum;
     last_wp = wp;
-    set_vim_var_string(VV_FOLDDASHES, NULL, -1);
+    corestr_set(kCoreStrFolddashes, NULL, -1);
 
     if (!did_emsg && save_did_emsg) {
       did_emsg = save_did_emsg;
@@ -2820,7 +2820,7 @@ static void foldlevelExpr(fline_T *flp)
   win_T *win = curwin;
   curwin = flp->wp;
   curbuf = flp->wp->w_buffer;
-  set_vim_var_nr(VV_LNUM, (varnumber_T)lnum);
+  corenum_set(kCoreNumLnum, (varnumber_T)lnum);
 
   flp->start = 0;
   flp->had_end = flp->end;
@@ -3149,9 +3149,9 @@ void f_foldtext(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   rettv->v_type = VAR_STRING;
   rettv->vval.v_string = NULL;
 
-  linenr_T foldstart = (linenr_T)get_vim_var_nr(VV_FOLDSTART);
-  linenr_T foldend = (linenr_T)get_vim_var_nr(VV_FOLDEND);
-  char *dashes = get_vim_var_str(VV_FOLDDASHES);
+  linenr_T foldstart = (linenr_T)corenum_get(kCoreNumFoldstart);
+  linenr_T foldend = (linenr_T)corenum_get(kCoreNumFoldend);
+  const char *dashes = corestr_get(kCoreStrFolddashes);
   if (foldstart > 0 && foldend <= curbuf->b_ml.ml_line_count) {
     // Find first non-empty line in the fold.
     linenr_T lnum;

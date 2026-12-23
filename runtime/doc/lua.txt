@@ -936,8 +936,14 @@ vim.t                                                                  *vim.t*
     an integer to access variables for a specific tabpage.
 
 vim.v                                                                  *vim.v*
-    |v:| variables.
-    Invalid or unset key returns `nil`.
+    |v:| variables that hold editor state, read from the editor directly:
+    command counts, startup and exit state, messages, search state and the
+    values set for option expressions (|v:lnum|, |v:foldstart|, ...).
+    Vimscript-only variables (|v:true|, |v:key|, |v:exception|, ...) are not
+    there; event values are in `ev.data` (|nvim_create_autocmd()|).
+    An unknown name raises an error.  Only |v:errmsg|, |v:hlsearch|,
+    |v:oldfiles|, |v:searchforward|, |v:testing| and |v:this_session| can be
+    set; setting any other raises an error.
 
                                                                  *lua-options*
                                                              *lua-vim-options*

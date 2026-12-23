@@ -206,11 +206,10 @@ describe('nlua_expand_pat', function()
 
   describe('completes', function()
     it('vim.v', function()
-      local actual = get_completions('vim.v.t_')
-      local expected = {
-        { 't_blob', 't_bool', 't_dict', 't_float', 't_func', 't_list', 't_number', 't_string' },
-        #'vim.v.',
-      }
+      -- Only names vim.v serves: not the Vimscript-only v:t_*.
+      eq({ {}, #'vim.v.' }, get_completions('vim.v.t_'))
+      local actual = get_completions('vim.v.count')
+      local expected = { { 'count', 'count1' }, #'vim.v.' }
       eq(expected, actual)
     end)
 
