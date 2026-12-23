@@ -1,0 +1,65 @@
+# Slow checks, started by hand: ThreadSanitizer functional tests and the clang static analyzer.
+name: slow-checks
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BIN_DIR: ${{ github.workspace }}/bin
+  LOG_DIR: ${{ github.workspace }}/build/log
+  NVIM_LOG_FILE: ${{ github.workspace }}/build/nvim.log
+  TSAN_OPTIONS: log_path=${{ github.workspace }}/build/log/tsan
+
+jobs:
+  clang-analyzer:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+      - run: zig build clang-analyzer
+
+  tsan:
+    name: ubuntu tsan functionaltest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      OPTS: -Dinstall-path=/usr/ -Dsanitize=thread
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          use-cache: false
+
+      - name: Install test deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y locales-all attr libattr1-dev fish gdb inotify-tools xdg-utils
+
+      - name: Create log dir
+        run: mkdir -p "$LOG_DIR"
+
+      - name: Build
+        run: zig build $OPTS nvim_bin
+
+      - name: functionaltest
+        timeout-minutes: 35
+        env:
+          # tsan already saturates the CPU at jobs=2.
+          TEST_JOBS: 2
+          TEST_TIMEOUT: 600 # Per test-group.
+        run: zig build $OPTS functionaltest
+
+      - if: '!cancelled()'
+        name: Show logs
+        run: cat $(find "$LOG_DIR" -type f)

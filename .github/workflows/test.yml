@@ -22,7 +22,6 @@ env:
   INSTALL_PREFIX: ${{ github.workspace }}/nvim-install
   LOG_DIR: ${{ github.workspace }}/build/log
   NVIM_LOG_FILE: ${{ github.workspace }}/build/nvim.log
-  TSAN_OPTIONS: log_path=${{ github.workspace }}/build/log/tsan
   VALGRIND_LOG: ${{ github.workspace }}/build/log/valgrind-%p.log
   # TEST_FILE: test/functional/core/startup_spec.lua
   # TEST_FILTER: foo
@@ -114,19 +113,6 @@ jobs:
         name: lintcommit
         run: zig build lintcommit $OPTS
 
-  clang-analyzer:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
-    env:
-      CC: clang
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: $/.github/actions/setup
-      - run: zig build clang-analyzer
-
   posix:
     name: ${{ matrix.build.os }} ${{ matrix.build.flavor }} ${{ matrix.test }}
     strategy:
@@ -140,13 +126,9 @@ jobs:
         build:
           [
             { runner: ubuntu-24.04, os: ubuntu, flavor: debug },
-            { runner: ubuntu-24.04, os: ubuntu, flavor: tsan, opts: -Dsanitize=thread },
             { runner: ubuntu-24.04-arm, os: ubuntu, flavor: arm, opts: -Doptimize=safe },
           ]
         test: [unittest, functionaltest]
-        exclude:
-          - test: unittest
-            build: { flavor: tsan }
         include:
           # One job: macOS arm64 runners are scarce, and two jobs queue twice.
           - build: { runner: macos-26, os: macos, flavor: arm }
@@ -206,8 +188,8 @@ jobs:
         name: functionaltest
         timeout-minutes: 30
         env:
-          # macOS runners have only 3 vCPUs. tsan already saturates CPU at jobs=2.
-          TEST_JOBS: ${{ (matrix.build.os == 'macos' || matrix.build.flavor == 'tsan') && 2 || 3 }}
+          # macOS runners have only 3 vCPUs.
+          TEST_JOBS: ${{ matrix.build.os == 'macos' && 2 || 3 }}
           TEST_TIMEOUT: 600 # Per test-group.
         run: zig build $OPTS functionaltest
 
