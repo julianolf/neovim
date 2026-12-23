@@ -2431,7 +2431,7 @@ MotionType get_reg_type(int regname, colnr_T *reg_width)
   return kMTUnknown;
 }
 
-/// When `flags` has `kGRegList` return a list with text `s`.
+/// When `flags` has `kGRegList` return an Array with text `s` (taken over).
 /// Otherwise just return `s`.
 ///
 /// @return  a void * for use in get_reg_contents().
@@ -2440,9 +2440,19 @@ static void *get_reg_wrap_one_line(char *s, int flags)
   if (!(flags & kGRegList)) {
     return s;
   }
-  list_T *const list = tv_list_alloc(1);
-  tv_list_append_allocated_string(list, s);
-  return list;
+  Array *const lines = xmalloc(sizeof(*lines));
+  *lines = (Array)ARRAY_DICT_INIT;
+  ADD(*lines, CSTR_AS_OBJ(s));
+  return lines;
+}
+
+/// Free the lines returned by get_reg_contents() with @ref kGRegList.
+void free_reg_lines(Array *lines)
+{
+  if (lines != NULL) {
+    api_free_array(*lines);
+    xfree(lines);
+  }
 }
 
 /// Gets the contents of a register.
@@ -2452,7 +2462,8 @@ static void *get_reg_wrap_one_line(char *s, int flags)
 /// @param flags    see @ref GRegFlags
 ///
 /// @returns The contents of the register as an allocated string.
-/// @returns A linked list when `flags` contains @ref kGRegList.
+/// @returns An allocated Array of lines when `flags` contains @ref kGRegList: free it with
+///          free_reg_lines().
 /// @returns NULL for error.
 void *get_reg_contents(int regname, int flags)
 {
@@ -2494,12 +2505,13 @@ void *get_reg_contents(int regname, int flags)
   }
 
   if (flags & kGRegList) {
-    list_T *const list = tv_list_alloc((ptrdiff_t)reg->y_size);
+    Array *const lines = xmalloc(sizeof(*lines));
+    *lines = (Array)ARRAY_DICT_INIT;
     for (size_t i = 0; i < reg->y_size; i++) {
-      tv_list_append_string(list, reg->y_array[i].data, (int)reg->y_array[i].size);
+      ADD(*lines, STRING_OBJ(copy_string(reg->y_array[i], NULL)));
     }
 
-    return list;
+    return lines;
   }
 
   // Compute length of resulting string.

@@ -2973,8 +2973,8 @@ static varnumber_T line_count_info(char *line, varnumber_T *wc, varnumber_T *cc,
 /// In Visual mode, give some info about the selected region.  (In this case,
 /// the *_count_cursor variables store running totals for the selection.)
 ///
-/// @param dict  when not NULL, store the info there instead of showing it.
-void cursor_pos_info(dict_T *dict)
+/// @param dict  when not NULL, store the info there instead of showing it (needs room for 6).
+void cursor_pos_info(Dict *dict)
 {
   char buf1[50];
   char buf2[40];
@@ -3205,18 +3205,15 @@ void cursor_pos_info(dict_T *dict)
 
   if (dict != NULL) {
     // Don't shorten this message, the user asked for it.
-    tv_dict_add_nr(dict, S_LEN("words"), word_count);
-    tv_dict_add_nr(dict, S_LEN("chars"), char_count);
-    tv_dict_add_nr(dict, S_LEN("bytes"), byte_count + bom_count);
-
-    STATIC_ASSERT(sizeof("visual") == sizeof("cursor"),
-                  "key_len argument in tv_dict_add_nr is wrong");
-    tv_dict_add_nr(dict, l_VIsual_active ? "visual_bytes" : "cursor_bytes",
-                   sizeof("visual_bytes") - 1, byte_count_cursor);
-    tv_dict_add_nr(dict, l_VIsual_active ? "visual_chars" : "cursor_chars",
-                   sizeof("visual_chars") - 1, char_count_cursor);
-    tv_dict_add_nr(dict, l_VIsual_active ? "visual_words" : "cursor_words",
-                   sizeof("visual_words") - 1, word_count_cursor);
+    PUT_C(*dict, "words", INTEGER_OBJ(word_count));
+    PUT_C(*dict, "chars", INTEGER_OBJ(char_count));
+    PUT_C(*dict, "bytes", INTEGER_OBJ(byte_count + bom_count));
+    PUT_C(*dict, l_VIsual_active ? "visual_bytes" : "cursor_bytes",
+          INTEGER_OBJ(byte_count_cursor));
+    PUT_C(*dict, l_VIsual_active ? "visual_chars" : "cursor_chars",
+          INTEGER_OBJ(char_count_cursor));
+    PUT_C(*dict, l_VIsual_active ? "visual_words" : "cursor_words",
+          INTEGER_OBJ(word_count_cursor));
   }
 }
 

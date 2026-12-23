@@ -1990,19 +1990,20 @@ static void f_getjumplist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 /// "getmarklist()" function
 static void f_getmarklist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  tv_list_alloc_ret(rettv, kListLenMayKnow);
+  Arena arena = ARENA_EMPTY;
+  Array marks = ARRAY_DICT_INIT;
 
   if (argvars[0].v_type == VAR_UNKNOWN) {
-    get_global_marks(rettv->vval.v_list);
-    return;
+    marks = get_global_marks(&arena);
+  } else {
+    buf_T *buf = tv_get_buf(&argvars[0], false);
+    if (buf != NULL) {
+      marks = get_buf_local_marks(buf, &arena);
+    }
   }
 
-  buf_T *buf = tv_get_buf(&argvars[0], false);
-  if (buf == NULL) {
-    return;
-  }
-
-  get_buf_local_marks(buf, rettv->vval.v_list);
+  object_to_vim(ARRAY_OBJ(marks), rettv, NULL);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "getpid()" function
@@ -2294,13 +2295,9 @@ static void f_getreg(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   }
 
   if (return_list) {
-    rettv->v_type = VAR_LIST;
-    rettv->vval.v_list =
-      get_reg_contents(regname, (arg2 ? kGRegExprSrc : 0) | kGRegList);
-    if (rettv->vval.v_list == NULL) {
-      rettv->vval.v_list = tv_list_alloc(0);
-    }
-    tv_list_ref(rettv->vval.v_list);
+    Array *lines = get_reg_contents(regname, (arg2 ? kGRegExprSrc : 0) | kGRegList);
+    object_to_vim(ARRAY_OBJ(lines != NULL ? *lines : (Array)ARRAY_DICT_INIT), rettv, NULL);
+    free_reg_lines(lines);
   } else {
     rettv->v_type = VAR_STRING;
     rettv->vval.v_string = get_reg_contents(regname, arg2 ? kGRegExprSrc : 0);
@@ -4843,11 +4840,15 @@ static void f_getreginfo(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   tv_dict_alloc_ret(rettv);
   dict_T *const dict = rettv->vval.v_dict;
 
-  list_T *const list = get_reg_contents(regname, kGRegExprSrc | kGRegList);
-  if (list == NULL) {
+  Array *lines = get_reg_contents(regname, kGRegExprSrc | kGRegList);
+  if (lines == NULL) {
     return;
   }
-  tv_dict_add_list(dict, S_LEN("regcontents"), list);
+  typval_T contents;
+  object_to_vim(ARRAY_OBJ(*lines), &contents, NULL);
+  free_reg_lines(lines);
+  tv_dict_add_list(dict, S_LEN("regcontents"), contents.vval.v_list);
+  tv_list_unref(contents.vval.v_list);
 
   char buf[NUMBUFLEN + 2];
   size_t buflen;
@@ -6940,8 +6941,9 @@ static void f_swapfilelist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr
 /// "swapinfo(swap_filename)" function
 static void f_swapinfo(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  tv_dict_alloc_ret(rettv);
-  swapfile_dict(tv_get_string(argvars), rettv->vval.v_dict);
+  Arena arena = ARENA_EMPTY;
+  object_to_vim(DICT_OBJ(swapfile_dict(tv_get_string(argvars), &arena)), rettv, NULL);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "swapname(expr)" function
@@ -7414,8 +7416,9 @@ static void f_windowsversion(typval_T *argvars, typval_T *rettv, EvalFuncData fp
 /// "wordcount()" function
 static void f_wordcount(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  tv_dict_alloc_ret(rettv);
-  cursor_pos_info(rettv->vval.v_dict);
+  MAXSIZE_TEMP_DICT(info, 6);
+  cursor_pos_info(&info);
+  object_to_vim(DICT_OBJ(info), rettv, NULL);
 }
 
 /// "xor(expr, expr)" function

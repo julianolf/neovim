@@ -1823,63 +1823,62 @@ void mark_mb_adjustpos(buf_T *buf, pos_T *lp)
   }
 }
 
-// Add information about mark 'mname' to list 'l'
-static int add_mark(list_T *l, const char *mname, size_t mnamelen, const pos_T *pos, int bufnr,
-                    const char *fname)
-  FUNC_ATTR_NONNULL_ARG(1, 2, 4)
+// Add information about mark 'mname' to list 'l', allocated in "arena".
+static void add_mark(Array *l, const char *mname, size_t mnamelen, const pos_T *pos, int bufnr,
+                     const char *fname, Arena *arena)
+  FUNC_ATTR_NONNULL_ARG(1, 2, 4, 7)
 {
   if (pos->lnum <= 0) {
-    return OK;
+    return;
   }
 
-  dict_T *d = tv_dict_alloc();
-  tv_list_append_dict(l, d);
+  Array lpos = arena_array(arena, 4);
+  ADD_C(lpos, INTEGER_OBJ(bufnr));
+  ADD_C(lpos, INTEGER_OBJ(pos->lnum));
+  ADD_C(lpos, INTEGER_OBJ(pos->col < MAXCOL ? pos->col + 1 : MAXCOL));
+  ADD_C(lpos, INTEGER_OBJ(pos->coladd));
 
-  list_T *lpos = tv_list_alloc(kListLenMayKnow);
-
-  tv_list_append_number(lpos, bufnr);
-  tv_list_append_number(lpos, pos->lnum);
-  tv_list_append_number(lpos, pos->col < MAXCOL ? pos->col + 1 : MAXCOL);
-  tv_list_append_number(lpos, pos->coladd);
-
-  if (tv_dict_add_str_len(d, S_LEN("mark"), mname, (int)mnamelen) == FAIL
-      || tv_dict_add_list(d, S_LEN("pos"), lpos) == FAIL
-      || (fname != NULL && tv_dict_add_str(d, S_LEN("file"), fname) == FAIL)) {
-    return FAIL;
+  Dict d = arena_dict(arena, 3);
+  PUT_C(d, "mark", STRING_OBJ(arena_string(arena, cbuf_as_string((char *)mname, mnamelen))));
+  PUT_C(d, "pos", ARRAY_OBJ(lpos));
+  if (fname != NULL) {
+    PUT_C(d, "file", STRING_OBJ(arena_string(arena, cstr_as_string(fname))));
   }
-
-  return OK;
+  ADD_C(*l, DICT_OBJ(d));
 }
 
 /// Get information about marks local to a buffer.
 ///
 /// @param[in] buf  Buffer to get the marks from
-/// @param[out] l   List to store marks
-void get_buf_local_marks(const buf_T *buf, list_T *l)
+/// @param arena  Allocates the result
+Array get_buf_local_marks(const buf_T *buf, Arena *arena)
   FUNC_ATTR_NONNULL_ALL
 {
+  Array marks = arena_array(arena, NMARKS + 10);
+  Array *l = &marks;
   char mname[3] = "' ";
   size_t mnamelen = STRLEN_LITERAL("' ");
 
   // Marks 'a' to 'z'
   for (int i = 0; i < NMARKS; i++) {
     mname[1] = (char)('a' + i);
-    add_mark(l, mname, mnamelen, &buf->b_namedm[i].mark, buf->b_fnum, NULL);
+    add_mark(l, mname, mnamelen, &buf->b_namedm[i].mark, buf->b_fnum, NULL, arena);
   }
 
   // Mark '' is a window local mark and not a buffer local mark
-  add_mark(l, S_LEN("''"), &curwin->w_pcmark, curbuf->b_fnum, NULL);
+  add_mark(l, S_LEN("''"), &curwin->w_pcmark, curbuf->b_fnum, NULL, arena);
 
-  add_mark(l, S_LEN("'\""), &buf->b_last_cursor.mark, buf->b_fnum, NULL);
-  add_mark(l, S_LEN("'["), &buf->b_op_start, buf->b_fnum, NULL);
-  add_mark(l, S_LEN("']"), &buf->b_op_end, buf->b_fnum, NULL);
-  add_mark(l, S_LEN("'^"), &buf->b_last_insert.mark, buf->b_fnum, NULL);
-  add_mark(l, S_LEN("'."), &buf->b_last_change.mark, buf->b_fnum, NULL);
+  add_mark(l, S_LEN("'\""), &buf->b_last_cursor.mark, buf->b_fnum, NULL, arena);
+  add_mark(l, S_LEN("'["), &buf->b_op_start, buf->b_fnum, NULL, arena);
+  add_mark(l, S_LEN("']"), &buf->b_op_end, buf->b_fnum, NULL, arena);
+  add_mark(l, S_LEN("'^"), &buf->b_last_insert.mark, buf->b_fnum, NULL, arena);
+  add_mark(l, S_LEN("'."), &buf->b_last_change.mark, buf->b_fnum, NULL, arena);
   if (bt_prompt((buf_T *)buf)) {
-    add_mark(l, S_LEN("':"), &buf->b_prompt_start.mark, buf->b_fnum, NULL);
+    add_mark(l, S_LEN("':"), &buf->b_prompt_start.mark, buf->b_fnum, NULL, arena);
   }
-  add_mark(l, S_LEN("'<"), &buf->b_visual.vi_start, buf->b_fnum, NULL);
-  add_mark(l, S_LEN("'>"), &buf->b_visual.vi_end, buf->b_fnum, NULL);
+  add_mark(l, S_LEN("'<"), &buf->b_visual.vi_start, buf->b_fnum, NULL, arena);
+  add_mark(l, S_LEN("'>"), &buf->b_visual.vi_end, buf->b_fnum, NULL, arena);
+  return marks;
 }
 
 /// Get a global mark
@@ -1894,10 +1893,11 @@ xfmark_T get_raw_global_mark(char name)
 
 /// Get information about global marks ('A' to 'Z' and '0' to '9')
 ///
-/// @param[out] l  List to store global marks
-void get_global_marks(list_T *l)
+/// @param arena  Allocates the result
+Array get_global_marks(Arena *arena)
   FUNC_ATTR_NONNULL_ALL
 {
+  Array marks = arena_array(arena, NMARKS + EXTRA_MARKS);
   char mname[3] = "' ";
   size_t mnamelen = STRLEN_LITERAL("' ");
   char *name;
@@ -1912,10 +1912,12 @@ void get_global_marks(list_T *l)
     if (name != NULL) {
       mname[1] = i >= NMARKS ? (char)(i - NMARKS + '0') : (char)(i + 'A');
 
-      add_mark(l, mname, mnamelen, &namedfm[i].fmark.mark, namedfm[i].fmark.fnum, name);
+      add_mark(&marks, mname, mnamelen, &namedfm[i].fmark.mark, namedfm[i].fmark.fnum, name,
+               arena);
       if (namedfm[i].fmark.fnum != 0) {
         xfree(name);
       }
     }
   }
+  return marks;
 }

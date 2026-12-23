@@ -1480,40 +1480,42 @@ static int proc_running;
 
 /// For Vimscript "swapinfo()".
 ///
-/// @return  information found in swapfile "fname" in dictionary "d".
-void swapfile_dict(const char *fname, dict_T *d)
+/// @return  information found in swapfile "fname", allocated in "arena".
+Dict swapfile_dict(const char *fname, Arena *arena)
 {
   int fd;
   ZeroBlock b0;
+  Dict d = arena_dict(arena, 8);
+#define B0_STR(field) \
+  STRING_OBJ(arena_string(arena, cbuf_as_string(field, strnlen(field, sizeof(field)))))
 
   if ((fd = os_open(fname, O_RDONLY, 0)) >= 0) {
     if (read_eintr(fd, &b0, sizeof(b0)) == sizeof(b0)) {
       if (ml_check_b0_id(&b0) == FAIL) {
-        tv_dict_add_str_len(d, S_LEN("error"), S_LEN("Not a swap file"));
+        PUT_C(d, "error", STATIC_CSTR_AS_OBJ("Not a swap file"));
       } else if (b0_magic_wrong(&b0)) {
-        tv_dict_add_str_len(d, S_LEN("error"), S_LEN("Magic number mismatch"));
+        PUT_C(d, "error", STATIC_CSTR_AS_OBJ("Magic number mismatch"));
       } else {
         // We have swap information.
-        tv_dict_add_str_len(d, S_LEN("version"), b0.b0_version, 10);
-        tv_dict_add_str_len(d, S_LEN("user"), b0.b0_uname,
-                            B0_UNAME_SIZE);
-        tv_dict_add_str_len(d, S_LEN("host"), b0.b0_hname,
-                            B0_HNAME_SIZE);
-        tv_dict_add_str_len(d, S_LEN("fname"), b0.b0_fname,
-                            B0_FNAME_SIZE_ORG);
+        PUT_C(d, "version", B0_STR(b0.b0_version));
+        PUT_C(d, "user", B0_STR(b0.b0_uname));
+        PUT_C(d, "host", B0_STR(b0.b0_hname));
+        PUT_C(d, "fname", B0_STR(b0.b0_fname));
 
-        tv_dict_add_nr(d, S_LEN("pid"), swapfile_proc_running(&b0, fname));
-        tv_dict_add_nr(d, S_LEN("mtime"), char_to_long(b0.b0_mtime));
-        tv_dict_add_nr(d, S_LEN("dirty"), b0.b0_dirty ? 1 : 0);
-        tv_dict_add_nr(d, S_LEN("inode"), char_to_long(b0.b0_ino));
+        PUT_C(d, "pid", INTEGER_OBJ(swapfile_proc_running(&b0, fname)));
+        PUT_C(d, "mtime", INTEGER_OBJ(char_to_long(b0.b0_mtime)));
+        PUT_C(d, "dirty", INTEGER_OBJ(b0.b0_dirty ? 1 : 0));
+        PUT_C(d, "inode", INTEGER_OBJ(char_to_long(b0.b0_ino)));
       }
     } else {
-      tv_dict_add_str_len(d, S_LEN("error"), S_LEN("Cannot read file"));
+      PUT_C(d, "error", STATIC_CSTR_AS_OBJ("Cannot read file"));
     }
     close(fd);
   } else {
-    tv_dict_add_str_len(d, S_LEN("error"), S_LEN("Cannot open file"));
+    PUT_C(d, "error", STATIC_CSTR_AS_OBJ("Cannot open file"));
   }
+#undef B0_STR
+  return d;
 }
 
 /// Loads info from swapfile `fname`, and displays it to the user.

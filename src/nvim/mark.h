@@ -2,6 +2,7 @@
 
 #include <locale.h>
 
+#include "nvim/api/private/defs.h"  // IWYU pragma: keep
 #include "nvim/ascii_defs.h"
 #include "nvim/ex_cmds_defs.h"  // IWYU pragma: keep
 #include "nvim/extmark_defs.h"  // IWYU pragma: keep
