@@ -170,7 +170,7 @@ struct compl_S {
   compl_T *cp_match_next;        ///< matched next compl_T
   String cp_str;                 ///< matched text
   char *(cp_text[CPT_COUNT]);    ///< text for the menu
-  typval_T cp_user_data;
+  Object cp_user_data;          ///< "user_data" item, kObjectTypeUnset when not given
   char *cp_fname;                ///< file containing the match, allocated when
                                  ///< cp_flags has CP_FREE_FNAME
   char *cp_commit_chars;         ///< commit characters, allocated. May be NULL.
@@ -980,7 +980,7 @@ bool ins_compl_preinsert_longest(void)
 ///
 ///                               @note Will free strings in case of error.
 ///                                     cptext itself will not be freed.
-/// @param[in]  user_data  user supplied data (any vim type) for this match
+/// @param[in]  user_data  user supplied data for this match, taken over when added
 /// @param[in]  cdir       match direction. If 0, use "compl_direction".
 /// @param[in]  flags_arg  match flags (cp_flags)
 /// @param[in]  adup       accept this match even if it is already present.
@@ -996,7 +996,7 @@ bool ins_compl_preinsert_longest(void)
 ///         otherwise it is added to the list and  OK is returned. FAIL will be
 ///         returned in case of error.
 static int ins_compl_add(char *const str, int len, char *const fname, char *const *const cptext,
-                         const bool cptext_allocated, typval_T *user_data, const Direction cdir,
+                         const bool cptext_allocated, Object *user_data, const Direction cdir,
                          int flags_arg, const bool adup, const int *user_hl, const int score,
                          bool preselect, char *const commit_chars)
   FUNC_ATTR_NONNULL_ARG(1)
@@ -1116,9 +1116,7 @@ static int ins_compl_add(char *const str, int len, char *const fname, char *cons
     }
   }
 
-  if (user_data != NULL) {
-    match->cp_user_data = *user_data;
-  }
+  match->cp_user_data = user_data != NULL ? *user_data : (Object){ .type = kObjectTypeUnset };
 
   // Link the new match structure after (FORWARD) or before (BACKWARD) the
   // current match in the list of matches .
@@ -1475,12 +1473,12 @@ static bool pum_enough_matches(void)
 }
 
 /// Convert to complete item dict
-/// Build the completed_item dict for "match" in "arena" ({ word, abbr, menu, kind, info, … }).
-/// Strings are borrowed from "match".
-static Dict complete_item_dict(compl_T *match, Arena *arena)
+/// Build the dict for "match" in "arena" ({ word, abbr, menu, kind, info, … }), with a "match"
+/// item when "add_match" is set. Strings and "user_data" are borrowed from "match".
+static Dict complete_item_dict(compl_T *match, bool add_match, Arena *arena)
 {
 #define ITEM_STR(s) CSTR_AS_OBJ((s) != NULL ? (s) : "")
-  Dict d = arena_dict(arena, 11);
+  Dict d = arena_dict(arena, 12);
   PUT_C(d, "word", STRING_OBJ(match->cp_str));
   PUT_C(d, "abbr", ITEM_STR(match->cp_text[CPT_ABBR]));
   // Preserve the filename fallback displayed in the popup menu when items are reused.
@@ -1490,6 +1488,9 @@ static Dict complete_item_dict(compl_T *match, Arena *arena)
   PUT_C(d, "info", ITEM_STR(match->cp_text[CPT_INFO]));
   PUT_C(d, "abbr_hlgroup", CSTR_AS_OBJ(syn_id2name(match->cp_user_abbr_hl_id)));
   PUT_C(d, "kind_hlgroup", CSTR_AS_OBJ(syn_id2name(match->cp_user_kind_hl_id)));
+  if (add_match) {
+    PUT_C(d, "match", BOOLEAN_OBJ(match->cp_in_match_array));
+  }
   if (match->cp_flags & CP_EQUAL) {
     PUT_C(d, "equal", INTEGER_OBJ(1));
   }
@@ -1500,9 +1501,9 @@ static Dict complete_item_dict(compl_T *match, Arena *arena)
     PUT_C(d, "commit_chars", CSTR_AS_OBJ(match->cp_commit_chars));
   }
   // An empty string when unset, for backwards compatibility.
-  PUT_C(d, "user_data", match->cp_user_data.v_type == VAR_UNKNOWN
+  PUT_C(d, "user_data", match->cp_user_data.type == kObjectTypeUnset
         ? STRING_OBJ(STATIC_CSTR_AS_STRING(""))
-        : vim_to_object(&match->cp_user_data, arena, false));
+        : match->cp_user_data);
 #undef ITEM_STR
   return d;
 }
@@ -1513,7 +1514,7 @@ static void set_completed_item(compl_T *match)
 {
   Arena arena = ARENA_EMPTY;
   api_free_object(completed_item);
-  completed_item = copy_object(DICT_OBJ(match != NULL ? complete_item_dict(match, &arena)
+  completed_item = copy_object(DICT_OBJ(match != NULL ? complete_item_dict(match, false, &arena)
                                                       : (Dict)ARRAY_DICT_INIT), NULL);
   arena_mem_free(arena_finish(&arena));
 
@@ -1536,7 +1537,8 @@ static void trigger_complete_changed_event(int cur)
   Arena arena = ARENA_EMPTY;
   MAXSIZE_TEMP_DICT(data, 7);
   PUT_C(data, "completed_item", DICT_OBJ(cur < 0 ? (Dict)ARRAY_DICT_INIT
-                                                 : complete_item_dict(compl_curr_match, &arena)));
+                                                 : complete_item_dict(compl_curr_match, false,
+                                                                      &arena)));
   pum_set_event_info(&data);
 
   recursive = true;
@@ -2302,7 +2304,7 @@ static void ins_compl_item_free(compl_T *match)
     xfree(match->cp_fname);
   }
   free_cptext(match->cp_text);
-  tv_clear(&match->cp_user_data);
+  api_free_object(match->cp_user_data);
   xfree(match->cp_commit_chars);
   xfree(match);
 }
@@ -3364,8 +3366,7 @@ static Callback *get_insert_callback(int type)
 /// @param cb    set if triggered by a function in 'cpt' option, otherwise NULL
 static void expand_by_function(int type, char *base, Callback *cb)
 {
-  list_T *matchlist = NULL;
-  dict_T *matchdict = NULL;
+  Object matches = NIL;
   typval_T rettv;
   const int save_State = State;
 
@@ -3403,20 +3404,10 @@ static void expand_by_function(int type, char *base, Callback *cb)
     sandbox--;
   }
   if (called) {
-    switch (rettv.v_type) {
-    case VAR_LIST:
-      matchlist = rettv.vval.v_list;
-      break;
-    case VAR_DICT:
-      matchdict = rettv.vval.v_dict;
-      break;
-    case VAR_SPECIAL:
-      FALLTHROUGH;
-    default:
-      // TODO(brammool): Give error message?
-      tv_clear(&rettv);
-      break;
+    if (rettv.v_type == VAR_LIST || rettv.v_type == VAR_DICT) {
+      matches = vim_to_object(&rettv, NULL, false);
     }
+    tv_clear(&rettv);
   }
   textlock--;
 
@@ -3428,22 +3419,16 @@ static void expand_by_function(int type, char *base, Callback *cb)
     goto theend;
   }
 
-  if (matchlist != NULL) {
-    ins_compl_add_list(matchlist);
-  } else if (matchdict != NULL) {
-    ins_compl_add_dict(matchdict);
+  if (matches.type == kObjectTypeArray) {
+    ins_compl_add_array(matches.data.array);
+  } else if (matches.type == kObjectTypeDict) {
+    ins_compl_add_dict(matches.data.dict);
   }
 
 theend:
   // Restore State, it might have been changed.
   State = save_State;
-
-  if (matchdict != NULL) {
-    tv_dict_unref(matchdict);
-  }
-  if (matchlist != NULL) {
-    tv_list_unref(matchlist);
-  }
+  api_free_object(matches);
 }
 
 static inline int get_user_highlight_id(char *hlname)
@@ -3454,110 +3439,152 @@ static inline int get_user_highlight_id(char *hlname)
   return 0;
 }
 
-/// Add a match to the list of matches from Vimscript object
+/// Get "key" from "d", or NIL.
+static Object item_get(Dict d, const char *key)
+{
+  for (size_t i = 0; i < d.size; i++) {
+    if (strequal(d.items[i].key.data, key)) {
+      return d.items[i].value;
+    }
+  }
+  return NIL;
+}
+
+/// Get a string item as an allocated string, NULL when missing or not a string or number.
+static char *item_strdup(Object o)
+{
+  if (o.type == kObjectTypeString) {
+    return xmemdupz(o.data.string.data, o.data.string.size);
+  } else if (o.type == kObjectTypeInteger) {
+    char buf[NUMBUFLEN];
+    snprintf(buf, sizeof(buf), "%" PRId64, o.data.integer);
+    return xstrdup(buf);
+  }
+  return NULL;
+}
+
+/// Get an item as a number, like Vimscript did: strings are parsed, anything else is 0.
+static Integer item_num(Object o)
+{
+  switch (o.type) {
+  case kObjectTypeInteger:
+    return o.data.integer;
+  case kObjectTypeBoolean:
+    return o.data.boolean;
+  case kObjectTypeFloat:
+    return (Integer)o.data.floating;
+  case kObjectTypeString: {
+    char *p = o.data.string.data;
+    return p != NULL ? (Integer)getdigits(&p, false, 0) : 0;
+  }
+  default:
+    return 0;
+  }
+}
+
+/// Add a match to the list of matches: a string or a dict with "word", "abbr", … items.
+/// A "user_data" item is taken over from "item" when the match is added.
 ///
-/// @param[in]  tv  Object to get matches from.
-/// @param[in]  dir  Completion direction.
-/// @param[in]  fast  use fast_breakcheck() instead of os_breakcheck().
+/// @param  dir  Completion direction.
+/// @param  fast  use fast_breakcheck() instead of os_breakcheck().
 ///
 /// @return NOTDONE if the given string is already in the list of completions,
 ///         otherwise it is added to the list and  OK is returned. FAIL will be
 ///         returned in case of error.
-static int ins_compl_add_tv(typval_T *const tv, const Direction dir, bool fast)
+static int ins_compl_add_item(Object *item, const Direction dir, bool fast)
   FUNC_ATTR_NONNULL_ALL
 {
-  const char *word;
+  char *word;
   bool dup = false;
   bool empty = false;
   int flags = fast ? CP_FAST : 0;
   bool preselect = false;
   char *(cptext[CPT_COUNT]);
-  char *user_abbr_hlname = NULL;
-  char *user_kind_hlname = NULL;
   char *commit_chars = NULL;
   int user_hl[2] = { 0, 0 };
-  typval_T user_data;
+  Object *user_data = NULL;
 
-  user_data.v_type = VAR_UNKNOWN;
-  if (tv->v_type == VAR_DICT && tv->vval.v_dict != NULL) {
-    word = tv_dict_get_string(tv->vval.v_dict, "word", false);
-    cptext[CPT_ABBR] = tv_dict_get_string(tv->vval.v_dict, "abbr", true);
-    cptext[CPT_MENU] = tv_dict_get_string(tv->vval.v_dict, "menu", true);
-    cptext[CPT_KIND] = tv_dict_get_string(tv->vval.v_dict, "kind", true);
-    cptext[CPT_INFO] = tv_dict_get_string(tv->vval.v_dict, "info", true);
-    commit_chars = tv_dict_get_string(tv->vval.v_dict, "commit_chars", true);
+  if (item->type == kObjectTypeDict) {
+    Dict d = item->data.dict;
+    word = item_strdup(item_get(d, "word"));
+    cptext[CPT_ABBR] = item_strdup(item_get(d, "abbr"));
+    cptext[CPT_MENU] = item_strdup(item_get(d, "menu"));
+    cptext[CPT_KIND] = item_strdup(item_get(d, "kind"));
+    cptext[CPT_INFO] = item_strdup(item_get(d, "info"));
+    commit_chars = item_strdup(item_get(d, "commit_chars"));
 
-    user_abbr_hlname = tv_dict_get_string(tv->vval.v_dict, "abbr_hlgroup", false);
-    user_hl[0] = get_user_highlight_id(user_abbr_hlname);
+    Object hl = item_get(d, "abbr_hlgroup");
+    if (hl.type == kObjectTypeString) {
+      user_hl[0] = get_user_highlight_id(hl.data.string.data);
+    }
+    hl = item_get(d, "kind_hlgroup");
+    if (hl.type == kObjectTypeString) {
+      user_hl[1] = get_user_highlight_id(hl.data.string.data);
+    }
 
-    user_kind_hlname = tv_dict_get_string(tv->vval.v_dict, "kind_hlgroup", false);
-    user_hl[1] = get_user_highlight_id(user_kind_hlname);
+    for (size_t i = 0; i < d.size; i++) {
+      if (strequal(d.items[i].key.data, "user_data")) {
+        user_data = &d.items[i].value;
+      }
+    }
 
-    tv_dict_get_tv(tv->vval.v_dict, "user_data", &user_data);
-
-    if (tv_dict_get_number(tv->vval.v_dict, "icase")) {
+    if (item_num(item_get(d, "icase"))) {
       flags |= CP_ICASE;
     }
-    dup = (bool)tv_dict_get_number(tv->vval.v_dict, "dup");
-    empty = (bool)tv_dict_get_number(tv->vval.v_dict, "empty");
-    preselect = (bool)tv_dict_get_number(tv->vval.v_dict, "preselect");
-    if (tv_dict_get_string(tv->vval.v_dict, "equal", false) != NULL
-        && tv_dict_get_number(tv->vval.v_dict, "equal")) {
+    dup = item_num(item_get(d, "dup")) != 0;
+    empty = item_num(item_get(d, "empty")) != 0;
+    preselect = item_num(item_get(d, "preselect")) != 0;
+    if (item_num(item_get(d, "equal"))) {
       flags |= CP_EQUAL;
     }
   } else {
-    word = tv_get_string_chk(tv);
+    word = item_strdup(*item);
     CLEAR_FIELD(cptext);
   }
   if (word == NULL || (!empty && *word == NUL)) {
     free_cptext(cptext);
-    tv_clear(&user_data);
     xfree(commit_chars);
+    xfree(word);
     return FAIL;
   }
-  int status = ins_compl_add((char *)word, -1, NULL, cptext, true,
-                             &user_data, dir, flags, dup, user_hl, FUZZY_SCORE_NONE, preselect,
-                             commit_chars);
-  if (status != OK) {
-    tv_clear(&user_data);
+  Object user_data_copy = user_data != NULL ? *user_data : (Object){ .type = kObjectTypeUnset };
+  int status = ins_compl_add(word, -1, NULL, cptext, true, &user_data_copy, dir, flags, dup,
+                             user_hl, FUZZY_SCORE_NONE, preselect, commit_chars);
+  xfree(word);
+  if (status == OK && user_data != NULL) {
+    *user_data = NIL;  // taken over by the match
   }
   return status;
 }
 
-/// Add completions from a list.
-static void ins_compl_add_list(list_T *const list)
+/// Add completions from an array.
+static void ins_compl_add_array(Array items)
 {
   Direction dir = compl_direction;
 
-  // Go through the List with matches and add each of them.
-  TV_LIST_ITER(list, li, {
-    if (ins_compl_add_tv(TV_LIST_ITEM_TV(li), dir, true) == OK) {
+  // Go through the matches and add each of them.
+  for (size_t i = 0; i < items.size; i++) {
+    if (ins_compl_add_item(&items.items[i], dir, true) == OK) {
       // If dir was BACKWARD then honor it just once.
       dir = FORWARD;
     } else if (did_emsg) {
       break;
     }
-  });
+  }
 }
 
-/// Add completions from a dict.
-static void ins_compl_add_dict(dict_T *dict)
+/// Add completions from a dict with "words" and "refresh" items.
+static void ins_compl_add_dict(Dict dict)
 {
   // Check for optional "refresh" item.
-  compl_opt_refresh_always = false;
-  dictitem_T *di_refresh = tv_dict_find(dict, S_LEN("refresh"));
-  if (di_refresh != NULL && di_refresh->di_tv.v_type == VAR_STRING) {
-    const char *v = di_refresh->di_tv.vval.v_string;
-
-    if (v != NULL && strcmp(v, "always") == 0) {
-      compl_opt_refresh_always = true;
-    }
-  }
+  Object refresh = item_get(dict, "refresh");
+  compl_opt_refresh_always = refresh.type == kObjectTypeString
+                             && strequal(refresh.data.string.data, "always");
 
   // Add completions from a "words" list.
-  dictitem_T *di_words = tv_dict_find(dict, S_LEN("words"));
-  if (di_words != NULL && di_words->di_tv.v_type == VAR_LIST) {
-    ins_compl_add_list(di_words->di_tv.vval.v_list);
+  Object words = item_get(dict, "words");
+  if (words.type == kObjectTypeArray) {
+    ins_compl_add_array(words.data.array);
   }
 }
 
@@ -3580,8 +3607,8 @@ static void restore_orig_extmarks(void)
 /// Start completion for the complete() function.
 ///
 /// @param startcol  where the matched text starts (1 is first column).
-/// @param list      the list of matches.
-static void set_completion(colnr_T startcol, list_T *list)
+/// @param items     the matches; "user_data" items are taken over.
+static void set_completion(colnr_T startcol, Array items)
 {
   int flags = CP_ORIGINAL_TEXT;
   unsigned cur_cot_flags = get_cot_flags();
@@ -3619,7 +3646,7 @@ static void set_completion(colnr_T startcol, list_T *list)
 
   ctrl_x_mode = CTRL_X_EVAL;
 
-  ins_compl_add_list(list);
+  ins_compl_add_array(items);
   compl_matches = ins_compl_make_cyclic();
   compl_started = true;
   compl_used_match = true;
@@ -3670,7 +3697,9 @@ void f_complete(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   } else {
     const colnr_T startcol = (colnr_T)tv_get_number_chk(&argvars[0], NULL);
     if (startcol > 0) {
-      set_completion(startcol - 1, argvars[1].vval.v_list);
+      Object items = vim_to_object(&argvars[1], NULL, false);
+      set_completion(startcol - 1, items.data.array);
+      api_free_object(items);
     }
   }
 }
@@ -3678,7 +3707,9 @@ void f_complete(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 /// "complete_add()" function
 void f_complete_add(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  rettv->vval.v_number = ins_compl_add_tv(&argvars[0], 0, false);
+  Object item = vim_to_object(&argvars[0], NULL, false);
+  rettv->vval.v_number = ins_compl_add_item(&item, 0, false);
+  api_free_object(item);
 }
 
 /// "complete_check()" function
@@ -3751,40 +3782,9 @@ static void ins_compl_update_sequence_numbers(void)
   }
 }
 
-/// Fill the dict of complete_info
-static void fill_complete_info_dict(dict_T *di, compl_T *match, bool add_match)
-{
-  tv_dict_add_str_len(di, S_LEN("word"), match->cp_str.data, (int)match->cp_str.size);
-  tv_dict_add_str(di, S_LEN("abbr"), match->cp_text[CPT_ABBR]);
-  // Preserve the filename fallback displayed in the popup menu when items are reused.
-  tv_dict_add_str(di, S_LEN("menu"), match->cp_text[CPT_MENU] != NULL
-                  ? match->cp_text[CPT_MENU] : match->cp_fname);
-  tv_dict_add_str(di, S_LEN("kind"), match->cp_text[CPT_KIND]);
-  tv_dict_add_str(di, S_LEN("info"), match->cp_text[CPT_INFO]);
-  tv_dict_add_str(di, S_LEN("abbr_hlgroup"), syn_id2name(match->cp_user_abbr_hl_id));
-  tv_dict_add_str(di, S_LEN("kind_hlgroup"), syn_id2name(match->cp_user_kind_hl_id));
-  if (add_match) {
-    tv_dict_add_bool(di, S_LEN("match"), match->cp_in_match_array);
-  }
-  if (match->cp_flags & CP_EQUAL) {
-    tv_dict_add_nr(di, S_LEN("equal"), 1);
-  }
-  if (match->cp_preselect) {
-    tv_dict_add_nr(di, S_LEN("preselect"), 1);
-  }
-  if (match->cp_commit_chars != NULL) {
-    tv_dict_add_str(di, S_LEN("commit_chars"), match->cp_commit_chars);
-  }
-  if (match->cp_user_data.v_type == VAR_UNKNOWN) {
-    // Add an empty string for backwards compatibility
-    tv_dict_add_str_len(di, S_LEN("user_data"), "", 0);
-  } else {
-    tv_dict_add_tv(di, S_LEN("user_data"), &match->cp_user_data);
-  }
-}
-
-/// Get complete information
-static void get_complete_info(list_T *what_list, dict_T *retdict)
+/// Get complete information: the items named in "what" (all but matches, completed and auto
+/// when NULL), allocated in "arena".
+static Dict get_complete_info(Array *what, Arena *arena)
 {
 #define CI_WHAT_MODE                0x01
 #define CI_WHAT_PUM_VISIBLE         0x02
@@ -3797,82 +3797,82 @@ static void get_complete_info(list_T *what_list, dict_T *retdict)
 #define CI_WHAT_ALL                 0xff
   int what_flag;
 
-  if (what_list == NULL) {
+  if (what == NULL) {
     what_flag = CI_WHAT_ALL & ~(CI_WHAT_MATCHES|CI_WHAT_COMPLETED|CI_WHAT_AUTO);
   } else {
     what_flag = 0;
-    for (listitem_T *item = tv_list_first(what_list)
-         ; item != NULL
-         ; item = TV_LIST_ITEM_NEXT(what_list, item)) {
-      const char *what = tv_get_string(TV_LIST_ITEM_TV(item));
-
-      if (strcmp(what, "mode") == 0) {
+    for (size_t i = 0; i < what->size; i++) {
+      if (what->items[i].type != kObjectTypeString) {
+        continue;
+      }
+      const char *w = what->items[i].data.string.data;
+      if (strequal(w, "mode")) {
         what_flag |= CI_WHAT_MODE;
-      } else if (strcmp(what, "pum_visible") == 0) {
+      } else if (strequal(w, "pum_visible")) {
         what_flag |= CI_WHAT_PUM_VISIBLE;
-      } else if (strcmp(what, "items") == 0) {
+      } else if (strequal(w, "items")) {
         what_flag |= CI_WHAT_ITEMS;
-      } else if (strcmp(what, "selected") == 0) {
+      } else if (strequal(w, "selected")) {
         what_flag |= CI_WHAT_SELECTED;
-      } else if (strcmp(what, "completed") == 0) {
+      } else if (strequal(w, "completed")) {
         what_flag |= CI_WHAT_COMPLETED;
-      } else if (strcmp(what, "preinserted_text") == 0) {
+      } else if (strequal(w, "preinserted_text")) {
         what_flag |= CI_WHAT_PREINSERTED_TEXT;
-      } else if (strcmp(what, "matches") == 0) {
+      } else if (strequal(w, "matches")) {
         what_flag |= CI_WHAT_MATCHES;
-      } else if (strcmp(what, "auto") == 0) {
+      } else if (strequal(w, "auto")) {
         what_flag |= CI_WHAT_AUTO;
       }
     }
   }
 
-  int ret = OK;
+  Dict ret = arena_dict(arena, 9);
   if (what_flag & CI_WHAT_MODE) {
-    String mode = ins_compl_mode();
-    ret = tv_dict_add_str_len(retdict, S_LEN("mode"), mode.data, (int)mode.size);
+    PUT_C(ret, "mode", STRING_OBJ(ins_compl_mode()));
   }
 
-  if (ret == OK && (what_flag & CI_WHAT_PUM_VISIBLE)) {
-    ret = tv_dict_add_nr(retdict, S_LEN("pum_visible"), pum_visible());
+  if (what_flag & CI_WHAT_PUM_VISIBLE) {
+    PUT_C(ret, "pum_visible", INTEGER_OBJ(pum_visible()));
   }
 
-  if (ret == OK && (what_flag & CI_WHAT_AUTO)) {
-    ret = tv_dict_add_nr(retdict, S_LEN("auto"), compl_autostarted);
+  if (what_flag & CI_WHAT_AUTO) {
+    PUT_C(ret, "auto", INTEGER_OBJ(compl_autostarted));
   }
 
-  if (ret == OK && (what_flag & CI_WHAT_PREINSERTED_TEXT)) {
+  if (what_flag & CI_WHAT_PREINSERTED_TEXT) {
     char *line = get_cursor_line_ptr();
     int len = compl_ins_end_col - curwin->w_cursor.col;
-    ret = tv_dict_add_str_len(retdict, S_LEN("preinserted_text"),
-                              len > 0 ? line + curwin->w_cursor.col : "", MAX(len, 0));
+    PUT_C(ret, "preinserted_text",
+          STRING_OBJ(len > 0 ? cbuf_as_string(line + curwin->w_cursor.col, (size_t)len)
+                             : STATIC_CSTR_AS_STRING("")));
   }
 
-  if (ret == OK && (what_flag & (CI_WHAT_ITEMS|CI_WHAT_SELECTED
-                                 |CI_WHAT_MATCHES|CI_WHAT_COMPLETED))) {
-    list_T *li = NULL;
+  if (what_flag & (CI_WHAT_ITEMS|CI_WHAT_SELECTED|CI_WHAT_MATCHES|CI_WHAT_COMPLETED)) {
     int selected_idx = -1;
     bool has_items = what_flag & CI_WHAT_ITEMS;
     bool has_matches = what_flag & CI_WHAT_MATCHES;
     bool has_completed = what_flag & CI_WHAT_COMPLETED;
-    if (has_items || has_matches) {
-      li = tv_list_alloc(kListLenMayKnow);
-      const char *key = (has_matches && !has_items) ? "matches" : "items";
-      ret = tv_dict_add_list(retdict, key, strlen(key), li);
-    }
-    if (ret == OK && what_flag & CI_WHAT_SELECTED) {
+    if (what_flag & CI_WHAT_SELECTED) {
       if (compl_curr_match != NULL && compl_curr_match->cp_number == -1) {
         ins_compl_update_sequence_numbers();
       }
     }
-    if (ret == OK && compl_first_match != NULL) {
+    size_t nitems = 0;
+    if (compl_first_match != NULL) {
+      compl_T *match = compl_first_match;
+      do {
+        nitems++;
+        match = match->cp_next;
+      } while (match != NULL && !is_first_match(match));
+    }
+    Array items = arena_array(arena, nitems);
+    if (compl_first_match != NULL) {
       int list_idx = 0;
       compl_T *match = compl_first_match;
       do {
         if (!match_at_original_text(match)) {
           if (has_items || (has_matches && match->cp_in_match_array)) {
-            dict_T *di = tv_dict_alloc();
-            tv_list_append_dict(li, di);
-            fill_complete_info_dict(di, match, has_matches && has_items);
+            ADD_C(items, DICT_OBJ(complete_item_dict(match, has_matches && has_items, arena)));
           }
           if (compl_curr_match != NULL
               && compl_curr_match->cp_number == match->cp_number) {
@@ -3885,39 +3885,42 @@ static void get_complete_info(list_T *what_list, dict_T *retdict)
         match = match->cp_next;
       } while (match != NULL && !is_first_match(match));
     }
-    if (ret == OK && (what_flag & CI_WHAT_SELECTED)) {
-      ret = tv_dict_add_nr(retdict, S_LEN("selected"), selected_idx);
+    if (has_items || has_matches) {
+      PUT_C(ret, (has_matches && !has_items) ? "matches" : "items", ARRAY_OBJ(items));
+    }
+    if (what_flag & CI_WHAT_SELECTED) {
+      PUT_C(ret, "selected", INTEGER_OBJ(selected_idx));
       win_T *wp = win_float_find(kWinInfo);
       if (wp != NULL) {
-        tv_dict_add_nr(retdict, S_LEN("preview_winid"), wp->handle);
-        tv_dict_add_nr(retdict, S_LEN("preview_bufnr"), wp->w_buffer->handle);
+        PUT_C(ret, "preview_winid", INTEGER_OBJ(wp->handle));
+        PUT_C(ret, "preview_bufnr", INTEGER_OBJ(wp->w_buffer->handle));
       }
     }
-    if (ret == OK && selected_idx != -1 && has_completed) {
-      dict_T *di = tv_dict_alloc();
-      fill_complete_info_dict(di, compl_curr_match, false);
-      ret = tv_dict_add_dict(retdict, S_LEN("completed"), di);
+    if (selected_idx != -1 && has_completed) {
+      PUT_C(ret, "completed", DICT_OBJ(complete_item_dict(compl_curr_match, false, arena)));
     }
   }
 
-  (void)ret;
+  return ret;
 }
 
 /// "complete_info()" function
 void f_complete_info(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  tv_dict_alloc_ret(rettv);
-
-  list_T *what_list = NULL;
-
+  Object what = NIL;
   if (argvars[0].v_type != VAR_UNKNOWN) {
     if (argvars[0].v_type != VAR_LIST) {
+      tv_dict_alloc_ret(rettv);
       emsg(_(e_listreq));
       return;
     }
-    what_list = argvars[0].vval.v_list;
+    what = vim_to_object(&argvars[0], NULL, false);
   }
-  get_complete_info(what_list, rettv->vval.v_dict);
+  Arena arena = ARENA_EMPTY;
+  Dict info = get_complete_info(what.type == kObjectTypeArray ? &what.data.array : NULL, &arena);
+  object_to_vim(DICT_OBJ(info), rettv, NULL);
+  arena_mem_free(arena_finish(&arena));
+  api_free_object(what);
 }
 
 /// Returns true when using a user-defined function for thesaurus completion.
