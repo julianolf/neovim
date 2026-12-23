@@ -1,7 +1,5 @@
 name: release
 on:
-  schedule:
-    - cron: '5 5 * * *'
   workflow_dispatch:
     inputs:
       tag_name:
@@ -35,7 +33,7 @@ jobs:
         run: |
           echo 'ZIG_OPTIMIZE=ReleaseFast' >> $GITHUB_ENV
           echo 'APPIMAGE_TAG=latest' >> $GITHUB_ENV
-      - if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name == 'nightly')
+      - if: github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name == 'nightly'
         run: |
           echo 'ZIG_OPTIMIZE=ReleaseSafe' >> $GITHUB_ENV
           echo 'APPIMAGE_TAG=nightly' >> $GITHUB_ENV
@@ -173,9 +171,6 @@ jobs:
         env:
           TAG_NAME: ${{ github.event.inputs.tag_name }}
         run: echo "TAG_NAME=${TAG_NAME}" >> $GITHUB_ENV
-
-      - if: github.event_name == 'schedule'
-        run: echo 'TAG_NAME=nightly' >> $GITHUB_ENV
 
       - if: github.event_name == 'push'
         run: |
