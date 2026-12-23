@@ -1707,7 +1707,7 @@ void nlua_call_typval(const char *module, const char *func, typval_T *argvars, t
 /// @param extra   (Optional) Passed as Lua arg2.
 /// @return true on success, false on error (message already emitted).
 bool nlua_call_excmd(const char *module, const char *func, exarg_T *eap, const cmdmod_T *cmod,
-                     typval_T *extra)
+                     Object *extra)
 {
   lua_State *const lstate = global_lstate;
 
@@ -1725,7 +1725,7 @@ bool nlua_call_excmd(const char *module, const char *func, exarg_T *eap, const c
 
   int nargs = 1;
   if (extra) {
-    nlua_push_typval(lstate, extra, 0);
+    nlua_push_Object(lstate, extra, 0);
     nargs = 2;
   }
 

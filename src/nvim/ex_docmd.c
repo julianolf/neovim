@@ -4872,11 +4872,10 @@ static void ex_exmode(exarg_T *eap)
 static void ex_restart(exarg_T *eap)
 {
   if (!eap->forceit) {
-    dict_T *extra_d = tv_dict_alloc();  // Pass +cmd in the `extra` param of nlua_call_excmd.
-    tv_dict_add_str(extra_d, S_LEN("quit_cmd"), eap->do_ecmd_cmd ? eap->do_ecmd_cmd : "");
-    typval_T extra_tv = { .v_type = VAR_DICT, .vval.v_dict = extra_d };
-    nlua_call_excmd("vim._core.server", "ex_session_restart", eap, &cmdmod, &extra_tv);
-    tv_clear(&extra_tv);
+    MAXSIZE_TEMP_DICT(extra, 1);  // Pass +cmd in the `extra` param of nlua_call_excmd.
+    PUT_C(extra, "quit_cmd", CSTR_AS_OBJ(eap->do_ecmd_cmd ? eap->do_ecmd_cmd : ""));
+    Object extra_obj = DICT_OBJ(extra);
+    nlua_call_excmd("vim._core.server", "ex_session_restart", eap, &cmdmod, &extra_obj);
     return;
   }
 
@@ -8133,14 +8132,19 @@ static void ex_terminal(exarg_T *eap)
     }
     // Tokenize 'shell' via shell_build_argv (handles quoting) and pass as arg2.
     char **argv = shell_build_argv(NULL, NULL);
-    typval_T shell_tv;
-    tv_list_alloc_ret(&shell_tv, 0);
-    for (char **p = argv; *p; p++) {
-      tv_list_append_allocated_string(shell_tv.vval.v_list, *p);
+    size_t argc = 0;
+    while (argv[argc] != NULL) {
+      argc++;
     }
-    xfree(argv);
-    nlua_call_excmd("vim._core.ex_cmd", "ex_terminal", eap, &cmdmod, &shell_tv);
-    tv_clear(&shell_tv);
+    Arena arena = ARENA_EMPTY;
+    Array shell = arena_array(&arena, argc);
+    for (size_t i = 0; i < argc; i++) {
+      ADD_C(shell, CSTR_AS_OBJ(argv[i]));
+    }
+    Object shell_obj = ARRAY_OBJ(shell);
+    nlua_call_excmd("vim._core.ex_cmd", "ex_terminal", eap, &cmdmod, &shell_obj);
+    arena_mem_free(arena_finish(&arena));
+    shell_free_argv(argv);
   }
 }
 

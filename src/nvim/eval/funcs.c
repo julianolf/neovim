@@ -2332,16 +2332,17 @@ static void f_gettagstack(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
   win_T *wp = curwin;                  // default is current window
 
-  tv_dict_alloc_ret(rettv);
-
   if (argvars[0].v_type != VAR_UNKNOWN) {
     wp = find_win_by_nr_or_id(&argvars[0]);
     if (wp == NULL) {
+      tv_dict_alloc_ret(rettv);
       return;
     }
   }
 
-  get_tagstack(wp, rettv->vval.v_dict);
+  Arena arena = ARENA_EMPTY;
+  object_to_vim(DICT_OBJ(get_tagstack(wp, &arena)), rettv, NULL);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// Dummy timer callback. Used by f_wait().
@@ -6359,9 +6360,11 @@ static void f_settagstack(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     }
   }
 
-  if (set_tagstack(wp, d, action) == OK) {
+  Object what = vim_to_object(&argvars[1], NULL, false);
+  if (set_tagstack(wp, what.data.dict, action) == OK) {
     rettv->vval.v_number = 0;
   }
+  api_free_object(what);
 }
 
 /// "sha256({expr})" function
@@ -7201,8 +7204,11 @@ static void f_taglist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   if (argvars[1].v_type != VAR_UNKNOWN) {
     fname = tv_get_string(&argvars[1]);
   }
-  get_tags(tv_list_alloc_ret(rettv, kListLenUnknown),
-           (char *)tag_pattern, (char *)fname);
+  Arena arena = ARENA_EMPTY;
+  Array tags = ARRAY_DICT_INIT;
+  get_tags(&tags, (char *)tag_pattern, (char *)fname, &arena);
+  object_to_vim(ARRAY_OBJ(tags), rettv, NULL);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "timer_info([timer])" function

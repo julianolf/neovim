@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "nvim/api/private/converter.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
@@ -771,13 +772,13 @@ static void select_tag_match(exarg_T *eap, bool new_tag, bool use_tagstack, int 
   taggy_T *tagstack = curwin->w_tagstack;
   int tagstackidx = curwin->w_tagstackidx;
 
-  typval_T items_tv;
-  tv_list_alloc_ret(&items_tv, num_matches);
+  Arena arena = ARENA_EMPTY;
+  Array items = arena_array(&arena, (size_t)num_matches);
 
   for (int i = 0; i < num_matches; i++) {
     os_breakcheck();
     if (got_int) {
-      tv_clear(&items_tv);
+      arena_mem_free(arena_finish(&arena));
       return;
     }
     tagptrs_T tagp;
@@ -787,33 +788,31 @@ static void select_tag_match(exarg_T *eap, bool new_tag, bool use_tagstack, int 
                && ((g_do_tagpreview != 0 && i == ptag_entry.cur_match)
                    || (use_tagstack && i == tagstack[tagstackidx].cur_match));
 
-    dict_T *d = tv_dict_alloc();
-    tv_dict_add_str_len(d, S_LEN("tag"), tagp.tagname, (int)(tagp.tagname_end - tagp.tagname));
-    tv_dict_add_str(d, S_LEN("pri"), mt_names[matches[i][0] & MT_MASK]);
+    Dict d = arena_dict(&arena, 5);
+    PUT_C(d, "tag", STRING_OBJ(cbuf_as_string(tagp.tagname,
+                                              (size_t)(tagp.tagname_end - tagp.tagname))));
+    PUT_C(d, "pri", CSTR_AS_OBJ(mt_names[matches[i][0] & MT_MASK]));
     if (tagp.tagkind != NULL) {
-      tv_dict_add_str_len(d, S_LEN("kind"), tagp.tagkind, (int)(tagp.tagkind_end - tagp.tagkind));
+      PUT_C(d, "kind", STRING_OBJ(cbuf_as_string(tagp.tagkind,
+                                                 (size_t)(tagp.tagkind_end - tagp.tagkind))));
     }
     char *fname = tag_full_fname(&tagp);
-    tv_dict_add_str(d, S_LEN("file"), fname != NULL ? fname : "");
+    PUT_C(d, "file", STRING_OBJ(arena_string(&arena, cstr_as_string(fname != NULL ? fname : ""))));
     xfree(fname);
-    tv_dict_add_bool(d, S_LEN("cur"), cur ? kBoolVarTrue : kBoolVarFalse);
-
-    typval_T item = { .v_type = VAR_DICT, .vval.v_dict = d };
-    tv_list_append_tv(items_tv.vval.v_list, &item);
+    PUT_C(d, "cur", BOOLEAN_OBJ(cur));
+    ADD_C(items, DICT_OBJ(d));
   }
 
   // Pass items + tag name as a dict via the `extra` slot of nlua_call_excmd. Lua decides whether
   // to use `:tag` or `:stag` from `eap.name` (e.g. "tselect" vs "stselect").
-  dict_T *extra_d = tv_dict_alloc();
-  tv_dict_add_list(extra_d, S_LEN("items"), items_tv.vval.v_list);
-  items_tv.vval.v_list->lv_refcount++;  // dict keeps a ref
-  tv_dict_add_str(extra_d, S_LEN("tagname"), name);
-  typval_T extra_tv = { .v_type = VAR_DICT, .vval.v_dict = extra_d };
+  MAXSIZE_TEMP_DICT(extra, 2);
+  PUT_C(extra, "items", ARRAY_OBJ(items));
+  PUT_C(extra, "tagname", CSTR_AS_OBJ(name));
+  Object extra_obj = DICT_OBJ(extra);
 
-  nlua_call_excmd("vim._core.tag", "select_tag", eap, &cmdmod, &extra_tv);
+  nlua_call_excmd("vim._core.tag", "select_tag", eap, &cmdmod, &extra_obj);
 
-  tv_clear(&items_tv);
-  tv_clear(&extra_tv);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// Add the matching tags to the location list for the current
@@ -1129,9 +1128,11 @@ static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flag
     emsg(_(e_invalid_return_value_from_tagfunc));
     return FAIL;
   }
-  list_T *taglist = rettv.vval.v_list;
+  Object taglist_obj = vim_to_object(&rettv, NULL, false);
+  tv_clear(&rettv);
+  Array taglist = taglist_obj.data.array;
 
-  TV_LIST_ITER_CONST(taglist, li, {
+  for (size_t li = 0; li < taglist.size; li++) {
     char *res_name;
     char *res_fname;
     char *res_cmd;
@@ -1139,10 +1140,11 @@ static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flag
     bool has_extra = false;
     int name_only = flags & TAG_NAMES;
 
-    if (TV_LIST_ITEM_TV(li)->v_type != VAR_DICT) {
+    if (taglist.items[li].type != kObjectTypeDict) {
       emsg(_(e_invalid_return_value_from_tagfunc));
       break;
     }
+    Dict item = taglist.items[li].data.dict;
 
     size_t len = 2;
     res_name = NULL;
@@ -1150,36 +1152,37 @@ static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flag
     res_cmd = NULL;
     res_kind = NULL;
 
-    TV_DICT_ITER(TV_LIST_ITEM_TV(li)->vval.v_dict, di, {
-      const char *dict_key = di->di_key;
-      typval_T *tv = &di->di_tv;
+    for (size_t di = 0; di < item.size; di++) {
+      const char *dict_key = item.items[di].key.data;
+      Object *value = &item.items[di].value;
 
-      if (tv->v_type != VAR_STRING || tv->vval.v_string == NULL) {
+      if (value->type != kObjectTypeString) {
         continue;
       }
+      char *str = value->data.string.data;
 
-      len += strlen(tv->vval.v_string) + 1;   // Space for "\tVALUE"
+      len += strlen(str) + 1;   // Space for "\tVALUE"
       if (strcmp(dict_key, "name") == 0) {
-        res_name = tv->vval.v_string;
+        res_name = str;
         continue;
       }
       if (strcmp(dict_key, "filename") == 0) {
-        res_fname = tv->vval.v_string;
+        res_fname = str;
         continue;
       }
       if (strcmp(dict_key, "cmd") == 0) {
-        res_cmd = tv->vval.v_string;
+        res_cmd = str;
         continue;
       }
       has_extra = true;
       if (strcmp(dict_key, "kind") == 0) {
-        res_kind = tv->vval.v_string;
+        res_kind = str;
         continue;
       }
       // Other elements will be stored as "\tKEY:VALUE"
       // Allocate space for the key and the colon
       len += strlen(dict_key) + 1;
-    });
+    }
 
     if (has_extra) {
       len += 2;  // need space for ;"
@@ -1230,10 +1233,10 @@ static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flag
           p += strlen(p);
         }
 
-        TV_DICT_ITER(TV_LIST_ITEM_TV(li)->vval.v_dict, di, {
-          const char *dict_key = di->di_key;
-          typval_T *tv = &di->di_tv;
-          if (tv->v_type != VAR_STRING || tv->vval.v_string == NULL) {
+        for (size_t di = 0; di < item.size; di++) {
+          const char *dict_key = item.items[di].key.data;
+          Object *value = &item.items[di].value;
+          if (value->type != kObjectTypeString) {
             continue;
           }
 
@@ -1255,20 +1258,20 @@ static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flag
           p += strlen(p);
           STRCPY(p, ":");
           p += strlen(p);
-          STRCPY(p, tv->vval.v_string);
+          STRCPY(p, value->data.string.data);
           p += strlen(p);
-        });
+        }
       }
     }
 
     // Add all matches because tagfunc should do filtering.
     ga_grow(ga, 1);
-    ((char **)(ga->ga_data))[ga->ga_len++] = (char *)mfp;
+    ((char **)(ga->ga_data))[ga->ga_len++] = mfp;
     ntags++;
     result = OK;
-  });
+  }
 
-  tv_clear(&rettv);
+  api_free_object(taglist_obj);
 
   *match_count = ntags;
   return result;
@@ -3100,16 +3103,17 @@ int expand_tags(bool tagnames, char *pat, int *num_file, char ***file)
   return ret;
 }
 
-/// Add a tag field to the dictionary "dict".
+/// Add a tag field to the dictionary "dict", copying the value into "arena".
 /// Return OK or FAIL.
 ///
 /// @param start  start of the value
 /// @param end  after the value; can be NULL
-static int add_tag_field(dict_T *dict, const char *field_name, const char *start, const char *end)
-  FUNC_ATTR_NONNULL_ARG(1, 2)
+static int add_tag_field(Dict *dict, const char *field_name, const char *start, const char *end,
+                         Arena *arena)
+  FUNC_ATTR_NONNULL_ARG(1, 2, 5)
 {
   // Check that the field name doesn't exist yet.
-  if (tv_dict_find(dict, field_name, -1) != NULL) {
+  if (api_dict_find(*dict, field_name) != NULL) {
     if (p_verbose > 0) {
       verbose_enter();
       smsg(0, _("Duplicate field name: %s"), field_name);
@@ -3117,8 +3121,7 @@ static int add_tag_field(dict_T *dict, const char *field_name, const char *start
     }
     return FAIL;
   }
-  int len = 0;
-  char *buf = xmalloc(MAXPATHL);
+  size_t len = 0;
   if (start != NULL) {
     if (end == NULL) {
       end = start + strlen(start);
@@ -3126,18 +3129,16 @@ static int add_tag_field(dict_T *dict, const char *field_name, const char *start
         end--;
       }
     }
-    len = MIN((int)(end - start), MAXPATHL - 1);
-    xmemcpyz(buf, start, (size_t)len);
+    len = MIN((size_t)(end - start), MAXPATHL - 1);
   }
-  buf[len] = NUL;
-  int retval = tv_dict_add_str(dict, field_name, strlen(field_name), buf);
-  xfree(buf);
-  return retval;
+  PUT_C(*dict, arena_strdup(arena, field_name),
+        STRING_OBJ(cbuf_as_string(arena_memdupz(arena, start != NULL ? start : "", len), len)));
+  return OK;
 }
 
-/// Add the tags matching the specified pattern "pat" to the list "list"
-/// as a dictionary. Use "buf_fname" for priority, unless NULL.
-int get_tags(list_T *list, char *pat, char *buf_fname)
+/// Get the tags matching the specified pattern "pat" as dictionaries in "list", allocated in
+/// "arena". Use "buf_fname" for priority, unless NULL.
+int get_tags(Array *list, char *pat, char *buf_fname, Arena *arena)
 {
   int num_matches;
   char **matches;
@@ -3148,6 +3149,7 @@ int get_tags(list_T *list, char *pat, char *buf_fname)
     return ret;
   }
 
+  *list = arena_array(arena, (size_t)num_matches);
   for (int i = 0; i < num_matches; i++) {
     if (parse_match(matches[i], &tp) == FAIL) {
       xfree(matches[i]);
@@ -3162,18 +3164,22 @@ int get_tags(list_T *list, char *pat, char *buf_fname)
       continue;
     }
 
-    dict_T *dict = tv_dict_alloc();
-    tv_list_append_dict(list, dict);
+    // Room for the fixed fields and one per extra (Tab-separated) field.
+    size_t nfields = 5;
+    for (char *p = tp.tagname; *p != NUL; p++) {
+      nfields += *p == TAB;
+    }
+    Dict dict = arena_dict(arena, nfields);
 
     char *full_fname = tag_full_fname(&tp);
-    if (add_tag_field(dict, "name", tp.tagname, tp.tagname_end) == FAIL
-        || add_tag_field(dict, "filename", full_fname, NULL) == FAIL
-        || add_tag_field(dict, "cmd", tp.command, tp.command_end) == FAIL
-        || add_tag_field(dict, "kind", tp.tagkind,
-                         tp.tagkind ? tp.tagkind_end : NULL) == FAIL
-        || tv_dict_add_nr(dict, S_LEN("static"), is_static) == FAIL) {
+    if (add_tag_field(&dict, "name", tp.tagname, tp.tagname_end, arena) == FAIL
+        || add_tag_field(&dict, "filename", full_fname, NULL, arena) == FAIL
+        || add_tag_field(&dict, "cmd", tp.command, tp.command_end, arena) == FAIL
+        || add_tag_field(&dict, "kind", tp.tagkind,
+                         tp.tagkind ? tp.tagkind_end : NULL, arena) == FAIL) {
       ret = FAIL;
     }
+    PUT_C(dict, "static", INTEGER_OBJ(is_static));
 
     xfree(full_fname);
 
@@ -3204,7 +3210,7 @@ int get_tags(list_T *list, char *pat, char *buf_fname)
               p++;
             }
             n[len] = NUL;
-            if (add_tag_field(dict, n, s, p) == FAIL) {
+            if (add_tag_field(&dict, n, s, p, arena) == FAIL) {
               ret = FAIL;
             }
             n[len] = ':';
@@ -3221,48 +3227,47 @@ int get_tags(list_T *list, char *pat, char *buf_fname)
       }
     }
 
+    ADD_C(*list, DICT_OBJ(dict));
     xfree(matches[i]);
   }
   xfree(matches);
   return ret;
 }
 
-// Return information about 'tag' in dict 'retdict'.
-static void get_tag_details(taggy_T *tag, dict_T *retdict)
+// Return information about 'tag' as a dict allocated in "arena".
+static Dict get_tag_details(taggy_T *tag, Arena *arena)
 {
-  tv_dict_add_str(retdict, S_LEN("tagname"), tag->tagname);
-  tv_dict_add_nr(retdict, S_LEN("matchnr"), tag->cur_match + 1);
-  tv_dict_add_nr(retdict, S_LEN("bufnr"), tag->cur_fnum);
+  Dict retdict = arena_dict(arena, 5);
+  PUT_C(retdict, "tagname", CSTR_AS_OBJ(tag->tagname));
+  PUT_C(retdict, "matchnr", INTEGER_OBJ(tag->cur_match + 1));
+  PUT_C(retdict, "bufnr", INTEGER_OBJ(tag->cur_fnum));
   if (tag->user_data) {
-    tv_dict_add_str(retdict, S_LEN("user_data"), tag->user_data);
+    PUT_C(retdict, "user_data", CSTR_AS_OBJ(tag->user_data));
   }
-
-  list_T *pos = tv_list_alloc(4);
-  tv_dict_add_list(retdict, S_LEN("from"), pos);
 
   fmark_T *fmark = &tag->fmark;
-  tv_list_append_number(pos,
-                        (varnumber_T)(fmark->fnum != -1 ? fmark->fnum : 0));
-  tv_list_append_number(pos, (varnumber_T)fmark->mark.lnum);
-  tv_list_append_number(pos, (varnumber_T)(fmark->mark.col == MAXCOL
-                                           ? MAXCOL : fmark->mark.col + 1));
-  tv_list_append_number(pos, (varnumber_T)fmark->mark.coladd);
+  Array pos = arena_array(arena, 4);
+  ADD_C(pos, INTEGER_OBJ(fmark->fnum != -1 ? fmark->fnum : 0));
+  ADD_C(pos, INTEGER_OBJ(fmark->mark.lnum));
+  ADD_C(pos, INTEGER_OBJ(fmark->mark.col == MAXCOL ? MAXCOL : fmark->mark.col + 1));
+  ADD_C(pos, INTEGER_OBJ(fmark->mark.coladd));
+  PUT_C(retdict, "from", ARRAY_OBJ(pos));
+  return retdict;
 }
 
-// Return the tag stack entries of the specified window 'wp' in dictionary
-// 'retdict'.
-void get_tagstack(win_T *wp, dict_T *retdict)
+// Return the tag stack entries of the specified window 'wp' as a dict allocated in "arena".
+// Strings are borrowed from the tag stack.
+Dict get_tagstack(win_T *wp, Arena *arena)
 {
-  tv_dict_add_nr(retdict, S_LEN("length"), wp->w_tagstacklen);
-  tv_dict_add_nr(retdict, S_LEN("curidx"), wp->w_tagstackidx + 1);
-  list_T *l = tv_list_alloc(2);
-  tv_dict_add_list(retdict, S_LEN("items"), l);
-
+  Dict retdict = arena_dict(arena, 3);
+  PUT_C(retdict, "length", INTEGER_OBJ(wp->w_tagstacklen));
+  PUT_C(retdict, "curidx", INTEGER_OBJ(wp->w_tagstackidx + 1));
+  Array items = arena_array(arena, (size_t)wp->w_tagstacklen);
   for (int i = 0; i < wp->w_tagstacklen; i++) {
-    dict_T *d = tv_dict_alloc();
-    tv_list_append_dict(l, d);
-    get_tag_details(&wp->w_tagstack[i], d);
+    ADD_C(items, DICT_OBJ(get_tag_details(&wp->w_tagstack[i], arena)));
   }
+  PUT_C(retdict, "items", ARRAY_OBJ(items));
+  return retdict;
 }
 
 // Free all the entries in the tag stack of the specified window
@@ -3312,42 +3317,64 @@ static void tagstack_push_item(win_T *wp, char *tagname, int cur_fnum, int cur_m
   tagstack[idx].user_data = user_data;
 }
 
-/// Add a list of items to the tag stack in the specified window
-static void tagstack_push_items(win_T *wp, list_T *l)
+/// Parse a [bufnr, lnum, col, coladd] position. A zero "bufnr" is the current buffer.
+static int tag_from_pos(Object *from, pos_T *mark, int *fnum)
 {
-  dictitem_T *di;
+  if (from->type != kObjectTypeArray || from->data.array.size < 3 || from->data.array.size > 5) {
+    return FAIL;
+  }
+  Object *items = from->data.array.items;
+  int n = (int)api_object_num(items[0]);
+  if (n < 0) {
+    return FAIL;
+  }
+  *fnum = n == 0 ? curbuf->b_fnum : n;
+  mark->lnum = (linenr_T)api_object_num(items[1]);
+  mark->col = (colnr_T)api_object_num(items[2]);
+  if (mark->lnum < 0 || mark->col < 0) {
+    return FAIL;
+  }
+  n = from->data.array.size > 3 ? (int)api_object_num(items[3]) : 0;
+  mark->coladd = MAX(n, 0);
+  return OK;
+}
+
+/// Add a list of items to the tag stack in the specified window
+static void tagstack_push_items(win_T *wp, Array l)
+{
   char *tagname;
   pos_T mark;
   int fnum;
 
   // Add one entry at a time to the tag stack
-  for (listitem_T *li = tv_list_first(l); li != NULL; li = TV_LIST_ITEM_NEXT(l, li)) {
-    if (TV_LIST_ITEM_TV(li)->v_type != VAR_DICT
-        || TV_LIST_ITEM_TV(li)->vval.v_dict == NULL) {
+  for (size_t li = 0; li < l.size; li++) {
+    if (l.items[li].type != kObjectTypeDict) {
       continue;  // Skip non-dict items
     }
-    dict_T *itemdict = TV_LIST_ITEM_TV(li)->vval.v_dict;
+    Dict itemdict = l.items[li].data.dict;
 
     // parse 'from' for the cursor position before the tag jump
-    if ((di = tv_dict_find(itemdict, "from", -1)) == NULL) {
+    Object *from = api_dict_find(itemdict, "from");
+    if (from == NULL || tag_from_pos(from, &mark, &fnum) != OK) {
       continue;
     }
-    if (list2fpos(&di->di_tv, &mark, &fnum, NULL, false) != OK) {
-      continue;
-    }
-    if ((tagname = tv_dict_get_string(itemdict, "tagname", true)) == NULL) {
+    Object *name = api_dict_find(itemdict, "tagname");
+    if (name == NULL || (tagname = api_object_strdup(*name)) == NULL) {
       continue;
     }
 
     if (mark.col > 0) {
       mark.col--;
     }
+    Object *bufnr = api_dict_find(itemdict, "bufnr");
+    Object *matchnr = api_dict_find(itemdict, "matchnr");
+    Object *user_data = api_dict_find(itemdict, "user_data");
     tagstack_push_item(wp,
                        tagname,
-                       (int)tv_dict_get_number(itemdict, "bufnr"),
-                       (int)tv_dict_get_number(itemdict, "matchnr") - 1,
+                       bufnr != NULL ? (int)api_object_num(*bufnr) : 0,
+                       (matchnr != NULL ? (int)api_object_num(*matchnr) : 0) - 1,
                        mark, fnum,
-                       tv_dict_get_string(itemdict, "user_data", true));
+                       user_data != NULL ? api_object_strdup(*user_data) : NULL);
   }
 }
 
@@ -3365,7 +3392,7 @@ static void tagstack_set_curidx(win_T *wp, int curidx)
 //    'a' for append
 //    'r' for replace
 //    't' for truncate
-int set_tagstack(win_T *wp, const dict_T *d, int action)
+int set_tagstack(win_T *wp, Dict d, int action)
   FUNC_ATTR_NONNULL_ARG(1)
 {
   // not allowed to alter the tag stack entries from inside tagfunc
@@ -3374,19 +3401,15 @@ int set_tagstack(win_T *wp, const dict_T *d, int action)
     return FAIL;
   }
 
-  dictitem_T *di;
-  list_T *l = NULL;
-
-  if ((di = tv_dict_find(d, "items", -1)) != NULL) {
-    if (di->di_tv.v_type != VAR_LIST) {
-      emsg(_(e_listreq));
-      return FAIL;
-    }
-    l = di->di_tv.vval.v_list;
+  Object *items = api_dict_find(d, "items");
+  if (items != NULL && items->type != kObjectTypeArray) {
+    emsg(_(e_listreq));
+    return FAIL;
   }
 
-  if ((di = tv_dict_find(d, "curidx", -1)) != NULL) {
-    tagstack_set_curidx(wp, (int)tv_get_number(&di->di_tv) - 1);
+  Object *curidx = api_dict_find(d, "curidx");
+  if (curidx != NULL) {
+    tagstack_set_curidx(wp, (int)api_object_num(*curidx) - 1);
   }
 
   if (action == 't') {  // truncate the stack
@@ -3401,12 +3424,12 @@ int set_tagstack(win_T *wp, const dict_T *d, int action)
     wp->w_tagstacklen = tagstacklen;
   }
 
-  if (l != NULL) {
+  if (items != NULL) {
     if (action == 'r') {  // replace the stack
       tagstack_clear(wp);
     }
 
-    tagstack_push_items(wp, l);
+    tagstack_push_items(wp, items->data.array);
     // set the current index after the last entry
     wp->w_tagstackidx = wp->w_tagstacklen;
   }
