@@ -154,13 +154,15 @@ describe('autocmd answer through ev.data', function()
       vim.api.nvim_create_autocmd('SwapExists', {
         callback = function(ev)
           _G.swapname = ev.data.swapname
+          _G.swapcommand = ev.data.swapcommand
           ev.data.swapchoice = 'o'
         end,
       })
     end)
-    command('edit ' .. file)
+    command('edit +1 ' .. file)
     eq(true, api.nvim_get_option_value('readonly', {}))
     t.matches(file, exec_lua('return _G.swapname'))
+    eq(':1\r', exec_lua('return _G.swapcommand'))
     nvim2:close()
   end)
 end)

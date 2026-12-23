@@ -184,8 +184,8 @@ function M.enable()
   end)
 
   -- React to 'autoread' option changes.
-  nvim_on('OptionSet', group, { pattern = 'autoread' }, function()
-    if vim.v.option_type == 'global' then
+  nvim_on('OptionSet', group, { pattern = 'autoread' }, function(ev)
+    if ev.data.type == 'global' then
       for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
         ensure_watcher(bufnr)
       end

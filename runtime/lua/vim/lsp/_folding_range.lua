@@ -232,8 +232,8 @@ function State:new(bufnr)
       end
     end,
   })
-  nvim_on('OptionSet', self.augroup, { pattern = 'foldexpr' }, function()
-    if vim.v.option_type == 'global' or api.nvim_get_current_buf() == bufnr then
+  nvim_on('OptionSet', self.augroup, { pattern = 'foldexpr' }, function(ev)
+    if ev.data.type == 'global' or api.nvim_get_current_buf() == bufnr then
       vim.lsp._capability.enable('folding_range', false, { bufnr = bufnr })
     end
   end)

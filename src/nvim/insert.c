@@ -179,7 +179,9 @@ static void insert_enter(InsertState *s)
     set_vim_var_string(VV_INSERTMODE, ptr, 1);
     // A callback can set "char" to keep the cursor where it moved it.
     Object answer = STRING_OBJ(STRING_INIT);
-    ins_apply_autocmds_answer(EVENT_INSERTENTER, (Dict)ARRAY_DICT_INIT, &answer);
+    MAXSIZE_TEMP_DICT(data, 1);
+    PUT_C(data, "insertmode", CSTR_AS_OBJ(ptr));
+    ins_apply_autocmds_answer(EVENT_INSERTENTER, data, &answer);
     const bool keep_cursor = answer.type == kObjectTypeString && answer.data.string.size > 0;
     api_free_object(answer);
 
@@ -3276,10 +3278,11 @@ static bool ins_start_select(int c)
 // <Insert> key in Insert mode: toggle insert/replace mode.
 static void ins_insert(int replaceState)
 {
-  set_vim_var_string(VV_INSERTMODE, ((State & REPLACE_FLAG)
-                                     ? "i"
-                                     : replaceState == MODE_VREPLACE ? "v" : "r"), 1);
-  ins_apply_autocmds(EVENT_INSERTCHANGE);
+  const char *mode = (State & REPLACE_FLAG) ? "i" : replaceState == MODE_VREPLACE ? "v" : "r";
+  set_vim_var_string(VV_INSERTMODE, mode, 1);
+  MAXSIZE_TEMP_DICT(data, 1);
+  PUT_C(data, "insertmode", CSTR_AS_OBJ(mode));
+  ins_apply_autocmds_data(EVENT_INSERTCHANGE, data);
   if (State & REPLACE_FLAG) {
     State = MODE_INSERT | (State & MODE_LANGMAP);
   } else {

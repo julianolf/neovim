@@ -436,9 +436,9 @@ end)
 nvim_on('OptionSet', group, {
   pattern = { 'foldminlines', 'foldnestmax' },
   desc = 'Refresh treesitter folds',
-}, function()
+}, function(ev)
   local buf = api.nvim_get_current_buf()
-  local bufs = vim.v.option_type == 'global' and vim.tbl_keys(foldinfos)
+  local bufs = ev.data.type == 'global' and vim.tbl_keys(foldinfos)
     or foldinfos[buf] and { buf }
     or {}
   for _, bufnr in ipairs(bufs) do

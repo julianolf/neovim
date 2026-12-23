@@ -60,6 +60,7 @@ vim.v.charconvert_to = ...
 --- leading space to make it possible to append this variable
 --- directly after the read/write command. Note: "+cmd" isn't
 --- included here, because it will be executed anyway.
+--- Lua callbacks get it as `ev.data.cmdarg`.
 --- @type string
 vim.v.cmdarg = ...
 
@@ -67,6 +68,7 @@ vim.v.cmdarg = ...
 --- was used the value is 1, otherwise it is 0.  Note that this
 --- can only be used in autocommands.  For user commands `<bang>`
 --- can be used.
+--- Lua callbacks get it as `ev.data.cmdbang` (a boolean).
 --- @type integer
 vim.v.cmdbang = ...
 
@@ -86,6 +88,7 @@ vim.v.collate = ...
 --- mode.
 --- Note: Plugins can modify the value to emulate the builtin
 --- `CompleteDone` event behavior.
+--- Lua callbacks get it as `ev.data.completed_item` in `CompleteDone`.
 --- @type vim.v.completed_item
 vim.v.completed_item = ...
 
@@ -131,6 +134,7 @@ vim.v.ctype = ...
 ---
 --- Note: if another deadly signal is caught when v:dying is one,
 --- VimLeave autocommands will not be executed.
+--- Lua callbacks get it as `ev.data.dying` in `VimLeavePre` and `VimLeave`.
 --- @type integer
 vim.v.dying = ...
 
@@ -275,6 +279,7 @@ vim.v.exiting = ...
 --- ```
 ---
 --- Read-only.
+--- Lua callbacks get it as `ev.data.exitreason` in `VimLeavePre` and `VimLeave`.
 --- @type string
 vim.v.exitreason = ...
 
@@ -398,6 +403,7 @@ vim.v.hlsearch = ...
 ---   i    Insert mode
 ---   r    Replace mode
 ---   v    Virtual Replace mode
+--- Lua callbacks get it as `ev.data.insertmode`.
 --- @type string
 vim.v.insertmode = ...
 
@@ -537,11 +543,13 @@ vim.v.operator = ...
 ---   "setglobal"  `:setglobal` or `:let g:xxx`
 ---   "set"        `:set` or `:let`
 ---   "modeline"   `modeline`
+--- Lua callbacks get it as `ev.data.command`.
 --- @type string
 vim.v.option_command = ...
 
 --- New value of the option.  Valid while executing an `OptionSet`
 --- autocommand.
+--- Lua callbacks get it as `ev.data.new`.
 --- @type any
 vim.v.option_new = ...
 
@@ -549,21 +557,25 @@ vim.v.option_new = ...
 --- autocommand.  Depending on the command used for setting and
 --- the kind of option this is either the local old value or the
 --- global old value.
+--- Lua callbacks get it as `ev.data.old`.
 --- @type any
 vim.v.option_old = ...
 
 --- Old global value of the option.  Valid while executing an
 --- `OptionSet` autocommand.
+--- Lua callbacks get it as `ev.data.oldglobal`.
 --- @type any
 vim.v.option_oldglobal = ...
 
 --- Old local value of the option.  Valid while executing an
 --- `OptionSet` autocommand.
+--- Lua callbacks get it as `ev.data.oldlocal`.
 --- @type any
 vim.v.option_oldlocal = ...
 
 --- Scope of the set command.  Valid while executing an
 --- `OptionSet` autocommand.  Can be either "global" or "local"
+--- Lua callbacks get it as `ev.data.type`.
 --- @type string
 vim.v.option_type = ...
 
@@ -739,6 +751,7 @@ vim.v.swapchoice = ...
 --- another Vim open the file and jump to the right place.  For
 --- example, when jumping to a tag the value is ":tag tagname\r".
 --- For ":edit +cmd file" the value is ":cmd\r".
+--- Lua callbacks get it as `ev.data.swapcommand` in `SwapExists`.
 --- @type string
 vim.v.swapcommand = ...
 

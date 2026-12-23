@@ -223,6 +223,9 @@ static const char e_compldel[] = N_("E840: Completion function deleted text");
 // ins_compl_get_exp(), when new matches are added to the list.
 // "compl_old_match" points to previous "compl_curr_match".
 
+/// The last inserted completion item, for the CompleteDone event data.
+static Object completed_item = NIL;
+
 static compl_T *compl_first_match = NULL;
 static compl_T *compl_curr_match = NULL;
 static compl_T *compl_shown_match = NULL;
@@ -695,7 +698,9 @@ static compl_T *find_original_text_match(void)
 
 static void do_autocmd_completedone(int c, int mode, String *word)
 {
-  MAXSIZE_TEMP_DICT(data, 3);
+  MAXSIZE_TEMP_DICT(data, 4);
+  PUT_C(data, "completed_item",
+        completed_item.type == kObjectTypeDict ? completed_item : DICT_OBJ((Dict)ARRAY_DICT_INIT));
 
   if (word == NULL || word->data == NULL) {
     PUT_C(data, "complete_word", STRING_OBJ(STATIC_CSTR_AS_STRING("")));
@@ -1476,6 +1481,19 @@ static dict_T *ins_compl_dict_alloc(compl_T *match)
   dict_T *dict = tv_dict_alloc_lock(VAR_FIXED);
   fill_complete_info_dict(dict, match, false);
   return dict;
+}
+
+/// Set the last inserted completion item to "dict" (taking a reference), or clear it with NULL.
+/// Also sets v:completed_item.
+static void set_completed_item(dict_T *dict)
+{
+  if (dict == NULL) {
+    dict = tv_dict_alloc_lock(VAR_FIXED);
+  }
+  api_free_object(completed_item);
+  typval_T tv = { .v_type = VAR_DICT, .vval.v_dict = dict };
+  completed_item = vim_to_object(&tv, NULL, false);
+  set_vim_var_dict(VV_COMPLETED_ITEM, dict);
 }
 
 /// Trigger the CompleteChanged autocmd event. Invoked each time the Insert mode
@@ -2316,8 +2334,7 @@ void ins_compl_clear(void)
   compl_from_nonkeyword = false;
   compl_autostarted = false;
   compl_num_bests = 0;
-  // clear v:completed_item
-  set_vim_var_dict(VV_COMPLETED_ITEM, tv_dict_alloc_lock(VAR_FIXED));
+  set_completed_item(NULL);
 }
 
 /// Check that Insert completion is active.
@@ -5148,8 +5165,7 @@ void ins_compl_delete(bool new_leader)
   // TODO(vim): is this sufficient for redrawing?  Redrawing everything
   // causes flicker, thus we can't do that.
   changed_cline_bef_curs(curwin);
-  // clear v:completed_item
-  set_vim_var_dict(VV_COMPLETED_ITEM, tv_dict_alloc_lock(VAR_FIXED));
+  set_completed_item(NULL);
 }
 
 /// Insert a completion string that contains newlines.
@@ -5330,8 +5346,7 @@ void ins_compl_insert(bool move_cursor, bool insert_prefix)
   compl_used_match = !(match_at_original_text(compl_shown_match)
                        || (preinsert && !insert_prefix && !has_multiple));
 
-  dict_T *dict = ins_compl_dict_alloc(compl_shown_match);
-  set_vim_var_dict(VV_COMPLETED_ITEM, dict);
+  set_completed_item(ins_compl_dict_alloc(compl_shown_match));
   compl_hi_on_autocompl_longest = insert_prefix && move_cursor;
 }
 
@@ -6576,6 +6591,8 @@ void free_insexpand_stuff(void)
 {
   API_CLEAR_STRING(compl_orig_text);
   kv_destroy(compl_orig_extmarks);
+  api_free_object(completed_item);
+  completed_item = NIL;
   callback_free(&p_cfu);
   callback_free(&p_ofu);
   callback_free(&p_tsrfu);

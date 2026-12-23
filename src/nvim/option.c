@@ -2066,50 +2066,87 @@ void set_option_sctx(OptIndex opt_idx, int opt_flags, sctx_T script_ctx)
   }
 }
 
+/// Whether OptionSet autocommands are running: they don't trigger OptionSet again.
+static bool optionset_busy = false;
+
+/// Whether OptionSet autocommands are running.
+bool optionset_running(void)
+{
+  return optionset_busy;
+}
+
 /// Execute OptionSet autocmd now (not deferred).
 void apply_optionset_autocmd_now(OptIndex opt_idx, int opt_flags, Object oldval, Object oldval_g,
                                  Object oldval_l, Object newval)
 {
   // Don't do this while starting up or recursively.
-  if (starting || *get_vim_var_str(VV_OPTION_TYPE) != NUL) {
+  if (starting || optionset_busy) {
     return;
   }
 
-  char buf_type[7];
-  typval_T oldval_tv = opt_to_tv(oldval, false);
-  typval_T oldval_g_tv = opt_to_tv(oldval_g, false);
-  typval_T oldval_l_tv = opt_to_tv(oldval_l, false);
-  typval_T newval_tv = opt_to_tv(newval, false);
-
-  set_vim_var_tv(VV_OPTION_OLD, &oldval_tv);
-  set_vim_var_tv(VV_OPTION_NEW, &newval_tv);
-  size_t typelen = vim_snprintf_safelen(buf_type, sizeof(buf_type), "%s",
-                                        (opt_flags & OPT_LOCAL) ? "local" : "global");
-  set_vim_var_string(VV_OPTION_TYPE, buf_type, (ptrdiff_t)typelen);
+  // Event data: the old values each command changed.
+  const char *command = "set";
+  bool has_oldlocal = false;
+  bool has_oldglobal = false;
+  Object oldlocal = NIL;
+  Object oldglobal = NIL;
   if (opt_flags & OPT_LOCAL) {
-    set_vim_var_string(VV_OPTION_COMMAND, S_LEN("setlocal"));
-    set_vim_var_tv(VV_OPTION_OLDLOCAL, &oldval_tv);
+    command = "setlocal";
+    has_oldlocal = true;
+    oldlocal = oldval;
   }
   if (opt_flags & OPT_GLOBAL) {
-    set_vim_var_string(VV_OPTION_COMMAND, S_LEN("setglobal"));
-    set_vim_var_tv(VV_OPTION_OLDGLOBAL, &oldval_tv);
+    command = "setglobal";
+    has_oldglobal = true;
+    oldglobal = oldval;
   }
   if ((opt_flags & (OPT_LOCAL | OPT_GLOBAL)) == 0) {
-    set_vim_var_string(VV_OPTION_COMMAND, S_LEN("set"));
-    set_vim_var_tv(VV_OPTION_OLDLOCAL, &oldval_l_tv);
-    set_vim_var_tv(VV_OPTION_OLDGLOBAL, &oldval_g_tv);
+    has_oldlocal = has_oldglobal = true;
+    oldlocal = oldval_l;
+    oldglobal = oldval_g;
   }
   if (opt_flags & OPT_MODELINE) {
-    set_vim_var_string(VV_OPTION_COMMAND, S_LEN("modeline"));
-    set_vim_var_tv(VV_OPTION_OLDLOCAL, &oldval_tv);
+    command = "modeline";
+    has_oldlocal = true;
+    oldlocal = oldval;
   }
-  apply_autocmds(EVENT_OPTIONSET, options[opt_idx].fullname, NULL, false, NULL);
+  MAXSIZE_TEMP_DICT(data, 6);
+  PUT_C(data, "new", newval.type == kObjectTypeUnset ? NIL : newval);
+  PUT_C(data, "old", oldval.type == kObjectTypeUnset ? NIL : oldval);
+  PUT_C(data, "type", CSTR_AS_OBJ((opt_flags & OPT_LOCAL) ? "local" : "global"));
+  PUT_C(data, "command", CSTR_AS_OBJ(command));
+  if (has_oldlocal) {
+    PUT_C(data, "oldlocal", oldlocal.type == kObjectTypeUnset ? NIL : oldlocal);
+  }
+  if (has_oldglobal) {
+    PUT_C(data, "oldglobal", oldglobal.type == kObjectTypeUnset ? NIL : oldglobal);
+  }
+
+  // Interpreter bridge: the same values as v:option_* for Vimscript autocommands.
+  typval_T oldval_tv = opt_to_tv(oldval, false);
+  typval_T newval_tv = opt_to_tv(newval, false);
+  typval_T oldlocal_tv = opt_to_tv(oldlocal, false);
+  typval_T oldglobal_tv = opt_to_tv(oldglobal, false);
+  set_vim_var_tv(VV_OPTION_OLD, &oldval_tv);
+  set_vim_var_tv(VV_OPTION_NEW, &newval_tv);
+  set_vim_var_string(VV_OPTION_TYPE, (opt_flags & OPT_LOCAL) ? "local" : "global", -1);
+  set_vim_var_string(VV_OPTION_COMMAND, command, -1);
+  if (has_oldlocal) {
+    set_vim_var_tv(VV_OPTION_OLDLOCAL, &oldlocal_tv);
+  }
+  if (has_oldglobal) {
+    set_vim_var_tv(VV_OPTION_OLDGLOBAL, &oldglobal_tv);
+  }
+
+  optionset_busy = true;
+  apply_autocmds_data(EVENT_OPTIONSET, options[opt_idx].fullname, NULL, false, NULL, NULL, data);
+  optionset_busy = false;
   reset_v_option_vars();
 
   tv_clear(&oldval_tv);
-  tv_clear(&oldval_g_tv);
-  tv_clear(&oldval_l_tv);
   tv_clear(&newval_tv);
+  tv_clear(&oldlocal_tv);
+  tv_clear(&oldglobal_tv);
 }
 
 /// For 'modified', the event is deferred.

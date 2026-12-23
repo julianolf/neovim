@@ -2318,7 +2318,7 @@ theend:
 /// @return 1 if swapcommand was actually set, 0 otherwise
 bool set_swapcommand(char *command, linenr_T newlnum)
 {
-  if ((command == NULL && newlnum <= 0) || *get_vim_var_str(VV_SWAPCOMMAND) != NUL) {
+  if ((command == NULL && newlnum <= 0) || *corestr_get(kCoreStrSwapcommand) != NUL) {
     return false;
   }
   const size_t valsize = (command != NULL) ? strlen(command) + 3 : 30;
@@ -2327,7 +2327,7 @@ bool set_swapcommand(char *command, linenr_T newlnum)
   val.size = (command != NULL)
              ? vim_snprintf_safelen(val.data, valsize, ":%s\r", command)
              : vim_snprintf_safelen(val.data, valsize, "%" PRId64 "G", (int64_t)newlnum);
-  set_vim_var_string(VV_SWAPCOMMAND, val.data, (ptrdiff_t)val.size);
+  corestr_set(kCoreStrSwapcommand, val.data, (ptrdiff_t)val.size);
   xfree(val.data);
   return true;
 }
@@ -2963,7 +2963,7 @@ theend:
     RedrawingDisabled--;
   }
   if (did_set_swapcommand) {
-    set_vim_var_string(VV_SWAPCOMMAND, NULL, -1);
+    corestr_set(kCoreStrSwapcommand, NULL, -1);
   }
   xfree(free_fname);
   return retval;

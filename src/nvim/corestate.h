@@ -46,6 +46,7 @@ typedef enum {
   kCoreStrLcTime,        ///< v:lc_time: the locale for time messages.
   kCoreStrCtype,         ///< v:ctype: the locale for character types.
   kCoreStrCollate,       ///< v:collate: the locale for collation order.
+  kCoreStrSwapcommand,   ///< v:swapcommand: the Normal mode command to run after the file opens.
 } CoreStr;
 
 /// Never NULL; "" when unset. Valid until the next corestr_set() of the same string.

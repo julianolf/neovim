@@ -3402,8 +3402,9 @@ static void attention_message(buf_T *buf, char *fname, char *fhname, StringBuild
 static sea_choice_T do_swapexists(buf_T *buf, char *fname)
 {
   set_vim_var_string(VV_SWAPNAME, fname, -1);
-  MAXSIZE_TEMP_DICT(data, 1);
+  MAXSIZE_TEMP_DICT(data, 2);
   PUT_C(data, "swapname", CSTR_AS_OBJ(fname));
+  PUT_C(data, "swapcommand", STRING_OBJ(cstr_as_string(corestr_get(kCoreStrSwapcommand))));
   // A callback can set "swapchoice" to answer the swap file dialog.
   Object answer = STRING_OBJ(STRING_INIT);
 

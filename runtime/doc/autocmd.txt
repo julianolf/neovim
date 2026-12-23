@@ -629,6 +629,8 @@ CompleteDone						*CompleteDone*
 				CompleteDonePre if you need it.
 				|v:completed_item| gives the completed item,
 				or empty dict if completion was discarded.
+				Lua callbacks get it as
+				`ev.data.completed_item`.
 
 				Sets these |v:event| keys:
 				    complete_word	The word that was
@@ -894,7 +896,8 @@ FuncUndefined						*FuncUndefined*
 InsertChange						*InsertChange*
 				When typing <Insert> while in Insert or
 				Replace mode.  The |v:insertmode| variable
-				indicates the new mode.
+				(`ev.data.insertmode` in Lua) indicates the
+				new mode.
 				Be careful not to move the cursor or do
 				anything else that the user does not expect.
 
@@ -915,7 +918,8 @@ InsertCharPre						*InsertCharPre*
 InsertEnter						*InsertEnter*
 				Just before starting Insert mode.  Also for
 				Replace mode and Virtual Replace mode.  The
-				|v:insertmode| variable indicates the mode.
+				|v:insertmode| variable (`ev.data.insertmode`
+				in Lua) indicates the mode.
 				Be careful not to do anything else that the
 				user does not expect.
 				The cursor is restored afterwards.  If you do
@@ -1009,6 +1013,11 @@ OptionSet						*OptionSet*
 				or |:setlocal| or a |modeline| was used to set
 				the option.  Similarly |v:option_oldglobal| is
 				only set when |:set| or |:setglobal| was used.
+
+				Lua callbacks get the same values in
+				`ev.data`, without the "option_" prefix:
+				`new`, `old`, `oldlocal`, `oldglobal`, `type`
+				and `command`.
 
 				This does not set |<abuf>|, you could use
 				|bufnr()|.
@@ -1240,7 +1249,9 @@ SwapExists						*SwapExists*
 				The |v:swapname| variable holds the name of
 				the swap file found, <afile> the file being
 				edited.  |v:swapcommand| may contain a command
-				to be executed in the opened file.
+				to be executed in the opened file.  Lua
+				callbacks get both as `ev.data.swapname` and
+				`ev.data.swapcommand`.
 				The commands should set the |v:swapchoice|
 				variable to a string with one character to
 				tell Vim what should be done next:
@@ -1499,6 +1510,8 @@ VimLeave						*VimLeave*
 				.shada file.  Executed only once, like
 				VimLeavePre.
 				Use |v:dying| to detect an abnormal exit.
+				Lua callbacks get `ev.data.dying` and
+				`ev.data.exitreason` (|v:exitreason|).
 				Use |v:exiting| to get the exit code.
 				Not triggered if |v:dying| is 2 or more.
 
@@ -1509,6 +1522,8 @@ VimLeavePre						*VimLeavePre*
 				Mostly useful with a "*" pattern. >
 				   :autocmd VimLeavePre * call CleanupStuff()
 <				Use |v:dying| to detect an abnormal exit.
+				Lua callbacks get `ev.data.dying` and
+				`ev.data.exitreason` (|v:exitreason|).
 				Use |v:exiting| to get the exit code.
 				Not triggered if |v:dying| is 2 or more.
 
@@ -2098,7 +2113,8 @@ you expect the file to be modified.
 For file read and write commands the |v:cmdarg| variable holds the "++enc="
 and "++ff=" argument that are effective.  These should be used for the command
 that reads/writes the file.  The |v:cmdbang| variable is one when "!" was
-used, zero otherwise.
+used, zero otherwise.  Lua callbacks get them as `ev.data.cmdarg` (a string)
+and `ev.data.cmdbang` (a boolean).
 
 See $VIMRUNTIME/plugin/net.lua for examples.
 

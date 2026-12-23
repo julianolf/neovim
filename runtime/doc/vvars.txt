@@ -59,12 +59,14 @@ v:cmdarg                                              *v:cmdarg* *cmdarg-variabl
 		leading space to make it possible to append this variable
 		directly after the read/write command. Note: "+cmd" isn't
 		included here, because it will be executed anyway.
+		Lua callbacks get it as `ev.data.cmdarg`.
 
 v:cmdbang                                           *v:cmdbang* *cmdbang-variable*
 		Set like v:cmdarg for a file read/write command.  When a "!"
 		was used the value is 1, otherwise it is 0.  Note that this
 		can only be used in autocommands.  For user commands |<bang>|
 		can be used.
+		Lua callbacks get it as `ev.data.cmdbang` (a boolean).
 
 v:collate                                           *v:collate* *collate-variable*
 		The current locale setting for collation order of the runtime
@@ -82,6 +84,7 @@ v:completed_item                      *v:completed_item* *completed_item-variabl
 		mode.
 		Note: Plugins can modify the value to emulate the builtin
 		|CompleteDone| event behavior.
+		Lua callbacks get it as `ev.data.completed_item` in |CompleteDone|.
 
 v:count                                                 *v:count* *count-variable*
 		The count given for the last Normal mode command.  Can be used
@@ -117,6 +120,7 @@ v:dying                                                 *v:dying* *dying-variabl
 <
 		Note: if another deadly signal is caught when v:dying is one,
 		VimLeave autocommands will not be executed.
+		Lua callbacks get it as `ev.data.dying` in |VimLeavePre| and |VimLeave|.
 
 v:echospace                                     *v:echospace* *echospace-variable*
 		Number of screen cells that can be used for an `:echo` message
@@ -238,6 +242,7 @@ v:exitreason                                  *v:exitreason* *exitreason-variabl
 		  autocmd ExitPre * if v:exitreason ==# 'restart' | echomsg 'restarting' | endif
 <
 		Read-only.
+		Lua callbacks get it as `ev.data.exitreason` in |VimLeavePre| and |VimLeave|.
 
 v:false                                                 *v:false* *false-variable*
 		Special value used to put "false" in JSON and msgpack.  See
@@ -344,6 +349,7 @@ v:insertmode                                  *v:insertmode* *insertmode-variabl
 		  i    Insert mode
 		  r    Replace mode
 		  v    Virtual Replace mode
+		Lua callbacks get it as `ev.data.insertmode`.
 
 v:key                                                       *v:key* *key-variable*
 		Key of the current item of a |Dictionary|.  Only valid while
@@ -462,28 +468,34 @@ v:option_command                      *v:option_command* *option_command-variabl
 		  "setglobal"  |:setglobal| or `:let g:xxx`
 		  "set"        |:set| or |:let|
 		  "modeline"   |modeline|
+		Lua callbacks get it as `ev.data.command`.
 
 v:option_new                                  *v:option_new* *option_new-variable*
 		New value of the option.  Valid while executing an |OptionSet|
 		autocommand.
+		Lua callbacks get it as `ev.data.new`.
 
 v:option_old                                  *v:option_old* *option_old-variable*
 		Old value of the option.  Valid while executing an |OptionSet|
 		autocommand.  Depending on the command used for setting and
 		the kind of option this is either the local old value or the
 		global old value.
+		Lua callbacks get it as `ev.data.old`.
 
 v:option_oldglobal                *v:option_oldglobal* *option_oldglobal-variable*
 		Old global value of the option.  Valid while executing an
 		|OptionSet| autocommand.
+		Lua callbacks get it as `ev.data.oldglobal`.
 
 v:option_oldlocal                   *v:option_oldlocal* *option_oldlocal-variable*
 		Old local value of the option.  Valid while executing an
 		|OptionSet| autocommand.
+		Lua callbacks get it as `ev.data.oldlocal`.
 
 v:option_type                               *v:option_type* *option_type-variable*
 		Scope of the set command.  Valid while executing an
 		|OptionSet| autocommand.  Can be either "global" or "local"
+		Lua callbacks get it as `ev.data.type`.
 
 v:prevcount                                     *v:prevcount* *prevcount-variable*
 		The count given for the last but one Normal mode command.
@@ -630,6 +642,7 @@ v:swapcommand                               *v:swapcommand* *swapcommand-variabl
 		another Vim open the file and jump to the right place.  For
 		example, when jumping to a tag the value is ":tag tagname\r".
 		For ":edit +cmd file" the value is ":cmd\r".
+		Lua callbacks get it as `ev.data.swapcommand` in |SwapExists|.
 
 v:swapname                                        *v:swapname* *swapname-variable*
 		Name of the swapfile found.

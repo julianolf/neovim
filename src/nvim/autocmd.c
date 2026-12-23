@@ -1341,7 +1341,7 @@ void aucmd_defer_modified(buf_T *buf, bool new_val)
 {
   if (!has_event(EVENT_OPTIONSET)
       || (bt_nofile(buf) && !buf->b_p_bl)
-      || *get_vim_var_str(VV_OPTION_TYPE) != NUL) {
+      || optionset_running()) {
     return;
   }
   multiqueue_put(deferred_events, deferred_optionset_modified,
@@ -1580,6 +1580,40 @@ bool apply_autocmds_group(event_T event, char *fname, char *fname_io, bool force
 {
   return apply_autocmds_ext(event, fname, fname_io, force, group, buf, win, eap, data, NULL,
                             with_buf);
+}
+
+/// The "++opt" arguments of a file read/write command, with a leading space each, e.g.
+/// " ++enc=utf-8 ++p". Empty when there are none. Free the result.
+static char *cmdarg_string(const exarg_T *eap)
+{
+  StringBuilder s = KV_INITIAL_VALUE;
+  kv_resize(s, 16);
+  if (eap->force_bin == FORCE_BIN) {
+    kv_concat(s, " ++bin");
+  } else if (eap->force_bin == FORCE_NOBIN) {
+    kv_concat(s, " ++nobin");
+  }
+  if (eap->read_edit) {
+    kv_concat(s, " ++edit");
+  }
+  if (eap->force_ff != 0) {
+    kv_printf(s, " ++ff=%s", eap->force_ff == 'u' ? "unix" : eap->force_ff == 'd' ? "dos" : "mac");
+  }
+  if (eap->force_enc != 0) {
+    kv_printf(s, " ++enc=%s", eap->cmd + eap->force_enc);
+  }
+  if (eap->bad_char == BAD_KEEP) {
+    kv_concat(s, " ++bad=keep");
+  } else if (eap->bad_char == BAD_DROP) {
+    kv_concat(s, " ++bad=drop");
+  } else if (eap->bad_char != 0) {
+    kv_printf(s, " ++bad=%c", eap->bad_char);
+  }
+  if (eap->mkdir_p != 0) {
+    kv_concat(s, " ++p");
+  }
+  kv_push(s, NUL);
+  return s.items;
 }
 
 /// Like apply_autocmds_group(), with the "answer" callbacks may set (NULL for none).
@@ -1846,14 +1880,25 @@ static bool apply_autocmds_ext(event_T event, char *fname, char *fname_io, bool 
     patcmd.next = active_apc_list;
     active_apc_list = &patcmd;
 
+    // File read/write commands: the "++opt" arguments and "!" go to callbacks as data.
+    char *cmdarg = eap != NULL ? cmdarg_string(eap) : NULL;
+    MAXSIZE_TEMP_DICT(eap_data, 2);
+    Object eap_data_obj = NIL;
+    if (eap != NULL && data == NULL) {
+      PUT_C(eap_data, "cmdarg", CSTR_AS_OBJ(cmdarg));
+      PUT_C(eap_data, "cmdbang", BOOLEAN_OBJ(eap->forceit));
+      eap_data_obj = DICT_OBJ(eap_data);
+      data = &eap_data_obj;
+    }
+
     // Attach data to command
     patcmd.data = data;
     patcmd.answer = answer;
 
-    // set v:cmdarg (only when there is a matching pattern)
+    // Interpreter bridge: v:cmdarg and v:cmdbang (only when there is a matching pattern)
     varnumber_T save_cmdbang = get_vim_var_nr(VV_CMDBANG);
     if (eap != NULL) {
-      save_cmdarg = set_cmdarg(eap, NULL);
+      save_cmdarg = set_cmdarg(xstrdup(cmdarg), NULL);
       set_vim_var_nr(VV_CMDBANG, eap->forceit);
     } else {
       save_cmdarg = NULL;  // avoid gcc warning
@@ -1885,6 +1930,7 @@ static bool apply_autocmds_ext(event_T event, char *fname, char *fname_io, bool 
       set_cmdarg(NULL, save_cmdarg);
       set_vim_var_nr(VV_CMDBANG, save_cmdbang);
     }
+    xfree(cmdarg);
     // delete from active_apc_list
     if (active_apc_list == &patcmd) {  // just in case
       active_apc_list = patcmd.next;

@@ -966,8 +966,8 @@ local function on_completechanged(group, bufnr)
   end)
 end
 
-local function on_complete_done()
-  local completed_item = api.nvim_get_vvar('completed_item')
+--- @param completed_item table the accepted item (|complete-items|)
+local function on_complete_done(completed_item)
   local user_data = completed_item and vim.tbl_get(completed_item, 'user_data', 'nvim', 'lsp')
   if not user_data then
     Context:reset()
@@ -1075,10 +1075,10 @@ local function register_completedone(bufnr)
     return group
   end
 
-  nvim_on('CompleteDone', group, { buf = bufnr }, function()
-    local reason = api.nvim_get_vvar('event').reason ---@type string
+  nvim_on('CompleteDone', group, { buf = bufnr }, function(ev)
+    local reason = ev.data.reason ---@type string
     if reason == 'accept' then
-      on_complete_done()
+      on_complete_done(ev.data.completed_item)
     elseif reason == 'cancel' then
       -- <C-e> dismissed the pum; stop re-querying an incomplete list.
       Context:reset()

@@ -20,7 +20,7 @@ local function def_autocmd(event, opts, fn)
   opts.group = augroup
   opts.pattern = { '*.shada', '*.shada.tmp.[a-z]' }
   opts.callback = function(ev)
-    if vim.v.cmdarg ~= '' then
+    if ev.data and (ev.data.cmdarg or '') ~= '' then
       error('++opt not supported')
     end
     fn(ev)

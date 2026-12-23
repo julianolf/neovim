@@ -272,7 +272,7 @@ function M.enable(opts)
     desc = 'Handle message/pager option changes.',
   }, function(ev)
     if ev.match == 'cmdheight' then
-      check_cmdheight(vim.v.option_new)
+      check_cmdheight(ev.data.new)
     else
       M.msg.on_option_changed()
     end

@@ -1201,16 +1201,20 @@ describe('vim.lsp.completion: protocol', function()
 
     local item = completion_list.items[1]
     exec_lua(function()
-      vim.v.completed_item = {
-        user_data = {
-          nvim = {
-            lsp = { client_id = client_id, completion_item = item },
+      vim.api.nvim_exec_autocmds('CompleteDone', {
+        buffer = 0,
+        data = {
+          reason = 'accept',
+          completed_item = {
+            user_data = {
+              nvim = {
+                lsp = { client_id = client_id, completion_item = item },
+              },
+            },
           },
         },
-      }
+      })
     end)
-
-    feed('<C-x><C-o><C-y>')
 
     assert_matches(function(matches)
       eq(1, #matches)
@@ -1243,16 +1247,20 @@ describe('vim.lsp.completion: protocol', function()
 
     local item = completion_list.items[1]
     exec_lua(function()
-      vim.v.completed_item = {
-        user_data = {
-          nvim = {
-            lsp = { client_id = client_id, completion_item = item },
+      vim.api.nvim_exec_autocmds('CompleteDone', {
+        buffer = 0,
+        data = {
+          reason = 'accept',
+          completed_item = {
+            user_data = {
+              nvim = {
+                lsp = { client_id = client_id, completion_item = item },
+              },
+            },
           },
         },
-      }
+      })
     end)
-
-    feed('<C-x><C-o><C-y>')
 
     assert_matches(function(matches)
       eq(1, #matches)

@@ -507,8 +507,7 @@ int main(int argc, char **argv)
   create_windows(&params);
   TIME_MSG("opening buffers");
 
-  // Clear v:swapcommand
-  set_vim_var_string(VV_SWAPCOMMAND, NULL, -1);
+  corestr_set(kCoreStrSwapcommand, NULL, -1);
 
   // Ex starts at last line of the file.
   if (params.exmode) {
@@ -685,6 +684,15 @@ bool input_unanswerable(void)
          || (exiting && !ui_active());
 }
 
+/// Trigger VimLeavePre or VimLeave, with why Nvim exits as event data.
+static void vim_leave_autocmds(event_T event)
+{
+  MAXSIZE_TEMP_DICT(data, 2);
+  PUT_C(data, "exitreason", CSTR_AS_OBJ(exitreason_name(exitreason_get())));
+  PUT_C(data, "dying", INTEGER_OBJ(v_dying));
+  apply_autocmds_data(event, NULL, NULL, false, curbuf, NULL, data);
+}
+
 /// Exit properly
 void getout(int exitval)
   FUNC_ATTR_NORETURN
@@ -763,7 +771,7 @@ void getout(int exitval)
       unblock_autocmds();
       unblock++;
     }
-    apply_autocmds(EVENT_VIMLEAVEPRE, NULL, NULL, false, curbuf);
+    vim_leave_autocmds(EVENT_VIMLEAVEPRE);
     if (unblock) {
       block_autocmds();
     }
@@ -786,7 +794,7 @@ void getout(int exitval)
       unblock_autocmds();
       unblock++;
     }
-    apply_autocmds(EVENT_VIMLEAVE, NULL, NULL, false, curbuf);
+    vim_leave_autocmds(EVENT_VIMLEAVE);
     if (unblock) {
       block_autocmds();
     }
@@ -1464,12 +1472,12 @@ scripterror:
     mainerr(_("--embed conflicts with -es/-Es/-l"), NULL, NULL);
   }
 
-  // If there is a "+123" or "-c" command, set v:swapcommand to the first one.
+  // If there is a "+123" or "-c" command, it is the swap command (see v:swapcommand).
   if (parmp->n_commands > 0) {
     const size_t swcmd_len = strlen(parmp->commands[0]) + 2;
     char *const swcmd = xmalloc(swcmd_len + 1);
     snprintf(swcmd, swcmd_len + 1, ":%s\r", parmp->commands[0]);
-    set_vim_var_string(VV_SWAPCOMMAND, swcmd, (ptrdiff_t)swcmd_len);
+    corestr_set(kCoreStrSwapcommand, swcmd, (ptrdiff_t)swcmd_len);
     xfree(swcmd);
   }
 

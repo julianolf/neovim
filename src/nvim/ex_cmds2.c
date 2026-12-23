@@ -813,7 +813,7 @@ void ex_drop(exarg_T *eap)
         bool did_set_swapcommand = set_swapcommand(eap->do_ecmd_cmd, 0);
         do_cmdline(eap->do_ecmd_cmd, NULL, NULL, DOCMD_VERBOSE);
         if (did_set_swapcommand) {
-          set_vim_var_string(VV_SWAPCOMMAND, NULL, -1);
+          corestr_set(kCoreStrSwapcommand, NULL, -1);
         }
       }
 

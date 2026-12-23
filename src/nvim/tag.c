@@ -716,12 +716,12 @@ void do_tag(exarg_T *eap, char *tag, int type, int count, int forceit, bool verb
 
       // Let the SwapExists event know what tag we are jumping to.
       size_t IObufflen = vim_snprintf_safelen(IObuff, IOSIZE, ":ta %s\r", name);
-      set_vim_var_string(VV_SWAPCOMMAND, IObuff, (ptrdiff_t)IObufflen);
+      corestr_set(kCoreStrSwapcommand, IObuff, (ptrdiff_t)IObufflen);
 
       // Jump to the desired match.
       int i = jumpto_tag(matches[cur_match], forceit, true);
 
-      set_vim_var_string(VV_SWAPCOMMAND, NULL, -1);
+      corestr_set(kCoreStrSwapcommand, NULL, -1);
 
       if (i == NOTAGFILE) {
         // File not found: try again with another matching tag

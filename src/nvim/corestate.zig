@@ -75,6 +75,8 @@ pub const Str = enum(c_int) {
     ctype,
     /// `v:collate`: the locale for collation order.
     collate,
+    /// `v:swapcommand`: the Normal mode command to run after the file being edited opens.
+    swapcommand,
 };
 
 pub const Strings = struct {
