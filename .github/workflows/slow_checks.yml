@@ -42,9 +42,7 @@ jobs:
           use-cache: false
 
       - name: Install test deps
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y locales-all attr libattr1-dev fish gdb inotify-tools xdg-utils
+        run: ./.github/scripts/install_deps.sh --test
 
       - name: Create log dir
         run: mkdir -p "$LOG_DIR"

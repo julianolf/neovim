@@ -154,20 +154,13 @@ jobs:
           key: ${{ github.job }}-${{ matrix.build.runner }}-${{ matrix.build.flavor }}-${{ hashFiles('build.zig.zon') }}
 
       - name: Install test deps
-        run: |
-          if [[ $RUNNER_OS == Linux ]]; then
-            sudo apt-get update
-            sudo apt-get install -y locales-all attr libattr1-dev fish gdb inotify-tools xdg-utils
-          else
-            brew untap aws/tap
-            brew install fish fswatch
-          fi
+        run: ./.github/scripts/install_deps.sh --test
 
       - name: Create log dir
         run: mkdir -p "$LOG_DIR"
 
       - name: List runtime files
-        run: git -C runtime ls-files -z '*.vim' '*.ps' '*.dict' '*.py' '*.tutor' '*.awk' '*.sh' '*.bat' > "$RUNNER_TEMP/runtime-files"
+        run: git -C runtime ls-files -z '*.vim' '*.dict' '*.tutor' '*.sh' > "$RUNNER_TEMP/runtime-files"
 
       - name: Remove .git directory
         if: ${{ matrix.build.os == 'ubuntu' }}
