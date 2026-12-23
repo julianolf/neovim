@@ -459,7 +459,7 @@ Nvim stops with a report as soon as undefined behavior happens. Release builds
 can turn it on, and the Thread Sanitizer (TSan) finds data races in threaded
 code such as luv threads: >
 
-    zig build -Doptimize=ReleaseFast -Dsanitize=undefined
+    zig build -Doptimize=fast -Dsanitize=undefined
     zig build -Dsanitize=thread
 
 TSan writes its reports to stderr, or to files set by `log_path`: >

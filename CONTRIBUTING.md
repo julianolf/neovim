@@ -160,7 +160,7 @@ Each pull request must pass the automated builds on [GitHub Actions].
 
 - To build Neovim with a sanitizer in another build mode, use
   ```
-  zig build -Doptimize=ReleaseFast -Dsanitize=undefined
+  zig build -Doptimize=fast -Dsanitize=undefined
   zig build -Dsanitize=thread
   ```
 - To keep TSan reports in files, use

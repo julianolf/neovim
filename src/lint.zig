@@ -206,7 +206,7 @@ fn addLintcUncrustifyStep(
     const lintc_uncrustify = b.step("lintc-uncrustify", "Check formatting of C source with uncrustify");
     const uncrustify = b.dependency("uncrustify", .{
         .target = b.graph.host,
-        .optimize = .ReleaseFast,
+        .optimize = .fast,
     });
     const uncrustify_exe = uncrustify.artifact("uncrustify");
     for (lint_sources.items) |file| {
@@ -291,7 +291,7 @@ fn addFormatcStep(
     const formatc = b.step("formatc", "Format C source with uncrustify");
     const uncrustify = b.dependency("uncrustify", .{
         .target = b.graph.host,
-        .optimize = .ReleaseFast,
+        .optimize = .fast,
     });
     const uncrustify_exe = uncrustify.artifact("uncrustify");
 

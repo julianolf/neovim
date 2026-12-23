@@ -27,7 +27,7 @@ APP_DIR="$APP.AppDir"
 ########################################################################
 
 mkdir -p "$APP_BUILD_DIR"
-(cd "$ROOT_DIR" && zig build install -Doptimize="${ZIG_OPTIMIZE:-ReleaseFast}" -p "$APP_BUILD_DIR/${APP_DIR}/usr")
+(cd "$ROOT_DIR" && zig build install -Doptimize="${ZIG_OPTIMIZE:-fast}" -p "$APP_BUILD_DIR/${APP_DIR}/usr")
 
 ########################################################################
 # Get helper functions and move to AppDir

@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 25
     env:
       NVIM_LOG_FILE: ${{ github.workspace }}/zig-out/nvim.log
-      OPTS: -Doptimize=ReleaseFast -Dci-build
+      OPTS: -Doptimize=fast -Dci-build
     steps:
       - uses: actions/checkout@v7.0.1
         with:

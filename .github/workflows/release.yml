@@ -26,16 +26,16 @@ jobs:
       optimize: ${{ steps.build.outputs.optimize }}
       appimage_tag: ${{ steps.build.outputs.appimage_tag }}
     steps:
-      # Nightly uses ReleaseSafe while stable uses ReleaseFast (which disables
+      # Nightly uses safe while stable uses fast (which disables
       # safety checks and asserts). This helps get better reports from people
       # brave enough to use the nightly builds.
       - if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name != 'nightly')
         run: |
-          echo 'ZIG_OPTIMIZE=ReleaseFast' >> $GITHUB_ENV
+          echo 'ZIG_OPTIMIZE=fast' >> $GITHUB_ENV
           echo 'APPIMAGE_TAG=latest' >> $GITHUB_ENV
       - if: github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name == 'nightly'
         run: |
-          echo 'ZIG_OPTIMIZE=ReleaseSafe' >> $GITHUB_ENV
+          echo 'ZIG_OPTIMIZE=safe' >> $GITHUB_ENV
           echo 'APPIMAGE_TAG=nightly' >> $GITHUB_ENV
       - name: Export build information
         id: build
