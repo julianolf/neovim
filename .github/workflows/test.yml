@@ -130,8 +130,8 @@ jobs:
           ]
         test: [unittest, functionaltest]
         include:
-          # One job: macOS arm64 runners are scarce, and two jobs queue twice.
-          - build: { runner: macos-26, os: macos, flavor: arm }
+          # One job on GitHub's default image: macOS arm64 runners are scarce.
+          - build: { runner: macos-latest, os: macos, flavor: arm }
             test: unittest functionaltest
     runs-on: ${{ matrix.build.runner }}
     timeout-minutes: 45
