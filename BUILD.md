@@ -8,7 +8,7 @@
 3. `cd neovim`
     - If you want the **stable release**, also run `git checkout stable`.
 4. `zig build -Doptimize=fast`
-    - Run it without installing: `VIMRUNTIME=runtime ./zig-out/bin/nvim`
+    - Run it without installing: `zig build run_dev` (arguments for nvim go after `--`), or `VIMRUNTIME=runtime ./zig-out/bin/nvim`
 5. `zig build install -Doptimize=fast --prefix ~/.local`
     - The install is relocatable: `nvim` finds its runtime relative to the binary. See also [INSTALL.md](./INSTALL.md#install-from-source).
 
@@ -19,6 +19,7 @@
 
 ## Running tests
 
+- `zig build test` runs the unit, Zig and functional tests.
 - `zig build functionaltest` runs all functional tests.
 - `zig build functionaltest -- test/functional/autocmd/bufenter_spec.lua` runs the tests in one file.
 - `zig build unittest` runs the unit tests (LuaJIT builds only) and the Zig tests.

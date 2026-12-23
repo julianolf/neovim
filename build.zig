@@ -655,7 +655,7 @@ pub fn build(b: *std.Build) !void {
     );
     doc.addSteps(b, nvim_exe_install, parser_deps, eval_funcs_metadata, gen_runtime);
 
-    // Tests of the Zig code linked into nvim; also part of unittest.
+    // Tests of the Zig code linked into nvim; also part of unittest and test.
     const zig_tests = b.addTest(.{ .name = "nvim_zig", .root_module = b.createModule(.{
         .root_source_file = b.path("src/nvim/root.zig"),
         .target = b.graph.host,
@@ -664,6 +664,7 @@ pub fn build(b: *std.Build) !void {
     const zigtest = b.step("zigtest", "run Zig unit tests");
     zigtest.dependOn(&b.addRunArtifact(zig_tests).step);
     if (b.top_level_steps.get("unittest")) |unittest| unittest.step.dependOn(zigtest);
+    if (b.top_level_steps.get("test")) |all| all.step.dependOn(zigtest);
 
     // compile_commands.json for clangd, with the flags and include paths clang-tidy uses
     const compile_commands = b.step("compile_commands", "Write compile_commands.json to the source root");
