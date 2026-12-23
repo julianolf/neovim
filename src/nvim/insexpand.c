@@ -3442,44 +3442,8 @@ static inline int get_user_highlight_id(char *hlname)
 /// Get "key" from "d", or NIL.
 static Object item_get(Dict d, const char *key)
 {
-  for (size_t i = 0; i < d.size; i++) {
-    if (strequal(d.items[i].key.data, key)) {
-      return d.items[i].value;
-    }
-  }
-  return NIL;
-}
-
-/// Get a string item as an allocated string, NULL when missing or not a string or number.
-static char *item_strdup(Object o)
-{
-  if (o.type == kObjectTypeString) {
-    return xmemdupz(o.data.string.data, o.data.string.size);
-  } else if (o.type == kObjectTypeInteger) {
-    char buf[NUMBUFLEN];
-    snprintf(buf, sizeof(buf), "%" PRId64, o.data.integer);
-    return xstrdup(buf);
-  }
-  return NULL;
-}
-
-/// Get an item as a number, like Vimscript did: strings are parsed, anything else is 0.
-static Integer item_num(Object o)
-{
-  switch (o.type) {
-  case kObjectTypeInteger:
-    return o.data.integer;
-  case kObjectTypeBoolean:
-    return o.data.boolean;
-  case kObjectTypeFloat:
-    return (Integer)o.data.floating;
-  case kObjectTypeString: {
-    char *p = o.data.string.data;
-    return p != NULL ? (Integer)getdigits(&p, false, 0) : 0;
-  }
-  default:
-    return 0;
-  }
+  Object *v = api_dict_find(d, key);
+  return v != NULL ? *v : NIL;
 }
 
 /// Add a match to the list of matches: a string or a dict with "word", "abbr", … items.
@@ -3506,12 +3470,12 @@ static int ins_compl_add_item(Object *item, const Direction dir, bool fast)
 
   if (item->type == kObjectTypeDict) {
     Dict d = item->data.dict;
-    word = item_strdup(item_get(d, "word"));
-    cptext[CPT_ABBR] = item_strdup(item_get(d, "abbr"));
-    cptext[CPT_MENU] = item_strdup(item_get(d, "menu"));
-    cptext[CPT_KIND] = item_strdup(item_get(d, "kind"));
-    cptext[CPT_INFO] = item_strdup(item_get(d, "info"));
-    commit_chars = item_strdup(item_get(d, "commit_chars"));
+    word = api_object_strdup(item_get(d, "word"));
+    cptext[CPT_ABBR] = api_object_strdup(item_get(d, "abbr"));
+    cptext[CPT_MENU] = api_object_strdup(item_get(d, "menu"));
+    cptext[CPT_KIND] = api_object_strdup(item_get(d, "kind"));
+    cptext[CPT_INFO] = api_object_strdup(item_get(d, "info"));
+    commit_chars = api_object_strdup(item_get(d, "commit_chars"));
 
     Object hl = item_get(d, "abbr_hlgroup");
     if (hl.type == kObjectTypeString) {
@@ -3522,23 +3486,19 @@ static int ins_compl_add_item(Object *item, const Direction dir, bool fast)
       user_hl[1] = get_user_highlight_id(hl.data.string.data);
     }
 
-    for (size_t i = 0; i < d.size; i++) {
-      if (strequal(d.items[i].key.data, "user_data")) {
-        user_data = &d.items[i].value;
-      }
-    }
+    user_data = api_dict_find(d, "user_data");
 
-    if (item_num(item_get(d, "icase"))) {
+    if (api_object_num(item_get(d, "icase"))) {
       flags |= CP_ICASE;
     }
-    dup = item_num(item_get(d, "dup")) != 0;
-    empty = item_num(item_get(d, "empty")) != 0;
-    preselect = item_num(item_get(d, "preselect")) != 0;
-    if (item_num(item_get(d, "equal"))) {
+    dup = api_object_num(item_get(d, "dup")) != 0;
+    empty = api_object_num(item_get(d, "empty")) != 0;
+    preselect = api_object_num(item_get(d, "preselect")) != 0;
+    if (api_object_num(item_get(d, "equal"))) {
       flags |= CP_EQUAL;
     }
   } else {
-    word = item_strdup(*item);
+    word = api_object_strdup(*item);
     CLEAR_FIELD(cptext);
   }
   if (word == NULL || (!empty && *word == NUL)) {

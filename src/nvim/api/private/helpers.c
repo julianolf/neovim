@@ -15,6 +15,7 @@
 #include "nvim/api/private/validate.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/charset.h"
 #include "nvim/eval/typval.h"
 #include "nvim/eval/vars.h"
 #include "nvim/ex_eval.h"
@@ -32,6 +33,7 @@
 #include "nvim/pos_defs.h"
 #include "nvim/runtime.h"
 #include "nvim/types_defs.h"
+#include "nvim/vim_defs.h"
 
 #include "api/private/api_metadata.generated.h"
 #include "api/private/helpers.c.generated.h"  // IWYU pragma: keep
@@ -521,6 +523,57 @@ Dict arena_dict(Arena *arena, size_t max_size)
   Dict dict = ARRAY_DICT_INIT;
   kv_fixsize_arena(arena, dict, max_size);
   return dict;
+}
+
+/// Find "key" in "dict".
+///
+/// @return the value, or NULL when "key" is missing.
+Object *api_dict_find(Dict dict, const char *key)
+  FUNC_ATTR_NONNULL_ALL FUNC_ATTR_PURE
+{
+  for (size_t i = 0; i < dict.size; i++) {
+    if (strequal(dict.items[i].key.data, key)) {
+      return &dict.items[i].value;
+    }
+  }
+  return NULL;
+}
+
+/// Get a string or number as an allocated string.
+///
+/// @return the string, or NULL for other types.
+char *api_object_strdup(Object obj)
+  FUNC_ATTR_WARN_UNUSED_RESULT
+{
+  if (obj.type == kObjectTypeString) {
+    return xmemdupz(obj.data.string.data, obj.data.string.size);
+  } else if (obj.type == kObjectTypeInteger) {
+    char buf[NUMBUFLEN];
+    snprintf(buf, sizeof(buf), "%" PRId64, obj.data.integer);
+    return xstrdup(buf);
+  }
+  return NULL;
+}
+
+/// Get a value as a number the way options and item dicts read it: booleans and floats are
+/// converted, strings are parsed as decimal, anything else is 0.
+Integer api_object_num(Object obj)
+  FUNC_ATTR_PURE
+{
+  switch (obj.type) {
+  case kObjectTypeInteger:
+    return obj.data.integer;
+  case kObjectTypeBoolean:
+    return obj.data.boolean;
+  case kObjectTypeFloat:
+    return (Integer)obj.data.floating;
+  case kObjectTypeString: {
+    char *p = obj.data.string.data;
+    return p != NULL ? (Integer)getdigits(&p, false, 0) : 0;
+  }
+  default:
+    return 0;
+  }
 }
 
 String arena_string(Arena *arena, String str)

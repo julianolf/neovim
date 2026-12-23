@@ -10,6 +10,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "nvim/api/private/converter.h"
 #include "nvim/arglist.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/autocmd.h"
@@ -102,7 +103,7 @@ struct qfline_S {
   char qf_viscol;         ///< set to true if qf_col and qf_end_col is screen column
   char qf_cleared;        ///< set to true if line has been deleted
   char qf_type;           ///< type of the error (mostly 'E'); 1 for :helpgrep
-  typval_T qf_user_data;  ///< custom user data associated with this item
+  Object qf_user_data;    ///< custom user data, kObjectTypeUnset when not given
   char qf_valid;          ///< valid error message detected
 };
 
@@ -132,10 +133,9 @@ typedef struct {
   int qf_count;           ///< number of errors (0 means empty list)
   int qf_index;           ///< current index in the error list
   bool qf_nonevalid;      ///< true if not a single valid entry found
-  bool qf_has_user_data;  ///< true if at least one item has user_data attached
   char *qf_title;         ///< title derived from the command that created
                           ///< the error list or set by setqflist
-  typval_T *qf_ctx;       ///< context set by setqflist/setloclist
+  Object *qf_ctx;         ///< context set by setqflist/setloclist
   Callback qf_qftf_cb;    ///< 'quickfixtextfunc' callback function
 
   struct dir_stack_T *qf_dir_stack;
@@ -221,10 +221,9 @@ typedef struct {
   char *growbuf;
   size_t growbufsiz;
   FILE *fd;
-  typval_T *tv;
+  Object *lines;  ///< String or Array of lines to parse, or NULL
   char *p_str;
-  list_T *p_list;
-  listitem_T *p_li;
+  size_t p_idx;   ///< next item of an Array "lines"
   buf_T *buf;
   linenr_T buflnum;
   linenr_T lnumlast;
@@ -245,7 +244,6 @@ typedef struct {
   char *pattern;
   int enr;
   char type;
-  typval_T *user_data;
   bool valid;
 } qffields_T;
 
@@ -369,7 +367,7 @@ static int qf_init_process_nextline(qf_list_T *qfl, efm_T *fmt_first, qfstate_T 
                       fields->pattern,
                       fields->enr,
                       fields->type,
-                      fields->user_data,
+                      NULL,  // user_data
                       fields->valid);
 }
 
@@ -720,24 +718,22 @@ static int qf_get_next_str_line(qfstate_T *state)
   return QF_OK;
 }
 
-/// Get the next string from the List item state->p_li.
+/// Get the next string from the Array state->lines.
 static int qf_get_next_list_line(qfstate_T *state)
 {
-  listitem_T *p_li = state->p_li;
+  Array lines = state->lines->data.array;
 
-  // Get the next line from the supplied list
-  while (p_li != NULL
-         && (TV_LIST_ITEM_TV(p_li)->v_type != VAR_STRING
-             || TV_LIST_ITEM_TV(p_li)->vval.v_string == NULL)) {
-    p_li = TV_LIST_ITEM_NEXT(state->p_list, p_li);  // Skip non-string items.
+  // Skip non-string items.
+  while (state->p_idx < lines.size && lines.items[state->p_idx].type != kObjectTypeString) {
+    state->p_idx++;
   }
 
-  if (p_li == NULL) {  // End of the list.
-    state->p_li = NULL;
+  if (state->p_idx >= lines.size) {  // End of the list.
     return QF_END_OF_INPUT;
   }
 
-  size_t len = strlen(TV_LIST_ITEM_TV(p_li)->vval.v_string);
+  String line = lines.items[state->p_idx++].data.string;
+  size_t len = strlen(line.data);
   if (len > IOSIZE - 2) {
     state->linebuf = qf_grow_linebuf(state, len);
   } else {
@@ -745,10 +741,7 @@ static int qf_get_next_list_line(qfstate_T *state)
     state->linelen = len;
   }
 
-  xstrlcpy(state->linebuf, TV_LIST_ITEM_TV(p_li)->vval.v_string,
-           state->linelen + 1);
-
-  state->p_li = TV_LIST_ITEM_NEXT(state->p_list, p_li);
+  xstrlcpy(state->linebuf, line.data, state->linelen + 1);
   return QF_OK;
 }
 
@@ -870,11 +863,11 @@ static int qf_get_nextline(qfstate_T *state)
   int status = QF_FAIL;
 
   if (state->fd == NULL) {
-    if (state->tv != NULL) {
-      if (state->tv->v_type == VAR_STRING) {
+    if (state->lines != NULL) {
+      if (state->lines->type == kObjectTypeString) {
         // Get the next line from the supplied string
         status = qf_get_next_str_line(state);
-      } else if (state->tv->v_type == VAR_LIST) {
+      } else if (state->lines->type == kObjectTypeArray) {
         // Get the next line from the supplied list
         status = qf_get_next_list_line(state);
       }
@@ -1045,7 +1038,7 @@ static void qf_free_fields(qffields_T *pfields)
 // Setup the state information used for parsing lines and populating a
 // quickfix list.
 static int qf_setup_state(qfstate_T *pstate, char *restrict enc, const char *restrict efile,
-                          typval_T *tv, buf_T *buf, linenr_T lnumfirst, linenr_T lnumlast)
+                          Object *lines, buf_T *buf, linenr_T lnumfirst, linenr_T lnumlast)
   FUNC_ATTR_NONNULL_ARG(1)
 {
   pstate->vc.vc_type = CONV_NONE;
@@ -1061,13 +1054,11 @@ static int qf_setup_state(qfstate_T *pstate, char *restrict enc, const char *res
     return FAIL;
   }
 
-  if (tv != NULL) {
-    if (tv->v_type == VAR_STRING) {
-      pstate->p_str = tv->vval.v_string;
-    } else if (tv->v_type == VAR_LIST) {
-      pstate->p_li = tv_list_first(tv->vval.v_list);
+  if (lines != NULL) {
+    if (lines->type == kObjectTypeString) {
+      pstate->p_str = lines->data.string.data;
     }
-    pstate->tv = tv;
+    pstate->lines = lines;
   }
   pstate->buf = buf;
   pstate->buflnum = lnumfirst;
@@ -1093,7 +1084,7 @@ static void qf_cleanup_state(qfstate_T *pstate)
 /// Read the errorfile "efile" into memory, line by line, building the error
 /// list.
 /// Alternative: when "efile" is NULL read errors from buffer "buf".
-/// Alternative: when "tv" is not NULL get errors from the string or list.
+/// Alternative: when "lines" is not NULL get errors from the String or Array of lines.
 /// Always use 'errorformat' from "buf" if there is a local value.
 /// Then "lnumfirst" and "lnumlast" specify the range of lines to use.
 /// Set the title of the list to "qf_title".
@@ -1104,7 +1095,7 @@ static void qf_cleanup_state(qfstate_T *pstate)
 ///
 /// @return  -1 for error, number of errors for success.
 static int qf_init_ext(qf_info_T *qi, int qf_idx, const char *restrict efile, buf_T *buf,
-                       typval_T *tv, char *restrict errorformat, bool newlist, linenr_T lnumfirst,
+                       Object *lines, char *restrict errorformat, bool newlist, linenr_T lnumfirst,
                        linenr_T lnumlast, const char *restrict qf_title, char *restrict enc)
   FUNC_ATTR_NONNULL_ARG(1)
 {
@@ -1119,7 +1110,7 @@ static int qf_init_ext(qf_info_T *qi, int qf_idx, const char *restrict efile, bu
   XFREE_CLEAR(qf_last_bufname);
 
   qf_alloc_fields(&fields);
-  if (qf_setup_state(&state, enc, efile, tv, buf, lnumfirst, lnumlast) == FAIL) {
+  if (qf_setup_state(&state, enc, efile, lines, buf, lnumfirst, lnumlast) == FAIL) {
     goto qf_init_end;
   }
 
@@ -1140,7 +1131,7 @@ static int qf_init_ext(qf_info_T *qi, int qf_idx, const char *restrict efile, bu
   }
 
   // Use the local value of 'errorformat' if it's set.
-  char *efm = (errorformat == p_efm && tv == NULL && buf && *buf->b_p_efm != NUL)
+  char *efm = (errorformat == p_efm && lines == NULL && buf && *buf->b_p_efm != NUL)
               ? buf->b_p_efm
               : errorformat;
 
@@ -1305,7 +1296,6 @@ static void qf_new_list(qf_info_T *qi, const char *qf_title)
   qf_store_title(qfl, qf_title);
   qfl->qfl_type = qi->qfl_type;
   qfl->qf_id = ++last_qf_id;
-  qfl->qf_has_user_data = false;
 }
 
 /// Parse the match for filename ('%f') pattern in regmatch.
@@ -1906,7 +1896,7 @@ void check_quickfix_busy(void)
 /// @return  QF_OK on success or QF_FAIL on failure.
 static int qf_add_entry(qf_list_T *qfl, char *dir, char *fname, char *module, int bufnum,
                         char *mesg, linenr_T lnum, linenr_T end_lnum, int col, int end_col,
-                        char vis_col, char *pattern, int nr, char type, typval_T *user_data,
+                        char vis_col, char *pattern, int nr, char type, Object *user_data,
                         char valid)
 {
   buf_T *buf;
@@ -1944,12 +1934,8 @@ static int qf_add_entry(qf_list_T *qfl, char *dir, char *fname, char *module, in
   qfp->qf_col = col;
   qfp->qf_end_col = end_col;
   qfp->qf_viscol = vis_col;
-  if (user_data == NULL || user_data->v_type == VAR_UNKNOWN) {
-    qfp->qf_user_data.v_type = VAR_UNKNOWN;
-  } else {
-    tv_copy(user_data, &qfp->qf_user_data);
-    qfl->qf_has_user_data = true;
-  }
+  qfp->qf_user_data = user_data == NULL ? (Object){ .type = kObjectTypeUnset }
+                                        : copy_object(*user_data, NULL);
   if (pattern == NULL || *pattern == NUL) {
     qfp->qf_pattern = NULL;
   } else {
@@ -2214,7 +2200,6 @@ static int copy_loclist(qf_list_T *from_qfl, qf_list_T *to_qfl)
   // Some of the fields are populated by qf_add_entry()
   to_qfl->qfl_type = from_qfl->qfl_type;
   to_qfl->qf_nonevalid = from_qfl->qf_nonevalid;
-  to_qfl->qf_has_user_data = from_qfl->qf_has_user_data;
   to_qfl->qf_count = 0;
   to_qfl->qf_index = 0;
   to_qfl->qf_start = NULL;
@@ -2226,8 +2211,8 @@ static int copy_loclist(qf_list_T *from_qfl, qf_list_T *to_qfl)
     to_qfl->qf_title = NULL;
   }
   if (from_qfl->qf_ctx != NULL) {
-    to_qfl->qf_ctx = xcalloc(1, sizeof(*to_qfl->qf_ctx));
-    tv_copy(from_qfl->qf_ctx, to_qfl->qf_ctx);
+    to_qfl->qf_ctx = xmalloc(sizeof(*to_qfl->qf_ctx));
+    *to_qfl->qf_ctx = copy_object(*from_qfl->qf_ctx, NULL);
   } else {
     to_qfl->qf_ctx = NULL;
   }
@@ -3653,7 +3638,7 @@ static void qf_free_items(qf_list_T *qfl)
       xfree(qfp->qf_module);
       xfree(qfp->qf_text);
       xfree(qfp->qf_pattern);
-      tv_clear(&qfp->qf_user_data);
+      api_free_object(qfp->qf_user_data);
       stop = (qfp == qfpnext);
       xfree(qfp);
       if (stop) {
@@ -3683,6 +3668,15 @@ static void qf_free_items(qf_list_T *qfl)
   qfl->qf_multiscan = false;
 }
 
+/// Free the context of a list.
+static void qf_free_ctx(qf_list_T *qfl)
+{
+  if (qfl->qf_ctx != NULL) {
+    api_free_object(*qfl->qf_ctx);
+    XFREE_CLEAR(qfl->qf_ctx);
+  }
+}
+
 /// Free error list "idx". Frees all the entries in the quickfix list,
 /// associated context information and the title.
 static void qf_free(qf_list_T *qfl)
@@ -3690,8 +3684,7 @@ static void qf_free(qf_list_T *qfl)
   qf_free_items(qfl);
 
   XFREE_CLEAR(qfl->qf_title);
-  tv_free(qfl->qf_ctx);
-  qfl->qf_ctx = NULL;
+  qf_free_ctx(qfl);
   callback_free(&qfl->qf_qftf_cb);
   qfl->qf_id = 0;
   qfl->qf_changedtick = 0;
@@ -6110,9 +6103,9 @@ static void unload_dummy_buffer(buf_T *buf, char *dirname_start)
   restore_start_dir(dirname_start);
 }
 
-/// Copy the specified quickfix entry items into a new dict and append the dict
-/// to 'list'.  Returns OK on success.
-static int get_qfline_items(qfline_T *qfp, list_T *list)
+/// Make a dict with the items of quickfix entry "qfp", allocated in "arena".
+/// "user_data" is borrowed from the entry.
+static Dict get_qfline_items(qfline_T *qfp, Arena *arena)
 {
   // Handle entries with a non-existing buffer number.
   int bufnum = qfp->qf_fnum;
@@ -6120,42 +6113,33 @@ static int get_qfline_items(qfline_T *qfp, list_T *list)
     bufnum = 0;
   }
 
-  dict_T *const dict = tv_dict_alloc();
-  tv_list_append_dict(list, dict);
-
-  char buf[2];
-  buf[0] = qfp->qf_type;
-  buf[1] = NUL;
-  size_t buflen = (buf[0] == NUL) ? 0 : 1;
-  if (tv_dict_add_nr(dict, S_LEN("bufnr"), (varnumber_T)bufnum) == FAIL
-      || (tv_dict_add_nr(dict, S_LEN("lnum"), (varnumber_T)qfp->qf_lnum) == FAIL)
-      || (tv_dict_add_nr(dict, S_LEN("end_lnum"), (varnumber_T)qfp->qf_end_lnum) == FAIL)
-      || (tv_dict_add_nr(dict, S_LEN("col"), (varnumber_T)qfp->qf_col) == FAIL)
-      || (tv_dict_add_nr(dict, S_LEN("end_col"), (varnumber_T)qfp->qf_end_col) == FAIL)
-      || (tv_dict_add_nr(dict, S_LEN("vcol"), (varnumber_T)qfp->qf_viscol) == FAIL)
-      || (tv_dict_add_nr(dict, S_LEN("nr"), (varnumber_T)qfp->qf_nr) == FAIL)
-      || (tv_dict_add_str(dict, S_LEN("module"), (qfp->qf_module == NULL ? "" : qfp->qf_module))
-          == FAIL)
-      || (tv_dict_add_str(dict, S_LEN("pattern"), (qfp->qf_pattern == NULL ? "" : qfp->qf_pattern))
-          == FAIL)
-      || (tv_dict_add_str(dict, S_LEN("text"), (qfp->qf_text == NULL ? "" : qfp->qf_text)) == FAIL)
-      || (tv_dict_add_str_len(dict, S_LEN("type"), buf, (int)buflen) == FAIL)
-      || (qfp->qf_user_data.v_type != VAR_UNKNOWN
-          && tv_dict_add_tv(dict, S_LEN("user_data"), &qfp->qf_user_data) == FAIL)
-      || (tv_dict_add_nr(dict, S_LEN("valid"), (varnumber_T)qfp->qf_valid) == FAIL)) {
-    // tv_dict_add* fail only if key already exist, but this is a newly
-    // allocated dictionary which is thus guaranteed to have no existing keys.
-    abort();
+#define QF_STR(s) STRING_OBJ(arena_string(arena, cstr_as_string((s) == NULL ? "" : (s))))
+  Dict dict = arena_dict(arena, 13);
+  PUT_C(dict, "bufnr", INTEGER_OBJ(bufnum));
+  PUT_C(dict, "lnum", INTEGER_OBJ(qfp->qf_lnum));
+  PUT_C(dict, "end_lnum", INTEGER_OBJ(qfp->qf_end_lnum));
+  PUT_C(dict, "col", INTEGER_OBJ(qfp->qf_col));
+  PUT_C(dict, "end_col", INTEGER_OBJ(qfp->qf_end_col));
+  PUT_C(dict, "vcol", INTEGER_OBJ(qfp->qf_viscol));
+  PUT_C(dict, "nr", INTEGER_OBJ(qfp->qf_nr));
+  PUT_C(dict, "module", QF_STR(qfp->qf_module));
+  PUT_C(dict, "pattern", QF_STR(qfp->qf_pattern));
+  PUT_C(dict, "text", QF_STR(qfp->qf_text));
+  PUT_C(dict, "type", STRING_OBJ(arena_string(arena, cbuf_as_string(&qfp->qf_type,
+                                                                    qfp->qf_type != NUL))));
+  if (qfp->qf_user_data.type != kObjectTypeUnset) {
+    PUT_C(dict, "user_data", qfp->qf_user_data);
   }
-
-  return OK;
+  PUT_C(dict, "valid", INTEGER_OBJ(qfp->qf_valid));
+#undef QF_STR
+  return dict;
 }
 
-/// Add each quickfix error to list "list" as a dictionary.
+/// Get each quickfix error as a dictionary, allocated in "arena".
 /// If qf_idx is -1, use the current list. Otherwise, use the specified list.
 /// If eidx is not 0, then return only the specified entry. Otherwise return
 /// all the entries.
-static int get_errorlist(qf_info_T *qi_arg, win_T *wp, int qf_idx, int eidx, list_T *list)
+static Array get_errorlist(qf_info_T *qi_arg, win_T *wp, int qf_idx, int eidx, Arena *arena)
 {
   qf_info_T *qi = qi_arg;
 
@@ -6165,12 +6149,12 @@ static int get_errorlist(qf_info_T *qi_arg, win_T *wp, int qf_idx, int eidx, lis
       qi = GET_LOC_LIST(wp);
     }
     if (qi == NULL) {
-      return FAIL;
+      return (Array)ARRAY_DICT_INIT;
     }
   }
 
   if (eidx < 0) {
-    return OK;
+    return (Array)ARRAY_DICT_INIT;
   }
 
   if (qf_idx == INVALID_QFIDX) {
@@ -6178,27 +6162,29 @@ static int get_errorlist(qf_info_T *qi_arg, win_T *wp, int qf_idx, int eidx, lis
   }
 
   if (qf_idx >= qi->qf_listcount) {
-    return FAIL;
+    return (Array)ARRAY_DICT_INIT;
   }
 
   qf_list_T *qfl = qf_get_list(qi, qf_idx);
   if (qf_list_empty(qfl)) {
-    return FAIL;
+    return (Array)ARRAY_DICT_INIT;
   }
 
+  Array list = arena_array(arena, (size_t)qfl->qf_count);
   qfline_T *qfp;
   int i;
   FOR_ALL_QFL_ITEMS(qfl, qfp, i) {
     if (eidx > 0) {
       if (eidx == i) {
-        return get_qfline_items(qfp, list);
+        ADD_C(list, DICT_OBJ(get_qfline_items(qfp, arena)));
+        break;
       }
-    } else if (get_qfline_items(qfp, list) == FAIL) {
-      return FAIL;
+    } else {
+      ADD_C(list, DICT_OBJ(get_qfline_items(qfp, arena)));
     }
   }
 
-  return OK;
+  return list;
 }
 
 /// Flags used by getqflist()/getloclist() to determine which fields to return.
@@ -6219,44 +6205,41 @@ enum {
   QF_GETLIST_ALL = 0xFFF,
 };
 
-/// Parse text from 'di' and return the quickfix list items.
-/// Existing quickfix lists are not modified.
-static int qf_get_list_from_lines(dict_T *what, dictitem_T *di, dict_T *retdict)
-{
-  int status = FAIL;
+/// Number of keys qf_get_properties() can return.
+#define QF_GETLIST_MAXKEYS 13
 
+/// Parse the lines in "lines" and return the quickfix list items in "retdict".
+/// Existing quickfix lists are not modified.
+static int qf_get_list_from_lines(Dict what, Object *lines, Dict *retdict, Arena *arena)
+{
   // Only a List value is supported
-  if (di->di_tv.v_type != VAR_LIST || di->di_tv.vval.v_list == NULL) {
+  if (lines->type != kObjectTypeArray) {
     return FAIL;
   }
 
   char *errorformat = p_efm;
-  dictitem_T *efm_di;
   // If errorformat is supplied then use it, otherwise use the 'efm'
   // option setting
-  if ((efm_di = tv_dict_find(what, S_LEN("efm"))) != NULL) {
-    if (efm_di->di_tv.v_type != VAR_STRING
-        || efm_di->di_tv.vval.v_string == NULL) {
+  Object *efm = api_dict_find(what, "efm");
+  if (efm != NULL) {
+    if (efm->type != kObjectTypeString) {
       return FAIL;
     }
-    errorformat = efm_di->di_tv.vval.v_string;
+    errorformat = efm->data.string.data;
   }
 
-  list_T *l = tv_list_alloc(kListLenMayKnow);
+  Array items = ARRAY_DICT_INIT;
   qf_info_T *const qi = qf_alloc_stack(QFLT_INTERNAL, 1);
 
-  if (qf_init_ext(qi, 0, NULL, NULL, &di->di_tv, errorformat,
-                  true, 0, 0, NULL, NULL) > 0) {
-    get_errorlist(qi, NULL, 0, 0, l);
+  if (qf_init_ext(qi, 0, NULL, NULL, lines, errorformat, true, 0, 0, NULL, NULL) > 0) {
+    items = get_errorlist(qi, NULL, 0, 0, arena);
     qf_free(&qi->qf_lists[0]);
   }
 
   qf_free_lists(qi);
 
-  tv_dict_add_list(retdict, S_LEN("items"), l);
-  status = OK;
-
-  return status;
+  PUT_C(*retdict, "items", ARRAY_OBJ(items));
+  return OK;
 }
 
 /// Return the quickfix/location list window identifier in the current tabpage.
@@ -6277,8 +6260,7 @@ static int qf_winid(qf_info_T *qi)
 /// Returns the number of the buffer displayed in the quickfix/location list
 /// window. If there is no buffer associated with the list or the buffer is
 /// wiped out, then returns 0.
-static int qf_getprop_qfbufnr(const qf_info_T *qi, dict_T *retdict)
-  FUNC_ATTR_NONNULL_ARG(2)
+static int qf_getprop_qfbufnr(const qf_info_T *qi)
 {
   int bufnum = 0;
 
@@ -6286,57 +6268,45 @@ static int qf_getprop_qfbufnr(const qf_info_T *qi, dict_T *retdict)
     bufnum = qi->qf_bufnr;
   }
 
-  return tv_dict_add_nr(retdict, S_LEN("qfbufnr"), bufnum);
+  return bufnum;
 }
 
 /// Convert the keys in 'what' to quickfix list property flags.
-static int qf_getprop_keys2flags(const dict_T *what, bool loclist)
-  FUNC_ATTR_NONNULL_ALL FUNC_ATTR_PURE FUNC_ATTR_WARN_UNUSED_RESULT
+static int qf_getprop_keys2flags(Dict what, bool loclist)
+  FUNC_ATTR_WARN_UNUSED_RESULT
 {
+  static const struct {
+    const char *key;
+    int flag;
+  } keys[] = {
+    { "title", QF_GETLIST_TITLE },
+    { "nr", QF_GETLIST_NR },
+    { "winid", QF_GETLIST_WINID },
+    { "context", QF_GETLIST_CONTEXT },
+    { "id", QF_GETLIST_ID },
+    { "items", QF_GETLIST_ITEMS },
+    { "idx", QF_GETLIST_IDX },
+    { "size", QF_GETLIST_SIZE },
+    { "changedtick", QF_GETLIST_TICK },
+    { "qfbufnr", QF_GETLIST_QFBUFNR },
+    { "quickfixtextfunc", QF_GETLIST_QFTF },
+  };
   int flags = QF_GETLIST_NONE;
 
-  if (tv_dict_find(what, S_LEN("all")) != NULL) {
+  if (api_dict_find(what, "all") != NULL) {
     flags |= QF_GETLIST_ALL;
     if (!loclist) {
       // File window ID is applicable only to location list windows
       flags &= ~QF_GETLIST_FILEWINID;
     }
   }
-  if (tv_dict_find(what, S_LEN("title")) != NULL) {
-    flags |= QF_GETLIST_TITLE;
+  for (size_t i = 0; i < ARRAY_SIZE(keys); i++) {
+    if (api_dict_find(what, keys[i].key) != NULL) {
+      flags |= keys[i].flag;
+    }
   }
-  if (tv_dict_find(what, S_LEN("nr")) != NULL) {
-    flags |= QF_GETLIST_NR;
-  }
-  if (tv_dict_find(what, S_LEN("winid")) != NULL) {
-    flags |= QF_GETLIST_WINID;
-  }
-  if (tv_dict_find(what, S_LEN("context")) != NULL) {
-    flags |= QF_GETLIST_CONTEXT;
-  }
-  if (tv_dict_find(what, S_LEN("id")) != NULL) {
-    flags |= QF_GETLIST_ID;
-  }
-  if (tv_dict_find(what, S_LEN("items")) != NULL) {
-    flags |= QF_GETLIST_ITEMS;
-  }
-  if (tv_dict_find(what, S_LEN("idx")) != NULL) {
-    flags |= QF_GETLIST_IDX;
-  }
-  if (tv_dict_find(what, S_LEN("size")) != NULL) {
-    flags |= QF_GETLIST_SIZE;
-  }
-  if (tv_dict_find(what, S_LEN("changedtick")) != NULL) {
-    flags |= QF_GETLIST_TICK;
-  }
-  if (loclist && tv_dict_find(what, S_LEN("filewinid")) != NULL) {
+  if (loclist && api_dict_find(what, "filewinid") != NULL) {
     flags |= QF_GETLIST_FILEWINID;
-  }
-  if (tv_dict_find(what, S_LEN("qfbufnr")) != NULL) {
-    flags |= QF_GETLIST_QFBUFNR;
-  }
-  if (tv_dict_find(what, S_LEN("quickfixtextfunc")) != NULL) {
-    flags |= QF_GETLIST_QFTF;
   }
 
   return flags;
@@ -6351,22 +6321,21 @@ static int qf_getprop_keys2flags(const dict_T *what, bool loclist)
 /// If 'id' is present then return the index of the quickfix list with that id.
 /// If 'id' is zero then return the quickfix list index specified by 'nr'.
 /// Return -1, if quickfix list is not present or if the stack is empty.
-static int qf_getprop_qfidx(qf_info_T *qi, dict_T *what)
+static int qf_getprop_qfidx(qf_info_T *qi, Dict what)
 {
-  dictitem_T *di = NULL;
-
   int qf_idx = qi->qf_curlist;  // default is the current list
-  if ((di = tv_dict_find(what, S_LEN("nr"))) != NULL) {
+  Object *nr = api_dict_find(what, "nr");
+  if (nr != NULL) {
     // Use the specified quickfix/location list
-    if (di->di_tv.v_type == VAR_NUMBER) {
+    if (nr->type == kObjectTypeInteger) {
       // for zero use the current list
-      if (di->di_tv.vval.v_number != 0) {
-        qf_idx = (int)di->di_tv.vval.v_number - 1;
+      if (nr->data.integer != 0) {
+        qf_idx = (int)nr->data.integer - 1;
         if (qf_idx < 0 || qf_idx >= qi->qf_listcount) {
           qf_idx = INVALID_QFIDX;
         }
       }
-    } else if (di->di_tv.v_type == VAR_STRING && strequal(di->di_tv.vval.v_string, "$")) {
+    } else if (nr->type == kObjectTypeString && strequal(nr->data.string.data, "$")) {
       // Get the last quickfix list number
       qf_idx = qi->qf_listcount - 1;
     } else {
@@ -6374,12 +6343,13 @@ static int qf_getprop_qfidx(qf_info_T *qi, dict_T *what)
     }
   }
 
-  if ((di = tv_dict_find(what, S_LEN("id"))) != NULL) {
+  Object *id = api_dict_find(what, "id");
+  if (id != NULL) {
     // Look for a list with the specified id
-    if (di->di_tv.v_type == VAR_NUMBER) {
+    if (id->type == kObjectTypeInteger) {
       // For zero, use the current list or the list specified by 'nr'
-      if (di->di_tv.vval.v_number != 0) {
-        qf_idx = qf_id2nr(qi, (unsigned)di->di_tv.vval.v_number);
+      if (id->data.integer != 0) {
+        qf_idx = qf_id2nr(qi, (unsigned)id->data.integer);
       }
     } else {
       qf_idx = INVALID_QFIDX;
@@ -6390,62 +6360,50 @@ static int qf_getprop_qfidx(qf_info_T *qi, dict_T *what)
 }
 
 /// Return default values for quickfix list properties in retdict.
-static int qf_getprop_defaults(qf_info_T *qi, int flags, int locstack, dict_T *retdict)
+static void qf_getprop_defaults(qf_info_T *qi, int flags, int locstack, Dict *retdict)
 {
-  int status = OK;
-
   if (flags & QF_GETLIST_TITLE) {
-    status = tv_dict_add_str_len(retdict, S_LEN("title"), "", 0);
+    PUT_C(*retdict, "title", STRING_OBJ(STATIC_CSTR_AS_STRING("")));
   }
-  if ((status == OK) && (flags & QF_GETLIST_ITEMS)) {
-    list_T *l = tv_list_alloc(kListLenMayKnow);
-    status = tv_dict_add_list(retdict, S_LEN("items"), l);
+  if (flags & QF_GETLIST_ITEMS) {
+    PUT_C(*retdict, "items", ARRAY_OBJ((Array)ARRAY_DICT_INIT));
   }
-  if ((status == OK) && (flags & QF_GETLIST_NR)) {
-    status = tv_dict_add_nr(retdict, S_LEN("nr"), 0);
+  if (flags & QF_GETLIST_NR) {
+    PUT_C(*retdict, "nr", INTEGER_OBJ(0));
   }
-  if ((status == OK) && (flags & QF_GETLIST_WINID)) {
-    status = tv_dict_add_nr(retdict, S_LEN("winid"), qf_winid(qi));
+  if (flags & QF_GETLIST_WINID) {
+    PUT_C(*retdict, "winid", INTEGER_OBJ(qf_winid(qi)));
   }
-  if ((status == OK) && (flags & QF_GETLIST_CONTEXT)) {
-    status = tv_dict_add_str_len(retdict, S_LEN("context"), "", 0);
+  if (flags & QF_GETLIST_CONTEXT) {
+    PUT_C(*retdict, "context", STRING_OBJ(STATIC_CSTR_AS_STRING("")));
   }
-  if ((status == OK) && (flags & QF_GETLIST_ID)) {
-    status = tv_dict_add_nr(retdict, S_LEN("id"), 0);
+  if (flags & QF_GETLIST_ID) {
+    PUT_C(*retdict, "id", INTEGER_OBJ(0));
   }
-  if ((status == OK) && (flags & QF_GETLIST_IDX)) {
-    status = tv_dict_add_nr(retdict, S_LEN("idx"), 0);
+  if (flags & QF_GETLIST_IDX) {
+    PUT_C(*retdict, "idx", INTEGER_OBJ(0));
   }
-  if ((status == OK) && (flags & QF_GETLIST_SIZE)) {
-    status = tv_dict_add_nr(retdict, S_LEN("size"), 0);
+  if (flags & QF_GETLIST_SIZE) {
+    PUT_C(*retdict, "size", INTEGER_OBJ(0));
   }
-  if ((status == OK) && (flags & QF_GETLIST_TICK)) {
-    status = tv_dict_add_nr(retdict, S_LEN("changedtick"), 0);
+  if (flags & QF_GETLIST_TICK) {
+    PUT_C(*retdict, "changedtick", INTEGER_OBJ(0));
   }
-  if ((status == OK) && locstack && (flags & QF_GETLIST_FILEWINID)) {
-    status = tv_dict_add_nr(retdict, S_LEN("filewinid"), 0);
+  if (locstack && (flags & QF_GETLIST_FILEWINID)) {
+    PUT_C(*retdict, "filewinid", INTEGER_OBJ(0));
   }
-  if ((status == OK) && (flags & QF_GETLIST_QFBUFNR)) {
-    status = qf_getprop_qfbufnr(qi, retdict);
+  if (flags & QF_GETLIST_QFBUFNR) {
+    PUT_C(*retdict, "qfbufnr", INTEGER_OBJ(qf_getprop_qfbufnr(qi)));
   }
-  if ((status == OK) && (flags & QF_GETLIST_QFTF)) {
-    status = tv_dict_add_str_len(retdict, S_LEN("quickfixtextfunc"), "", 0);
+  if (flags & QF_GETLIST_QFTF) {
+    PUT_C(*retdict, "quickfixtextfunc", STRING_OBJ(STATIC_CSTR_AS_STRING("")));
   }
-
-  return status;
-}
-
-/// Return the quickfix list title as 'title' in retdict
-static int qf_getprop_title(qf_list_T *qfl, dict_T *retdict)
-{
-  return tv_dict_add_str(retdict, S_LEN("title"), qfl->qf_title);
 }
 
 // Returns the identifier of the window used to display files from a location
 // list.  If there is no associated window, then returns 0. Useful only when
 // called from a location list window.
-static int qf_getprop_filewinid(const win_T *wp, const qf_info_T *qi, dict_T *retdict)
-  FUNC_ATTR_NONNULL_ARG(3)
+static handle_T qf_getprop_filewinid(const win_T *wp, const qf_info_T *qi)
 {
   handle_T winid = 0;
 
@@ -6456,42 +6414,12 @@ static int qf_getprop_filewinid(const win_T *wp, const qf_info_T *qi, dict_T *re
     }
   }
 
-  return tv_dict_add_nr(retdict, S_LEN("filewinid"), winid);
+  return winid;
 }
 
-/// Return the quickfix list items/entries as 'items' in retdict.
-/// If eidx is not 0, then return the item at the specified index.
-static int qf_getprop_items(qf_info_T *qi, int qf_idx, int eidx, dict_T *retdict)
-{
-  list_T *l = tv_list_alloc(kListLenMayKnow);
-  get_errorlist(qi, NULL, qf_idx, eidx, l);
-  tv_dict_add_list(retdict, S_LEN("items"), l);
-
-  return OK;
-}
-
-/// Return the quickfix list context (if any) as 'context' in retdict.
-static int qf_getprop_ctx(qf_list_T *qfl, dict_T *retdict)
-{
-  int status;
-
-  if (qfl->qf_ctx != NULL) {
-    dictitem_T *di = tv_dict_item_alloc_len(S_LEN("context"));
-    tv_copy(qfl->qf_ctx, &di->di_tv);
-    status = tv_dict_add(retdict, di);
-    if (status == FAIL) {
-      tv_dict_item_free(di);
-    }
-  } else {
-    status = tv_dict_add_str_len(retdict, S_LEN("context"), "", 0);
-  }
-
-  return status;
-}
-
-/// Return the current quickfix list index as 'idx' in retdict.
+/// Return the current quickfix list index.
 /// If a specific entry index (eidx) is supplied, then use that.
-static int qf_getprop_idx(qf_list_T *qfl, int eidx, dict_T *retdict)
+static int qf_getprop_idx(qf_list_T *qfl, int eidx)
 {
   if (eidx == 0) {
     eidx = qfl->qf_index;
@@ -6500,42 +6428,22 @@ static int qf_getprop_idx(qf_list_T *qfl, int eidx, dict_T *retdict)
       eidx = 0;
     }
   }
-  return tv_dict_add_nr(retdict, S_LEN("idx"), eidx);
+  return eidx;
 }
 
-/// Return the 'quickfixtextfunc' function of a quickfix/location list
-/// @return OK or FAIL
-static int qf_getprop_qftf(qf_list_T *qfl, dict_T *retdict)
-  FUNC_ATTR_NONNULL_ALL
-{
-  int status;
-
-  if (qfl->qf_qftf_cb.type != kCallbackNone) {
-    typval_T tv;
-
-    callback_put(&qfl->qf_qftf_cb, &tv);
-    status = tv_dict_add_tv(retdict, S_LEN("quickfixtextfunc"), &tv);
-    tv_clear(&tv);
-  } else {
-    status = tv_dict_add_str_len(retdict, S_LEN("quickfixtextfunc"), "", 0);
-  }
-
-  return status;
-}
-
-/// Return quickfix/location list details (title) as a dictionary.
-/// 'what' contains the details to return. If 'list_idx' is -1,
-/// then current list is used. Otherwise the specified list is used.
-static int qf_get_properties(win_T *wp, dict_T *what, dict_T *retdict)
+/// Return quickfix/location list details (title) in "retdict", which needs room for
+/// QF_GETLIST_MAXKEYS entries. Values are allocated in "arena" or borrowed from the list.
+/// 'what' contains the details to return.
+/// The 'quickfixtextfunc' is returned as NIL with "*qftf" set to it: the caller converts it.
+static int qf_get_properties(win_T *wp, Dict what, Dict *retdict, Arena *arena, Callback **qftf)
 {
   qf_info_T *qi = ql_info;
   assert(qi != NULL);
-  dictitem_T *di = NULL;
-  int status = OK;
   int qf_idx = INVALID_QFIDX;
 
-  if ((di = tv_dict_find(what, S_LEN("lines"))) != NULL) {
-    return qf_get_list_from_lines(what, di, retdict);
+  Object *lines = api_dict_find(what, "lines");
+  if (lines != NULL) {
+    return qf_get_list_from_lines(what, lines, retdict, arena);
   }
 
   if (wp != NULL) {
@@ -6550,65 +6458,71 @@ static int qf_get_properties(win_T *wp, dict_T *what, dict_T *retdict)
 
   // List is not present or is empty
   if (qf_stack_empty(qi) || qf_idx == INVALID_QFIDX) {
-    return qf_getprop_defaults(qi, flags, wp != NULL, retdict);
+    qf_getprop_defaults(qi, flags, wp != NULL, retdict);
+    return OK;
   }
 
   qf_list_T *qfl = qf_get_list(qi, qf_idx);
   int eidx = 0;
 
   // If an entry index is specified, use that
-  if ((di = tv_dict_find(what, S_LEN("idx"))) != NULL) {
-    if (di->di_tv.v_type != VAR_NUMBER) {
+  Object *idx = api_dict_find(what, "idx");
+  if (idx != NULL) {
+    if (idx->type != kObjectTypeInteger) {
       return FAIL;
     }
-    eidx = (int)di->di_tv.vval.v_number;
+    eidx = (int)idx->data.integer;
   }
 
   if (flags & QF_GETLIST_TITLE) {
-    status = qf_getprop_title(qfl, retdict);
+    PUT_C(*retdict, "title", CSTR_AS_OBJ(qfl->qf_title == NULL ? "" : qfl->qf_title));
   }
-  if ((status == OK) && (flags & QF_GETLIST_NR)) {
-    status = tv_dict_add_nr(retdict, S_LEN("nr"), qf_idx + 1);
+  if (flags & QF_GETLIST_NR) {
+    PUT_C(*retdict, "nr", INTEGER_OBJ(qf_idx + 1));
   }
-  if ((status == OK) && (flags & QF_GETLIST_WINID)) {
-    status = tv_dict_add_nr(retdict, S_LEN("winid"), qf_winid(qi));
+  if (flags & QF_GETLIST_WINID) {
+    PUT_C(*retdict, "winid", INTEGER_OBJ(qf_winid(qi)));
   }
-  if ((status == OK) && (flags & QF_GETLIST_ITEMS)) {
-    status = qf_getprop_items(qi, qf_idx, eidx, retdict);
+  if (flags & QF_GETLIST_ITEMS) {
+    PUT_C(*retdict, "items", ARRAY_OBJ(get_errorlist(qi, NULL, qf_idx, eidx, arena)));
   }
-  if ((status == OK) && (flags & QF_GETLIST_CONTEXT)) {
-    status = qf_getprop_ctx(qfl, retdict);
+  if (flags & QF_GETLIST_CONTEXT) {
+    PUT_C(*retdict, "context", qfl->qf_ctx != NULL ? *qfl->qf_ctx
+                                                   : STRING_OBJ(STATIC_CSTR_AS_STRING("")));
   }
-  if ((status == OK) && (flags & QF_GETLIST_ID)) {
-    status = tv_dict_add_nr(retdict, S_LEN("id"), qfl->qf_id);
+  if (flags & QF_GETLIST_ID) {
+    PUT_C(*retdict, "id", INTEGER_OBJ(qfl->qf_id));
   }
-  if ((status == OK) && (flags & QF_GETLIST_IDX)) {
-    status = qf_getprop_idx(qfl, eidx, retdict);
+  if (flags & QF_GETLIST_IDX) {
+    PUT_C(*retdict, "idx", INTEGER_OBJ(qf_getprop_idx(qfl, eidx)));
   }
-  if ((status == OK) && (flags & QF_GETLIST_SIZE)) {
-    status = tv_dict_add_nr(retdict, S_LEN("size"),
-                            qfl->qf_count);
+  if (flags & QF_GETLIST_SIZE) {
+    PUT_C(*retdict, "size", INTEGER_OBJ(qfl->qf_count));
   }
-  if ((status == OK) && (flags & QF_GETLIST_TICK)) {
-    status = tv_dict_add_nr(retdict, S_LEN("changedtick"),
-                            qfl->qf_changedtick);
+  if (flags & QF_GETLIST_TICK) {
+    PUT_C(*retdict, "changedtick", INTEGER_OBJ(qfl->qf_changedtick));
   }
-  if ((status == OK) && (wp != NULL) && (flags & QF_GETLIST_FILEWINID)) {
-    status = qf_getprop_filewinid(wp, qi, retdict);
+  if ((wp != NULL) && (flags & QF_GETLIST_FILEWINID)) {
+    PUT_C(*retdict, "filewinid", INTEGER_OBJ(qf_getprop_filewinid(wp, qi)));
   }
-  if ((status == OK) && (flags & QF_GETLIST_QFBUFNR)) {
-    status = qf_getprop_qfbufnr(qi, retdict);
+  if (flags & QF_GETLIST_QFBUFNR) {
+    PUT_C(*retdict, "qfbufnr", INTEGER_OBJ(qf_getprop_qfbufnr(qi)));
   }
-  if ((status == OK) && (flags & QF_GETLIST_QFTF)) {
-    status = qf_getprop_qftf(qfl, retdict);
+  if (flags & QF_GETLIST_QFTF) {
+    if (qfl->qf_qftf_cb.type != kCallbackNone) {
+      PUT_C(*retdict, "quickfixtextfunc", NIL);
+      *qftf = &qfl->qf_qftf_cb;
+    } else {
+      PUT_C(*retdict, "quickfixtextfunc", STRING_OBJ(STATIC_CSTR_AS_STRING("")));
+    }
   }
 
-  return status;
+  return OK;
 }
 
 /// Set the 'quickfixtextfunc' in the specified quickfix/location list
 /// @return OK or FAIL
-static int qf_setprop_qftf(qf_list_T *qfl, dictitem_T *di)
+static int qf_setprop_qftf(qf_list_T *qfl, Object *value)
   FUNC_ATTR_NONNULL_ALL
 {
   Callback cb;
@@ -6618,16 +6532,19 @@ static int qf_setprop_qftf(qf_list_T *qfl, dictitem_T *di)
   }
 
   callback_free(&qfl->qf_qftf_cb);
-  if (callback_from_typval(&cb, &di->di_tv)) {
+  typval_T tv;
+  object_to_vim(*value, &tv, NULL);
+  if (callback_from_typval(&cb, &tv)) {
     qfl->qf_qftf_cb = cb;
   }
+  tv_clear(&tv);
   return OK;
 }
 
 /// Add a new quickfix entry to list at 'qf_idx' in the stack 'qi' from the
 /// items in the dict 'd'. If it is a valid error entry, then set 'valid_entry'
 /// to true.
-static int qf_add_entry_from_dict(qf_list_T *qfl, dict_T *d, bool first_entry, bool *valid_entry)
+static int qf_add_entry_from_dict(qf_list_T *qfl, Dict d, bool first_entry, bool *valid_entry)
   FUNC_ATTR_NONNULL_ALL
 {
   static bool did_bufnr_emsg;
@@ -6636,23 +6553,23 @@ static int qf_add_entry_from_dict(qf_list_T *qfl, dict_T *d, bool first_entry, b
     did_bufnr_emsg = false;
   }
 
-  char *const filename = tv_dict_get_string(d, "filename", true);
-  char *const module = tv_dict_get_string(d, "module", true);
-  int bufnum = (int)tv_dict_get_number(d, "bufnr");
-  const linenr_T lnum = (linenr_T)tv_dict_get_number(d, "lnum");
-  const linenr_T end_lnum = (linenr_T)tv_dict_get_number(d, "end_lnum");
-  const int col = (int)tv_dict_get_number(d, "col");
-  const int end_col = (int)tv_dict_get_number(d, "end_col");
-  const char vcol = (char)tv_dict_get_number(d, "vcol");
-  const int nr = (int)tv_dict_get_number(d, "nr");
-  const char *const type = tv_dict_get_string(d, "type", false);
-  char *const pattern = tv_dict_get_string(d, "pattern", true);
-  char *text = tv_dict_get_string(d, "text", true);
+#define QF_GET(key) (api_dict_find(d, key) != NULL ? *api_dict_find(d, key) : NIL)
+  char *const filename = api_object_strdup(QF_GET("filename"));
+  char *const module = api_object_strdup(QF_GET("module"));
+  int bufnum = (int)api_object_num(QF_GET("bufnr"));
+  const linenr_T lnum = (linenr_T)api_object_num(QF_GET("lnum"));
+  const linenr_T end_lnum = (linenr_T)api_object_num(QF_GET("end_lnum"));
+  const int col = (int)api_object_num(QF_GET("col"));
+  const int end_col = (int)api_object_num(QF_GET("end_col"));
+  const char vcol = (char)api_object_num(QF_GET("vcol"));
+  const int nr = (int)api_object_num(QF_GET("nr"));
+  char *const type = api_object_strdup(QF_GET("type"));
+  char *const pattern = api_object_strdup(QF_GET("pattern"));
+  char *text = api_object_strdup(QF_GET("text"));
   if (text == NULL) {
     text = xcalloc(1, 1);
   }
-  typval_T user_data = { .v_type = VAR_UNKNOWN };
-  tv_dict_get_tv(d, "user_data", &user_data);
+  Object *user_data = api_dict_find(d, "user_data");
 
   bool valid = true;
   if ((filename == NULL && bufnum == 0)
@@ -6672,9 +6589,10 @@ static int qf_add_entry_from_dict(qf_list_T *qfl, dict_T *d, bool first_entry, b
   }
 
   // If the 'valid' field is present it overrules the detected value.
-  if (tv_dict_find(d, "valid", -1) != NULL) {
-    valid = tv_dict_get_bool(d, "valid", false);
+  if (api_dict_find(d, "valid") != NULL) {
+    valid = api_object_num(QF_GET("valid")) != 0;
   }
+#undef QF_GET
 
   const int status = qf_add_entry(qfl,
                                   NULL,      // dir
@@ -6690,14 +6608,14 @@ static int qf_add_entry_from_dict(qf_list_T *qfl, dict_T *d, bool first_entry, b
                                   pattern,   // search pattern
                                   nr,
                                   type == NULL ? NUL : *type,
-                                  &user_data,
+                                  user_data,
                                   valid);
 
   xfree(filename);
   xfree(module);
+  xfree(type);
   xfree(pattern);
   xfree(text);
-  tv_clear(&user_data);
 
   if (valid) {
     *valid_entry = true;
@@ -6766,7 +6684,7 @@ static bool entry_is_closer_to_target(qfline_T *entry, qfline_T *other_entry, in
 
 /// Add list of entries to quickfix/location list. Each list entry is
 /// a dictionary with item information.
-static int qf_add_entries(qf_info_T *qi, int qf_idx, list_T *list, char *title, int action)
+static int qf_add_entries(qf_info_T *qi, int qf_idx, Array list, char *title, int action)
 {
   qf_list_T *qfl = qf_get_list(qi, qf_idx);
   qfline_T *old_last = NULL;
@@ -6815,17 +6733,12 @@ static int qf_add_entries(qf_info_T *qi, int qf_idx, list_T *list, char *title, 
   qfline_T *entry_to_select = NULL;
   int entry_to_select_index = 0;
 
-  TV_LIST_ITER_CONST(list, li, {
-    if (TV_LIST_ITEM_TV(li)->v_type != VAR_DICT) {
+  for (size_t li = 0; li < list.size; li++) {
+    if (list.items[li].type != kObjectTypeDict) {
       continue;  // Skip non-dict items.
     }
 
-    dict_T *const d = TV_LIST_ITEM_TV(li)->vval.v_dict;
-    if (d == NULL) {
-      continue;
-    }
-
-    retval = qf_add_entry_from_dict(qfl, d, li == tv_list_first(list), &valid_entry);
+    retval = qf_add_entry_from_dict(qfl, list.items[li].data.dict, li == 0, &valid_entry);
     if (retval == QF_FAIL) {
       break;
     }
@@ -6839,7 +6752,7 @@ static int qf_add_entries(qf_info_T *qi, int qf_idx, list_T *list, char *title, 
       entry_to_select = entry;
       entry_to_select_index = qfl->qf_count;
     }
-  });
+  }
 
   // Check if any valid error entries are added to the list.
   if (valid_entry) {
@@ -6861,18 +6774,18 @@ static int qf_add_entries(qf_info_T *qi, int qf_idx, list_T *list, char *title, 
 }
 
 /// Get the quickfix list index from 'nr' or 'id'
-static int qf_setprop_get_qfidx(const qf_info_T *qi, const dict_T *what, int action, bool *newlist)
+static int qf_setprop_get_qfidx(const qf_info_T *qi, Dict what, int action, bool *newlist)
   FUNC_ATTR_NONNULL_ALL
 {
-  dictitem_T *di;
   int qf_idx = qi->qf_curlist;  // default is the current list
 
-  if ((di = tv_dict_find(what, S_LEN("nr"))) != NULL) {
+  Object *nr = api_dict_find(what, "nr");
+  if (nr != NULL) {
     // Use the specified quickfix/location list
-    if (di->di_tv.v_type == VAR_NUMBER) {
+    if (nr->type == kObjectTypeInteger) {
       // for zero use the current list
-      if (di->di_tv.vval.v_number != 0) {
-        qf_idx = (int)di->di_tv.vval.v_number - 1;
+      if (nr->data.integer != 0) {
+        qf_idx = (int)nr->data.integer - 1;
       }
 
       if ((action == ' ' || action == 'a') && qf_idx == qi->qf_listcount) {
@@ -6886,7 +6799,7 @@ static int qf_setprop_get_qfidx(const qf_info_T *qi, const dict_T *what, int act
       } else if (action != ' ') {
         *newlist = false;  // use the specified list
       }
-    } else if (di->di_tv.v_type == VAR_STRING && strequal(di->di_tv.vval.v_string, "$")) {
+    } else if (nr->type == kObjectTypeString && strequal(nr->data.string.data, "$")) {
       if (!qf_stack_empty(qi)) {
         qf_idx = qi->qf_listcount - 1;
       } else if (*newlist) {
@@ -6899,28 +6812,29 @@ static int qf_setprop_get_qfidx(const qf_info_T *qi, const dict_T *what, int act
     }
   }
 
-  if (!*newlist && (di = tv_dict_find(what, S_LEN("id"))) != NULL) {
+  Object *id = api_dict_find(what, "id");
+  if (!*newlist && id != NULL) {
     // Use the quickfix/location list with the specified id
-    if (di->di_tv.v_type != VAR_NUMBER) {
+    if (id->type != kObjectTypeInteger) {
       return INVALID_QFIDX;
     }
-    return qf_id2nr(qi, (unsigned)di->di_tv.vval.v_number);
+    return qf_id2nr(qi, (unsigned)id->data.integer);
   }
 
   return qf_idx;
 }
 
 // Set the quickfix list title.
-static int qf_setprop_title(qf_info_T *qi, int qf_idx, const dict_T *what, const dictitem_T *di)
+static int qf_setprop_title(qf_info_T *qi, int qf_idx, Object *title)
   FUNC_ATTR_NONNULL_ALL
 {
   qf_list_T *qfl = qf_get_list(qi, qf_idx);
-  if (di->di_tv.v_type != VAR_STRING) {
+  if (title->type != kObjectTypeString) {
     return FAIL;
   }
 
   xfree(qfl->qf_title);
-  qfl->qf_title = tv_dict_get_string(what, "title", true);
+  qfl->qf_title = api_object_strdup(*title);
   if (qf_idx == qi->qf_curlist) {
     qf_update_win_titlevar(qi);
   }
@@ -6929,15 +6843,15 @@ static int qf_setprop_title(qf_info_T *qi, int qf_idx, const dict_T *what, const
 }
 
 // Set quickfix list items/entries.
-static int qf_setprop_items(qf_info_T *qi, int qf_idx, dictitem_T *di, int action)
+static int qf_setprop_items(qf_info_T *qi, int qf_idx, Object *items, int action)
   FUNC_ATTR_NONNULL_ALL
 {
-  if (di->di_tv.v_type != VAR_LIST) {
+  if (items->type != kObjectTypeArray) {
     return FAIL;
   }
 
   char *title_save = xstrdup(qi->qf_lists[qf_idx].qf_title);
-  const int retval = qf_add_entries(qi, qf_idx, di->di_tv.vval.v_list, title_save,
+  const int retval = qf_add_entries(qi, qf_idx, items->data.array, title_save,
                                     action == ' ' ? 'a' : action);
   xfree(title_save);
 
@@ -6945,33 +6859,31 @@ static int qf_setprop_items(qf_info_T *qi, int qf_idx, dictitem_T *di, int actio
 }
 
 // Set quickfix list items/entries from a list of lines.
-static int qf_setprop_items_from_lines(qf_info_T *qi, int qf_idx, const dict_T *what,
-                                       dictitem_T *di, int action)
+static int qf_setprop_items_from_lines(qf_info_T *qi, int qf_idx, Dict what, Object *lines,
+                                       int action)
   FUNC_ATTR_NONNULL_ALL
 {
   char *errorformat = p_efm;
-  dictitem_T *efm_di;
   int retval = FAIL;
 
   // Use the user supplied errorformat settings (if present)
-  if ((efm_di = tv_dict_find(what, S_LEN("efm"))) != NULL) {
-    if (efm_di->di_tv.v_type != VAR_STRING
-        || efm_di->di_tv.vval.v_string == NULL) {
+  Object *efm = api_dict_find(what, "efm");
+  if (efm != NULL) {
+    if (efm->type != kObjectTypeString) {
       return FAIL;
     }
-    errorformat = efm_di->di_tv.vval.v_string;
+    errorformat = efm->data.string.data;
   }
 
   // Only a List value is supported
-  if (di->di_tv.v_type != VAR_LIST || di->di_tv.vval.v_list == NULL) {
+  if (lines->type != kObjectTypeArray) {
     return FAIL;
   }
 
   if (action == 'r' || action == 'u') {
     qf_free_items(&qi->qf_lists[qf_idx]);
   }
-  if (qf_init_ext(qi, qf_idx, NULL, NULL, &di->di_tv, errorformat,
-                  false, 0, 0, NULL, NULL) >= 0) {
+  if (qf_init_ext(qi, qf_idx, NULL, NULL, lines, errorformat, false, 0, 0, NULL, NULL) >= 0) {
     retval = OK;
   }
 
@@ -6979,35 +6891,31 @@ static int qf_setprop_items_from_lines(qf_info_T *qi, int qf_idx, const dict_T *
 }
 
 // Set quickfix list context.
-static int qf_setprop_context(qf_list_T *qfl, dictitem_T *di)
+static int qf_setprop_context(qf_list_T *qfl, Object *ctx)
   FUNC_ATTR_NONNULL_ALL
 {
-  tv_free(qfl->qf_ctx);
-  typval_T *ctx = xcalloc(1, sizeof(typval_T));
-  tv_copy(&di->di_tv, ctx);
-  qfl->qf_ctx = ctx;
+  qf_free_ctx(qfl);
+  qfl->qf_ctx = xmalloc(sizeof(*qfl->qf_ctx));
+  *qfl->qf_ctx = copy_object(*ctx, NULL);
 
   return OK;
 }
 
 // Set the current index in the specified quickfix list
-static int qf_setprop_curidx(qf_info_T *qi, qf_list_T *qfl, const dictitem_T *di)
+static int qf_setprop_curidx(qf_info_T *qi, qf_list_T *qfl, Object *idx)
   FUNC_ATTR_NONNULL_ALL
 {
   int newidx;
 
   // If the specified index is '$', then use the last entry
-  if (di->di_tv.v_type == VAR_STRING
-      && di->di_tv.vval.v_string != NULL
-      && strcmp(di->di_tv.vval.v_string, "$") == 0) {
+  if (idx->type == kObjectTypeString && strequal(idx->data.string.data, "$")) {
     newidx = qfl->qf_count;
-  } else {
+  } else if (idx->type == kObjectTypeInteger || idx->type == kObjectTypeBoolean
+             || idx->type == kObjectTypeString) {
     // Otherwise use the specified index
-    bool denote = false;
-    newidx = (int)tv_get_number_chk(&di->di_tv, &denote);
-    if (denote) {
-      return FAIL;
-    }
+    newidx = (int)api_object_num(*idx);
+  } else {
+    return FAIL;
   }
 
   if (newidx < 1) {  // sanity check
@@ -7033,7 +6941,7 @@ static int qf_setprop_curidx(qf_info_T *qi, qf_list_T *qfl, const dictitem_T *di
 /// Set quickfix/location list properties (title, items, context).
 /// Also used to add items from parsing a list of lines.
 /// Used by the setqflist() and setloclist() Vim script functions.
-static int qf_set_properties(qf_info_T *qi, const dict_T *what, int action, char *title)
+static int qf_set_properties(qf_info_T *qi, Dict what, int action, char *title)
   FUNC_ATTR_NONNULL_ALL
 {
   bool newlist = action == ' ' || qf_stack_empty(qi);
@@ -7049,25 +6957,25 @@ static int qf_set_properties(qf_info_T *qi, const dict_T *what, int action, char
   }
 
   qf_list_T *qfl = qf_get_list(qi, qf_idx);
-  dictitem_T *di;
+  Object *v;
   int retval = FAIL;
-  if ((di = tv_dict_find(what, S_LEN("title"))) != NULL) {
-    retval = qf_setprop_title(qi, qf_idx, what, di);
+  if ((v = api_dict_find(what, "title")) != NULL) {
+    retval = qf_setprop_title(qi, qf_idx, v);
   }
-  if ((di = tv_dict_find(what, S_LEN("items"))) != NULL) {
-    retval = qf_setprop_items(qi, qf_idx, di, action);
+  if ((v = api_dict_find(what, "items")) != NULL) {
+    retval = qf_setprop_items(qi, qf_idx, v, action);
   }
-  if ((di = tv_dict_find(what, S_LEN("lines"))) != NULL) {
-    retval = qf_setprop_items_from_lines(qi, qf_idx, what, di, action);
+  if ((v = api_dict_find(what, "lines")) != NULL) {
+    retval = qf_setprop_items_from_lines(qi, qf_idx, what, v, action);
   }
-  if ((di = tv_dict_find(what, S_LEN("context"))) != NULL) {
-    retval = qf_setprop_context(qfl, di);
+  if ((v = api_dict_find(what, "context")) != NULL) {
+    retval = qf_setprop_context(qfl, v);
   }
-  if ((di = tv_dict_find(what, S_LEN("idx"))) != NULL) {
-    retval = qf_setprop_curidx(qi, qfl, di);
+  if ((v = api_dict_find(what, "idx")) != NULL) {
+    retval = qf_setprop_curidx(qi, qfl, v);
   }
-  if ((di = tv_dict_find(what, S_LEN("quickfixtextfunc"))) != NULL) {
-    retval = qf_setprop_qftf(qfl, di);
+  if ((v = api_dict_find(what, "quickfixtextfunc")) != NULL) {
+    retval = qf_setprop_qftf(qfl, v);
   }
 
   if (newlist || retval == OK) {
@@ -7129,7 +7037,7 @@ static void qf_free_stack(win_T *wp, qf_info_T *qi)
 /// "action" is 'a' for add, 'r' for replace, 'u' for update.  Otherwise
 /// create a new list.
 /// When "what" is not NULL then only set some properties.
-int set_errorlist(win_T *wp, list_T *list, int action, char *title, dict_T *what)
+int set_errorlist(win_T *wp, Array list, int action, char *title, Dict *what)
 {
   qf_info_T *qi;
   if (wp != NULL) {
@@ -7146,7 +7054,7 @@ int set_errorlist(win_T *wp, list_T *list, int action, char *title, dict_T *what
   }
 
   // A dict argument cannot be specified with a non-empty list argument
-  if (list != NULL && tv_list_len(list) != 0 && what != NULL) {
+  if (list.size != 0 && what != NULL) {
     semsg(_(e_invarg2), _("cannot have both a list and a \"what\" argument"));
     return FAIL;
   }
@@ -7155,7 +7063,7 @@ int set_errorlist(win_T *wp, list_T *list, int action, char *title, dict_T *what
 
   int retval = OK;
   if (what != NULL) {
-    retval = qf_set_properties(qi, what, action, title);
+    retval = qf_set_properties(qi, *what, action, title);
   } else {
     retval = qf_add_entries(qi, qi->qf_curlist, list, title, action);
     if (retval == OK) {
@@ -7168,40 +7076,12 @@ int set_errorlist(win_T *wp, list_T *list, int action, char *title, dict_T *what
   return retval;
 }
 
-static bool mark_quickfix_user_data(qf_info_T *qi, int64_t copyID)
-{
-  bool abort = false;
-  for (int i = 0; i < qi->qf_maxcount && !abort; i++) {
-    qf_list_T *qfl = &qi->qf_lists[i];
-    if (!qfl->qf_has_user_data) {
-      continue;
-    }
-    qfline_T *qfp;
-    int j;
-    FOR_ALL_QFL_ITEMS(qfl, qfp, j) {
-      typval_T *user_data = &qfp->qf_user_data;
-      if (user_data != NULL && user_data->v_type != VAR_NUMBER
-          && user_data->v_type != VAR_STRING && user_data->v_type != VAR_FLOAT) {
-        abort = abort || set_ref_in_item(user_data, copyID, NULL, NULL);
-      }
-    }
-  }
-  return abort;
-}
-
-/// Mark the quickfix context and callback function as in use for all the lists
-/// in a quickfix stack.
+/// Mark the 'quickfixtextfunc' callback as in use for all the lists in a quickfix stack.
 static bool mark_quickfix_ctx(qf_info_T *qi, int64_t copyID)
 {
   bool abort = false;
 
   for (int i = 0; i < qi->qf_maxcount && !abort; i++) {
-    typval_T *ctx = qi->qf_lists[i].qf_ctx;
-    if (ctx != NULL && ctx->v_type != VAR_NUMBER
-        && ctx->v_type != VAR_STRING && ctx->v_type != VAR_FLOAT) {
-      abort = set_ref_in_item(ctx, copyID, NULL, NULL);
-    }
-
     Callback *cb = &qi->qf_lists[i].qf_qftf_cb;
     abort = abort || set_ref_in_callback(cb, copyID, NULL, NULL);
   }
@@ -7215,15 +7095,13 @@ bool set_ref_in_quickfix(int64_t copyID)
 {
   assert(ql_info != NULL);
   if (mark_quickfix_ctx(ql_info, copyID)
-      || mark_quickfix_user_data(ql_info, copyID)
       || set_ref_in_callback(&p_qftf, copyID, NULL, NULL)) {
     return true;
   }
 
   FOR_ALL_TAB_WINDOWS(tp, win) {
     if (win->w_llist != NULL) {
-      if (mark_quickfix_ctx(win->w_llist, copyID)
-          || mark_quickfix_user_data(win->w_llist, copyID)) {
+      if (mark_quickfix_ctx(win->w_llist, copyID)) {
         return true;
       }
     }
@@ -7232,8 +7110,7 @@ bool set_ref_in_quickfix(int64_t copyID)
       // In a location list window and none of the other windows is
       // referring to this location list. Mark the location list
       // context as still in use.
-      if (mark_quickfix_ctx(win->w_llist_ref, copyID)
-          || mark_quickfix_user_data(win->w_llist_ref, copyID)) {
+      if (mark_quickfix_ctx(win->w_llist_ref, copyID)) {
         return true;
       }
     }
@@ -7406,17 +7283,16 @@ static int trigger_cexpr_autocmd(int cmdidx)
   return OK;
 }
 
-int cexpr_core(const exarg_T *eap, typval_T *tv)
+static int cexpr_core(const exarg_T *eap, Object *lines)
   FUNC_ATTR_NONNULL_ALL
 {
   win_T *wp = NULL;
   qf_info_T *qi = qf_cmd_get_or_alloc_stack(eap, &wp);
 
-  if ((tv->v_type == VAR_STRING && tv->vval.v_string != NULL)
-      || tv->v_type == VAR_LIST) {
+  if (lines->type == kObjectTypeString || lines->type == kObjectTypeArray) {
     char *au_name = cexpr_get_auname(eap->cmdidx);
     incr_quickfix_busy();
-    int res = qf_init_ext(qi, qi->qf_curlist, NULL, NULL, tv, p_efm,
+    int res = qf_init_ext(qi, qi->qf_curlist, NULL, NULL, lines, p_efm,
                           (eap->cmdidx != CMD_caddexpr
                            && eap->cmdidx != CMD_laddexpr),
                           0, 0,
@@ -7466,8 +7342,10 @@ void ex_cexpr(exarg_T *eap)
     return;
   }
 
-  (void)cexpr_core(eap, tv);
+  Object lines = vim_to_object(tv, NULL, false);
   tv_free(tv);
+  (void)cexpr_core(eap, &lines);
+  api_free_object(lines);
 }
 
 // Get the location list for ":lhelpgrep"
@@ -7711,25 +7589,33 @@ void free_quickfix(void)
 
 static void get_qf_loc_list(bool is_qf, win_T *wp, typval_T *what_arg, typval_T *rettv)
 {
+  Arena arena = ARENA_EMPTY;
   if (what_arg->v_type == VAR_UNKNOWN) {
-    tv_list_alloc_ret(rettv, kListLenMayKnow);
+    Array list = ARRAY_DICT_INIT;
     if (is_qf || wp != NULL) {
-      get_errorlist(NULL, wp, -1, 0, rettv->vval.v_list);
+      list = get_errorlist(NULL, wp, -1, 0, &arena);
     }
-  } else {
+    object_to_vim(ARRAY_OBJ(list), rettv, NULL);
+  } else if (!(is_qf || wp != NULL)) {
     tv_dict_alloc_ret(rettv);
-    if (is_qf || wp != NULL) {
-      if (what_arg->v_type == VAR_DICT) {
-        dict_T *d = what_arg->vval.v_dict;
-
-        if (d != NULL) {
-          qf_get_properties(wp, d, rettv->vval.v_dict);
-        }
-      } else {
-        emsg(_(e_dictreq));
-      }
+  } else if (what_arg->v_type != VAR_DICT) {
+    tv_dict_alloc_ret(rettv);
+    emsg(_(e_dictreq));
+  } else {
+    Object what = vim_to_object(what_arg, NULL, false);
+    Dict info = arena_dict(&arena, QF_GETLIST_MAXKEYS);
+    Callback *qftf = NULL;
+    qf_get_properties(wp, what.data.dict, &info, &arena, &qftf);
+    object_to_vim(DICT_OBJ(info), rettv, NULL);
+    if (qftf != NULL) {
+      // A callback is converted here: it has no API value.
+      dictitem_T *di = tv_dict_find(rettv->vval.v_dict, S_LEN("quickfixtextfunc"));
+      tv_clear(&di->di_tv);
+      callback_put(qftf, &di->di_tv);
     }
+    api_free_object(what);
   }
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "getloclist()" function
@@ -7768,7 +7654,7 @@ static void set_qf_ll_list(win_T *wp, typval_T *args, typval_T *rettv)
   char action = ' ';
   static int recursive = 0;
   rettv->vval.v_number = -1;
-  dict_T *what = NULL;
+  typval_T *what = NULL;
 
   typval_T *list_arg = &args[0];
   if (list_arg->v_type != VAR_LIST) {
@@ -7807,7 +7693,7 @@ static void set_qf_ll_list(win_T *wp, typval_T *args, typval_T *rettv)
       return;
     }
   } else if (what_arg->v_type == VAR_DICT && what_arg->vval.v_dict != NULL) {
-    what = what_arg->vval.v_dict;
+    what = what_arg;
   } else {
     emsg(_(e_dictreq));
     return;
@@ -7819,10 +7705,14 @@ skip_args:
   }
 
   recursive++;
-  list_T *const l = list_arg->vval.v_list;
-  if (set_errorlist(wp, l, action, (char *)title, what) == OK) {
+  Object list = vim_to_object(list_arg, NULL, false);
+  Object what_obj = what != NULL ? vim_to_object(what, NULL, false) : NIL;
+  if (set_errorlist(wp, list.data.array, action, (char *)title,
+                    what != NULL ? &what_obj.data.dict : NULL) == OK) {
     rettv->vval.v_number = 0;
   }
+  api_free_object(what_obj);
+  api_free_object(list);
   recursive--;
 }
 

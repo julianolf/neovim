@@ -825,11 +825,10 @@ static int add_llist_tags(char *tag, int num_matches, char **matches)
 
   char *fname = xmalloc(MAXPATHL + 1);
   char *cmd = xmalloc(CMDBUFFSIZE + 1);
-  list_T *list = tv_list_alloc(0);
+  Arena arena = ARENA_EMPTY;
+  Array list = arena_array(&arena, (size_t)num_matches);
 
   for (int i = 0; i < num_matches; i++) {
-    dict_T *dict;
-
     parse_match(matches[i], &tagp);
 
     // Save the tag name
@@ -910,21 +909,20 @@ static int add_llist_tags(char *tag, int num_matches, char **matches)
       cmd[len] = NUL;
     }
 
-    dict = tv_dict_alloc();
-    tv_list_append_dict(list, dict);
-
-    tv_dict_add_str(dict, S_LEN("text"), tag_name);
-    tv_dict_add_str(dict, S_LEN("filename"), fname);
-    tv_dict_add_nr(dict, S_LEN("lnum"), lnum);
+    Dict dict = arena_dict(&arena, 4);
+    PUT_C(dict, "text", STRING_OBJ(arena_string(&arena, cstr_as_string(tag_name))));
+    PUT_C(dict, "filename", STRING_OBJ(arena_string(&arena, cstr_as_string(fname))));
+    PUT_C(dict, "lnum", INTEGER_OBJ(lnum));
     if (lnum == 0) {
-      tv_dict_add_str(dict, S_LEN("pattern"), cmd);
+      PUT_C(dict, "pattern", STRING_OBJ(arena_string(&arena, cstr_as_string(cmd))));
     }
+    ADD_C(list, DICT_OBJ(dict));
   }
 
   vim_snprintf(IObuff, IOSIZE, "ltag %s", tag);
   set_errorlist(curwin, list, ' ', IObuff, NULL);
 
-  tv_list_free(list);
+  arena_mem_free(arena_finish(&arena));
   XFREE_CLEAR(fname);
   XFREE_CLEAR(cmd);
 
