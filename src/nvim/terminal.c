@@ -821,18 +821,10 @@ void terminal_close(Terminal **termpp, int status)
   }
 
   if (buf && !is_autocmd_blocked()) {
-    save_v_event_T save_v_event;
-    dict_T *dict = get_v_event(&save_v_event);
-    tv_dict_add_nr(dict, S_LEN("status"), status);
-    tv_dict_set_keys_readonly(dict);
-
-    MAXSIZE_TEMP_DICT(data, 1);
+    MAXSIZE_TEMP_DICT(data, 2);
+    PUT_C(data, "status", INTEGER_OBJ(status));
     PUT_C(data, "pos", INTEGER_OBJ(pos));
-
-    apply_autocmds_group(EVENT_TERMCLOSE, NULL, NULL, status >= 0, AUGROUP_ALL,
-                         buf, curwin, NULL, &DICT_OBJ(data), false);
-
-    restore_v_event(dict, &save_v_event);
+    apply_autocmds_data(EVENT_TERMCLOSE, NULL, NULL, status >= 0, buf, NULL, data);
   }
 }
 

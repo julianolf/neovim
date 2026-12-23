@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "klib/kvec.h"
+#include "nvim/api/private/converter.h"
 #include "nvim/api/private/defs.h"
 #include "nvim/api/private/helpers.h"
 #include "nvim/arglist.h"
@@ -6054,34 +6055,31 @@ void may_trigger_win_scrolled_resized(void)
 
   // If both are to be triggered do WinResized first.
   if (trigger_resize && windows_list != NULL) {
-    save_v_event_T save_v_event;
-    dict_T *v_event = get_v_event(&save_v_event);
+    Arena arena = ARENA_EMPTY;
+    typval_T tv = { .v_type = VAR_LIST, .vval.v_list = windows_list };
+    MAXSIZE_TEMP_DICT(data, 1);
+    PUT_C(data, "windows", vim_to_object(&tv, &arena, false));
+    tv_list_unref(windows_list);
 
-    if (tv_dict_add_list(v_event, S_LEN("windows"), windows_list) == OK) {
-      tv_dict_set_keys_readonly(v_event);
-      buf_T *buf = bufref_valid(&resize_bufref) ? resize_bufref.br_buf : curbuf;
-      // May have been freed by an earlier autocmd.
-      win_T *win = win_valid_any_tab(resize_win) ? resize_win : curwin;
-      apply_autocmds_win(EVENT_WINRESIZED, resize_winid, resize_winid, false, buf, win);
-    }
-    restore_v_event(v_event, &save_v_event);
+    buf_T *buf = bufref_valid(&resize_bufref) ? resize_bufref.br_buf : curbuf;
+    // May have been freed by an earlier autocmd.
+    win_T *win = win_valid_any_tab(resize_win) ? resize_win : curwin;
+    apply_autocmds_data(EVENT_WINRESIZED, resize_winid, resize_winid, false, buf, win, data);
+    arena_mem_free(arena_finish(&arena));
   }
 
   if (trigger_scroll && scroll_dict != NULL) {
-    save_v_event_T save_v_event;
-    dict_T *v_event = get_v_event(&save_v_event);
-
-    // Move the entries from scroll_dict to v_event.
-    tv_dict_extend(v_event, scroll_dict, "move");
-    tv_dict_set_keys_readonly(v_event);
+    Arena arena = ARENA_EMPTY;
+    typval_T tv = { .v_type = VAR_DICT, .vval.v_dict = scroll_dict };
+    Object data = vim_to_object(&tv, &arena, false);
     tv_dict_unref(scroll_dict);
 
     buf_T *buf = bufref_valid(&scroll_bufref) ? scroll_bufref.br_buf : curbuf;
     // May have been freed by the WinResized autocmds above.
     win_T *win = win_valid_any_tab(scroll_win) ? scroll_win : curwin;
-    apply_autocmds_win(EVENT_WINSCROLLED, scroll_winid, scroll_winid, false, buf, win);
-
-    restore_v_event(v_event, &save_v_event);
+    apply_autocmds_data(EVENT_WINSCROLLED, scroll_winid, scroll_winid, false, buf, win,
+                        data.data.dict);
+    arena_mem_free(arena_finish(&arena));
   }
 
   recursive = false;

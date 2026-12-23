@@ -784,16 +784,12 @@ static uint8_t *command_line_enter(int firstc, int count, int indent, bool clear
   firstcbuf[1] = 0;
 
   if (has_event(EVENT_CMDLINEENTER)) {
-    save_v_event_T save_v_event;
-    dict_T *dict = get_v_event(&save_v_event);
-
-    // set v:event to a dictionary with information about the commandline
-    tv_dict_add_str(dict, S_LEN("cmdtype"), firstcbuf);
-    tv_dict_add_nr(dict, S_LEN("cmdlevel"), ccline.level);
-    tv_dict_set_keys_readonly(dict);
+    // event data with information about the commandline
+    MAXSIZE_TEMP_DICT(data, 2);
+    PUT_C(data, "cmdtype", CSTR_AS_OBJ(firstcbuf));
+    PUT_C(data, "cmdlevel", INTEGER_OBJ(ccline.level));
     TRY_WRAP(&err, {
-      apply_autocmds(EVENT_CMDLINEENTER, firstcbuf, firstcbuf, false, curbuf);
-      restore_v_event(dict, &save_v_event);
+      apply_autocmds_data(EVENT_CMDLINEENTER, firstcbuf, firstcbuf, false, curbuf, NULL, data);
     });
 
     if (ERROR_SET(&err)) {
@@ -860,18 +856,20 @@ static uint8_t *command_line_enter(int firstc, int count, int indent, bool clear
   }
 
   if (has_event(EVENT_CMDLINELEAVE)) {
+    MAXSIZE_TEMP_DICT(data, 3);
+    PUT_C(data, "cmdtype", CSTR_AS_OBJ(firstcbuf));
+    PUT_C(data, "cmdlevel", INTEGER_OBJ(ccline.level));
     save_v_event_T save_v_event;
-    dict_T *dict = get_v_event(&save_v_event);
-
-    tv_dict_add_str(dict, S_LEN("cmdtype"), firstcbuf);
-    tv_dict_add_nr(dict, S_LEN("cmdlevel"), ccline.level);
+    dict_T *dict = set_v_event(data, &save_v_event);
     tv_dict_set_keys_readonly(dict);
-    // not readonly:
-    tv_dict_add_bool(dict, S_LEN("abort"),
-                     s->gotesc ? kBoolVarTrue : kBoolVarFalse);
+    // Not read-only: a Vimscript autocommand can set it to cancel the command line.
+    tv_dict_add_bool(dict, S_LEN("abort"), s->gotesc ? kBoolVarTrue : kBoolVarFalse);
+    PUT_C(data, "abort", BOOLEAN_OBJ(s->gotesc));
+    Object obj = DICT_OBJ(data);
     set_vim_var_char(s->c);  // Set v:char
     TRY_WRAP(&err, {
-      apply_autocmds(EVENT_CMDLINELEAVE, firstcbuf, firstcbuf, false, curbuf);
+      apply_autocmds_group(EVENT_CMDLINELEAVE, firstcbuf, firstcbuf, false, AUGROUP_ALL, curbuf,
+                           curwin, NULL, &obj, false);
       // error printed below, to avoid redraw issues
     });
     if (tv_dict_get_number(dict, "abort") != 0) {
@@ -2731,20 +2729,16 @@ static void do_autocmd_cmdlinechanged(int firstc)
 {
   if (has_event(EVENT_CMDLINECHANGED)) {
     Error err = ERROR_INIT;
-    save_v_event_T save_v_event;
-    dict_T *dict = get_v_event(&save_v_event);
-
     char firstcbuf[2];
     firstcbuf[0] = (char)firstc;
     firstcbuf[1] = 0;
 
-    // set v:event to a dictionary with information about the commandline
-    tv_dict_add_str(dict, S_LEN("cmdtype"), firstcbuf);
-    tv_dict_add_nr(dict, S_LEN("cmdlevel"), ccline.level);
-    tv_dict_set_keys_readonly(dict);
+    // event data with information about the commandline
+    MAXSIZE_TEMP_DICT(data, 2);
+    PUT_C(data, "cmdtype", CSTR_AS_OBJ(firstcbuf));
+    PUT_C(data, "cmdlevel", INTEGER_OBJ(ccline.level));
     TRY_WRAP(&err, {
-      apply_autocmds(EVENT_CMDLINECHANGED, firstcbuf, firstcbuf, false, curbuf);
-      restore_v_event(dict, &save_v_event);
+      apply_autocmds_data(EVENT_CMDLINECHANGED, firstcbuf, firstcbuf, false, curbuf, NULL, data);
     });
     if (ERROR_SET(&err)) {
       if (!ui_has(kUIMessages)) {

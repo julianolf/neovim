@@ -4441,6 +4441,17 @@ int ins_apply_autocmds(event_T event)
   return r;
 }
 
+/// Like ins_apply_autocmds(), with event data "data" (see apply_autocmds_data()).
+int ins_apply_autocmds_data(event_T event, Dict data)
+{
+  const CmdOrigin origin = atom_origin();
+
+  int r = apply_autocmds_data(event, NULL, NULL, false, curbuf, NULL, data);
+
+  ins_autocmd_done(event, origin);
+  return r;
+}
+
 /// Called after an Insert-mode autocommand for `event` ran.
 static void ins_autocmd_done(event_T event, CmdOrigin origin)
 {

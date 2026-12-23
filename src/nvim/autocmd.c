@@ -1296,22 +1296,9 @@ static void deferred_event(void **argv)
   Error err = ERROR_INIT;
   buf_T *buf = find_buffer_by_handle(e->buf, &err);
   if (buf) {
-    // Copy `data` to `v:event`.
     save_v_event_T save_v_event;
-    dict_T *v_event = get_v_event(&save_v_event);
-    if (data && data->type == kObjectTypeDict) {
-      for (size_t i = 0; i < data->data.dict.size; i++) {
-        KeyValuePair item = data->data.dict.items[i];
-        typval_T tv;
-        object_to_vim(item.value, &tv, &err);
-        if (ERROR_SET(&err)) {
-          api_clear_error(&err);
-          continue;
-        }
-        tv_dict_add_tv(v_event, item.key.data, item.key.size, &tv);
-        tv_clear(&tv);
-      }
-    }
+    dict_T *v_event = set_v_event(data && data->type == kObjectTypeDict
+                                  ? data->data.dict : (Dict)ARRAY_DICT_INIT, &save_v_event);
     tv_dict_set_keys_readonly(v_event);
 
     win_T *win = curwin;  // before ctx_switch() may make the context window current
@@ -1373,6 +1360,23 @@ void aucmd_defer_modified(buf_T *buf, bool new_val)
 /// @param buf Buffer for <abuf>
 ///
 /// @return true if some commands were executed.
+/// Execute autocommands for "event" with event data "data": Lua callbacks get it as `ev.data`,
+/// Vimscript autocommands as a read-only v:event.
+///
+/// @param win  the window the autocommands run in, or NULL for curwin.
+bool apply_autocmds_data(event_T event, char *fname, char *fname_io, bool force, buf_T *buf,
+                         win_T *win, Dict data)
+{
+  save_v_event_T save_v_event;
+  dict_T *v_event = set_v_event(data, &save_v_event);
+  tv_dict_set_keys_readonly(v_event);
+  Object obj = DICT_OBJ(data);
+  bool retval = apply_autocmds_group(event, fname, fname_io, force, AUGROUP_ALL, buf,
+                                     win ? win : curwin, NULL, &obj, false);
+  restore_v_event(v_event, &save_v_event);
+  return retval;
+}
+
 bool apply_autocmds(event_T event, char *fname, char *fname_io, bool force, buf_T *buf)
 {
   return apply_autocmds_group(event, fname, fname_io, force, AUGROUP_ALL, buf, curwin, NULL, NULL,
@@ -2562,13 +2566,11 @@ void do_autocmd_uienter(uint64_t chanid, bool attached)
   }
   recursive = true;
 
-  save_v_event_T save_v_event;
-  dict_T *dict = get_v_event(&save_v_event);
   assert(chanid < VARNUMBER_MAX);
-  tv_dict_add_nr(dict, S_LEN("chan"), (varnumber_T)chanid);
-  tv_dict_set_keys_readonly(dict);
-  apply_autocmds(attached ? EVENT_UIENTER : EVENT_UILEAVE, NULL, NULL, false, curbuf);
-  restore_v_event(dict, &save_v_event);
+  MAXSIZE_TEMP_DICT(data, 1);
+  PUT_C(data, "chan", INTEGER_OBJ((Integer)chanid));
+  apply_autocmds_data(attached ? EVENT_UIENTER : EVENT_UILEAVE, NULL, NULL, false, curbuf, NULL,
+                      data);
 
   recursive = false;
 }

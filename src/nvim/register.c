@@ -480,30 +480,27 @@ int do_record(int c)
       showmode();
     }
   } else {  // stop recording
-    save_v_event_T save_v_event;
-    // Set the v:event dictionary with information about the recording.
-    dict_T *dict = get_v_event(&save_v_event);
+    // Event data with information about the recording.
+    MAXSIZE_TEMP_DICT(data, 2);
 
     // The recorded text contents.
     char *p = get_recorded();
     if (p != NULL) {
       // Remove escaping for K_SPECIAL in multi-byte chars.
       vim_unescape_ks(p);
-      tv_dict_add_str(dict, S_LEN("regcontents"), p);
+      PUT_C(data, "regcontents", CSTR_AS_OBJ(p));
     }
 
     // Name of requested register, or empty string for unnamed operation.
     char buf[NUMBUFLEN + 2];
     buf[0] = (char)regname;
     buf[1] = NUL;
-    tv_dict_add_str(dict, S_LEN("regname"), buf);
-    tv_dict_set_keys_readonly(dict);
+    PUT_C(data, "regname", CSTR_AS_OBJ(buf));
 
     // Get the recorded key hits.  K_SPECIAL will be escaped, this
     // needs to be removed again to put it in a register.  exec_reg then
     // adds the escaping back later.
-    apply_autocmds(EVENT_RECORDINGLEAVE, NULL, NULL, false, curbuf);
-    restore_v_event(dict, &save_v_event);
+    apply_autocmds_data(EVENT_RECORDINGLEAVE, NULL, NULL, false, curbuf, NULL, data);
     reg_recorded = reg_recording;
     reg_recording = 0;
     if (p_ch == 0 || ui_has(kUIMessages)) {
@@ -1227,12 +1224,13 @@ size_t format_reg_type(MotionType reg_type, colnr_T reg_width, char *buf, size_t
   abort();
 }
 
-static void add_regtype_to_dict(yankreg_T *reg, dict_T *dict, char *buf, size_t bufsize)
+/// Add the "regtype" of "reg" to event data "dict", formatted into "buf".
+static void add_regtype_to_dict(yankreg_T *reg, Dict *dict, char *buf, size_t bufsize)
 {
   // "reg" is NULL when pasting a special register, which is charwise.
   size_t len = format_reg_type(reg != NULL ? reg->y_type : kMTCharWise,
                                reg != NULL ? reg->y_width : 0, buf, bufsize);
-  tv_dict_add_str_len(dict, S_LEN("regtype"), buf, (int)len);
+  PUT_C(*dict, "regtype", STRING_OBJ(((String){ .data = buf, .size = len })));
 }
 
 /// Execute autocommands for TextYankPost.
@@ -1251,45 +1249,39 @@ void do_autocmd_textyankpost(oparg_T *oap, yankreg_T *reg)
 
   recursive = true;
 
-  save_v_event_T save_v_event;
-  // Set the v:event dictionary with information about the yank.
-  dict_T *dict = get_v_event(&save_v_event);
+  // Event data with information about the yank.
+  Arena arena = ARENA_EMPTY;
+  Dict data = arena_dict(&arena, 6);
 
   // The yanked text contents.
-  list_T *const list = tv_list_alloc((ptrdiff_t)reg->y_size);
+  Array lines = arena_array(&arena, reg->y_size);
   for (size_t i = 0; i < reg->y_size; i++) {
-    tv_list_append_string(list, reg->y_array[i].data, (int)reg->y_array[i].size);
+    ADD_C(lines, STRING_OBJ(reg->y_array[i]));
   }
-  tv_list_set_lock(list, VAR_FIXED);
-  tv_dict_add_list(dict, S_LEN("regcontents"), list);
+  PUT_C(data, "regcontents", ARRAY_OBJ(lines));
 
   // Register type.
-  char buf[NUMBUFLEN + 2];
-  add_regtype_to_dict(reg, dict, buf, ARRAY_SIZE(buf));
+  char regtype[NUMBUFLEN + 2];
+  add_regtype_to_dict(reg, &data, regtype, ARRAY_SIZE(regtype));
 
   // Name of requested register, or empty string for unnamed operation.
-  buf[0] = (char)oap->regname;
-  buf[1] = NUL;
-  tv_dict_add_str(dict, S_LEN("regname"), buf);
+  char regname[2] = { (char)oap->regname, NUL };
+  PUT_C(data, "regname", CSTR_AS_OBJ(regname));
 
   // Motion type: inclusive or exclusive.
-  tv_dict_add_bool(dict, S_LEN("inclusive"),
-                   oap->inclusive ? kBoolVarTrue : kBoolVarFalse);
+  PUT_C(data, "inclusive", BOOLEAN_OBJ(oap->inclusive));
 
   // Kind of operation: yank, delete, change).
-  buf[0] = (char)get_op_char(oap->op_type);
-  buf[1] = NUL;
-  tv_dict_add_str(dict, S_LEN("operator"), buf);
+  char op[2] = { (char)get_op_char(oap->op_type), NUL };
+  PUT_C(data, "operator", CSTR_AS_OBJ(op));
 
   // Selection type: visual or not.
-  tv_dict_add_bool(dict, S_LEN("visual"),
-                   oap->is_VIsual ? kBoolVarTrue : kBoolVarFalse);
+  PUT_C(data, "visual", BOOLEAN_OBJ(oap->is_VIsual));
 
-  tv_dict_set_keys_readonly(dict);
   textlock++;
-  apply_autocmds(EVENT_TEXTYANKPOST, NULL, NULL, false, curbuf);
+  apply_autocmds_data(EVENT_TEXTYANKPOST, NULL, NULL, false, curbuf, NULL, data);
   textlock--;
-  restore_v_event(dict, &save_v_event);
+  arena_mem_free(arena_finish(&arena));
 
   recursive = false;
 }
@@ -1314,60 +1306,46 @@ static void put_do_autocmd(int regname, yankreg_T *reg, const String *insert, bo
     return;
   }
 
-  save_v_event_T save_v_event;
-  dict_T *v_event = get_v_event(&save_v_event);
+  Arena arena = ARENA_EMPTY;
+  Dict data = arena_dict(&arena, 5);
 
-  list_T *list = tv_list_alloc(reg != NULL ? (ptrdiff_t)reg->y_size : 1);
+  Array lines = arena_array(&arena, reg != NULL ? reg->y_size : 1);
 
   if (regname == '.') {
     if (last_insert_ga.ga_data != NULL) {
       // Get the last inserted text to place in "regcontents"
-      tv_list_append_string(list, last_insert_ga.ga_data, last_insert_ga.ga_len);
+      ADD_C(lines, STRING_OBJ(((String){ .data = last_insert_ga.ga_data,
+                                         .size = (size_t)last_insert_ga.ga_len })));
     }
   } else if (insert != NULL) {
-    tv_list_append_string(list, insert->data, (ssize_t)insert->size);
+    ADD_C(lines, STRING_OBJ(*insert));
   } else {
     for (size_t n = 0; n < reg->y_size; n++) {
-      tv_list_append_string(list, reg->y_array[n].data, (ssize_t)reg->y_array[n].size);
+      ADD_C(lines, STRING_OBJ(reg->y_array[n]));
     }
   }
-
-  tv_list_set_lock(list, VAR_FIXED);
-  tv_dict_add_list(v_event, S_LEN("regcontents"), list);
-
-  char buf[NUMBUFLEN + 2];
+  PUT_C(data, "regcontents", ARRAY_OBJ(lines));
 
   // register name or empty string for unnamed operation
-  buf[0] = (char)regname;
-  buf[1] = NUL;
-  size_t buflen = (buf[0] == NUL) ? 0 : 1;
-  tv_dict_add_str_len(v_event, S_LEN("regname"), buf, (int)buflen);
+  char name[2] = { (char)regname, NUL };
+  PUT_C(data, "regname", CSTR_AS_OBJ(name));
 
   // kind of operation (P, p)
-  buf[0] = dir == BACKWARD ? 'P' : 'p';
-  buf[1] = NUL;
-  buflen = 1;
-  tv_dict_add_str_len(v_event, S_LEN("operator"), buf, (int)buflen);
+  PUT_C(data, "operator", CSTR_AS_OBJ(dir == BACKWARD ? "P" : "p"));
 
-  add_regtype_to_dict(reg, v_event, buf, sizeof(buf));
+  char regtype[NUMBUFLEN + 2];
+  add_regtype_to_dict(reg, &data, regtype, sizeof(regtype));
 
-  tv_dict_add_bool(v_event, S_LEN("visual"), Visual.active);
-
-  // Lock the dictionary and its keys
-  tv_dict_set_keys_readonly(v_event);
+  PUT_C(data, "visual", BOOLEAN_OBJ(Visual.active));
 
   recursive = true;
   textlock++;
-  if (post) {
-    apply_autocmds(EVENT_TEXTPUTPOST, NULL, NULL, false, curbuf);
-  } else {
-    apply_autocmds(EVENT_TEXTPUTPRE, NULL, NULL, false, curbuf);
-  }
+  apply_autocmds_data(post ? EVENT_TEXTPUTPOST : EVENT_TEXTPUTPRE, NULL, NULL, false, curbuf, NULL,
+                      data);
   textlock--;
   recursive = false;
 
-  // Empty the dictionary, v:event is still valid
-  restore_v_event(v_event, &save_v_event);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// Yanks the text between "oap->start" and "oap->end" into a yank register.

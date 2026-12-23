@@ -1820,8 +1820,7 @@ void do_autocmd_dirchanged(char *new_dir, CdScope scope, CdCause cause, bool pre
 
   recursive = true;
 
-  save_v_event_T save_v_event;
-  dict_T *dict = get_v_event(&save_v_event);
+  MAXSIZE_TEMP_DICT(data, 3);
   char buf[8];
 
   switch (scope) {
@@ -1842,14 +1841,11 @@ void do_autocmd_dirchanged(char *new_dir, CdScope scope, CdCause cause, bool pre
     abort();
   }
 
-  if (pre) {
-    tv_dict_add_str(dict, S_LEN("directory"), new_dir);
-  } else {
-    tv_dict_add_str(dict, S_LEN("cwd"), new_dir);
-  }
-  tv_dict_add_str(dict, S_LEN("scope"), buf);
-  tv_dict_add_bool(dict, S_LEN("changed_window"), cause == kCdCauseWindow);
-  tv_dict_set_keys_readonly(dict);
+  PUT_C(data, pre ? "directory" : "cwd", CSTR_AS_OBJ(new_dir));
+  char scope_name[8];
+  STRCPY(scope_name, buf);  // "buf" is reused for the pattern below
+  PUT_C(data, "scope", CSTR_AS_OBJ(scope_name));
+  PUT_C(data, "changed_window", BOOLEAN_OBJ(cause == kCdCauseWindow));
 
   switch (cause) {
   case kCdCauseManual:
@@ -1864,9 +1860,7 @@ void do_autocmd_dirchanged(char *new_dir, CdScope scope, CdCause cause, bool pre
     abort();
   }
 
-  apply_autocmds(event, buf, new_dir, false, curbuf);
-
-  restore_v_event(dict, &save_v_event);
+  apply_autocmds_data(event, buf, new_dir, false, curbuf, NULL, data);
 
   recursive = false;
 }

@@ -167,6 +167,31 @@ dict_T *get_v_event(save_v_event_T *sve)
   return v_event;
 }
 
+/// Set v:event to a fixed copy of "data", for Vimscript autocommands. Saves what v:event held in
+/// "save": undo with restore_v_event(). The keys are not read-only yet, so that the caller can add
+/// writable ones before tv_dict_set_keys_readonly().
+dict_T *set_v_event(Dict data, save_v_event_T *save)
+{
+  dict_T *v_event = get_v_event(save);
+  for (size_t i = 0; i < data.size; i++) {
+    Error err = ERROR_INIT;
+    typval_T tv;
+    object_to_vim(data.items[i].value, &tv, &err);
+    if (ERROR_SET(&err)) {
+      api_clear_error(&err);
+      continue;
+    }
+    if (tv.v_type == VAR_LIST) {
+      tv_list_set_lock(tv.vval.v_list, VAR_FIXED);
+    } else if (tv.v_type == VAR_DICT) {
+      tv.vval.v_dict->dv_lock = VAR_FIXED;
+    }
+    tv_dict_add_tv(v_event, data.items[i].key.data, data.items[i].key.size, &tv);
+    tv_clear(&tv);
+  }
+  return v_event;
+}
+
 void restore_v_event(dict_T *v_event, save_v_event_T *sve)
 {
   tv_dict_free_contents(v_event);

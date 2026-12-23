@@ -307,19 +307,17 @@ void may_trigger_modechanged(void)
     return;
   }
 
-  save_v_event_T save_v_event;
-  dict_T *v_event = get_v_event(&save_v_event);
-  tv_dict_add_str(v_event, S_LEN("new_mode"), curr_mode);
-  tv_dict_add_str(v_event, S_LEN("old_mode"), last_mode);
-  tv_dict_set_keys_readonly(v_event);
+  char old_mode[MODE_MAX_LENGTH];
+  STRCPY(old_mode, last_mode);
+  MAXSIZE_TEMP_DICT(data, 2);
+  PUT_C(data, "new_mode", CSTR_AS_OBJ(curr_mode));
+  PUT_C(data, "old_mode", CSTR_AS_OBJ(old_mode));
 
   // concatenate modes in format "old_mode:new_mode"
   vim_snprintf(pattern_buf, sizeof(pattern_buf), "%s:%s", last_mode, curr_mode);
 
-  apply_autocmds(EVENT_MODECHANGED, pattern_buf, NULL, false, curbuf);
   STRCPY(last_mode, curr_mode);
-
-  restore_v_event(v_event, &save_v_event);
+  apply_autocmds_data(EVENT_MODECHANGED, pattern_buf, NULL, false, curbuf, NULL, data);
 }
 
 /// Whether SafeState was triggered (see may_trigger_safestate()).

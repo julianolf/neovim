@@ -181,6 +181,8 @@ vim.v.errors = ...
 ---
 --- Keys vary by event; see the documentation for the specific
 --- event, e.g. `DirChanged` or `TextYankPost`.
+--- Lua callbacks get the same data as `ev.data`, see
+--- `nvim_create_autocmd()`.
 ---   KEY              DESCRIPTION ~
 ---   abort            Whether the event triggered during
 ---                    an aborting condition (e.g. `c_Esc` or

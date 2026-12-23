@@ -922,19 +922,10 @@ static void set_info_event(void **argv)
   Channel *chan = argv[0];
   event_T event = (event_T)(ptrdiff_t)argv[1];
 
-  save_v_event_T save_v_event;
-  dict_T *dict = get_v_event(&save_v_event);
   Arena arena = ARENA_EMPTY;
-  Dict info = channel_info(chan->id, &arena);
-  typval_T retval;
-  object_to_vim(DICT_OBJ(info), &retval, NULL);
-  assert(retval.v_type == VAR_DICT);
-  tv_dict_add_dict(dict, S_LEN("info"), retval.vval.v_dict);
-  tv_dict_set_keys_readonly(dict);
-
-  apply_autocmds(event, NULL, NULL, true, curbuf);
-
-  restore_v_event(dict, &save_v_event);
+  MAXSIZE_TEMP_DICT(data, 1);
+  PUT_C(data, "info", DICT_OBJ(channel_info(chan->id, &arena)));
+  apply_autocmds_data(event, NULL, NULL, true, curbuf, NULL, data);
   arena_mem_free(arena_finish(&arena));
   channel_decref(chan);
 }

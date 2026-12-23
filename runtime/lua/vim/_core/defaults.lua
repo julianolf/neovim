@@ -590,7 +590,7 @@ do
     nested = true,
     desc = 'Automatically close terminal buffers when started with no arguments and exiting without an error',
   }, function(ev)
-    if vim.v.event.status ~= 0 then
+    if ev.data.status ~= 0 then
       return
     end
     local info = vim.api.nvim_get_chan_info(vim.bo[ev.buf].channel)
@@ -628,7 +628,7 @@ do
 
     -- `nvim_open_term` buffers do not have an attached 'channel'.
     local msg = buf.channel == 0 and '[Terminal closed]'
-      or ('[Process exited %d]'):format(vim.v.event.status)
+      or ('[Process exited %d]'):format(ev.data.status)
 
     if buf.buftype ~= 'terminal' or buf_has_exitmsg then
       -- TermClose may be queued before TermOpen if process exits before `terminal_open` is called.
@@ -1098,9 +1098,9 @@ do
   -- at startup the block above already owns detection (incl. runtime
   -- reactivity), so registering here too would double-detect.
   if not tty then
-    --- The terminal UI that just attached (per |v:event| `chan`), or nil.
-    local function attaching_tty()
-      local chan = (vim.v.event or {}).chan
+    --- The terminal UI on channel `chan` if it is a TTY, or nil.
+    --- @param chan integer
+    local function attaching_tty(chan)
       for _, ui in ipairs(vim.api.nvim_list_uis()) do
         if ui.chan == chan then
           return ui.stdout_tty and ui or nil
@@ -1109,8 +1109,8 @@ do
       return nil
     end
 
-    nvim_on('UIEnter', vim.api.nvim_create_augroup('nvim.tty.attach'), {}, function()
-      local ui = attaching_tty()
+    nvim_on('UIEnter', vim.api.nvim_create_augroup('nvim.tty.attach'), {}, function(ev)
+      local ui = attaching_tty(ev.data.chan)
       if not ui then
         return
       end

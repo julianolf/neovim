@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "klib/kvec.h"
+#include "nvim/api/private/converter.h"
 #include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/autocmd.h"
@@ -694,27 +695,22 @@ static compl_T *find_original_text_match(void)
 
 static void do_autocmd_completedone(int c, int mode, String *word)
 {
-  save_v_event_T save_v_event;
-  dict_T *v_event = get_v_event(&save_v_event);
+  MAXSIZE_TEMP_DICT(data, 3);
 
   if (word == NULL || word->data == NULL) {
-    tv_dict_add_str_len(v_event, S_LEN("complete_word"), "", 0);
+    PUT_C(data, "complete_word", STRING_OBJ(STATIC_CSTR_AS_STRING("")));
   } else {
-    tv_dict_add_str_len(v_event, S_LEN("complete_word"), word->data, (int)word->size);
+    PUT_C(data, "complete_word", STRING_OBJ(*word));
   }
 
   String *mode_str = &ctrl_x_mode_names[mode & ~CTRL_X_WANT_IDENT];
-  tv_dict_add_str_len(v_event, S_LEN("complete_type"),
-                      mode_str->data == NULL ? "" : mode_str->data,
-                      (int)mode_str->size);
+  PUT_C(data, "complete_type",
+        STRING_OBJ(mode_str->data == NULL ? STATIC_CSTR_AS_STRING("") : *mode_str));
 
-  tv_dict_add_str(v_event, S_LEN("reason"),
-                  (c == Ctrl_Y || (word != NULL && word->data != NULL)
-                   ? "accept" : (c == Ctrl_E ? "cancel" : "discard")));
-  tv_dict_set_keys_readonly(v_event);
+  PUT_C(data, "reason", CSTR_AS_OBJ((c == Ctrl_Y || (word != NULL && word->data != NULL)
+                                     ? "accept" : (c == Ctrl_E ? "cancel" : "discard"))));
 
-  ins_apply_autocmds(EVENT_COMPLETEDONE);
-  restore_v_event(v_event, &save_v_event);
+  ins_apply_autocmds_data(EVENT_COMPLETEDONE, data);
 }
 
 /// Check that character "c" is part of the item currently being
@@ -1487,25 +1483,26 @@ static dict_T *ins_compl_dict_alloc(compl_T *match)
 static void trigger_complete_changed_event(int cur)
 {
   static bool recursive = false;
-  save_v_event_T save_v_event;
-
   if (recursive) {
     return;
   }
 
   dict_T *item = cur < 0 ? tv_dict_alloc() : ins_compl_dict_alloc(compl_curr_match);
-  dict_T *v_event = get_v_event(&save_v_event);
-  tv_dict_add_dict(v_event, S_LEN("completed_item"), item);
-  pum_set_event_info(v_event);
-  tv_dict_set_keys_readonly(v_event);
+  typval_T info = { .v_type = VAR_DICT, .vval.v_dict = tv_dict_alloc() };
+  info.vval.v_dict->dv_refcount++;
+  tv_dict_add_dict(info.vval.v_dict, S_LEN("completed_item"), item);
+  pum_set_event_info(info.vval.v_dict);
+  Arena arena = ARENA_EMPTY;
+  Object data = vim_to_object(&info, &arena, false);
+  tv_clear(&info);
 
   recursive = true;
   textlock++;
-  apply_autocmds(EVENT_COMPLETECHANGED, NULL, NULL, false, curbuf);
+  apply_autocmds_data(EVENT_COMPLETECHANGED, NULL, NULL, false, curbuf, NULL, data.data.dict);
   textlock--;
   recursive = false;
 
-  restore_v_event(v_event, &save_v_event);
+  arena_mem_free(arena_finish(&arena));
 }
 
 // Helper functions for mergesort_list().

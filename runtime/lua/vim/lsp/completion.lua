@@ -945,7 +945,7 @@ local function on_completechanged(group, bufnr)
     buf = bufnr,
     desc = 'Highlight completion info popup and request/display LSP completion item documentation via completionItem/resolve',
   }, function(ev)
-    local completed_item = vim.v.event.completed_item or {}
+    local completed_item = ev.data.completed_item or {}
     local user_data = vim.tbl_get(completed_item, 'user_data', 'nvim', 'lsp')
     if not user_data then
       return
