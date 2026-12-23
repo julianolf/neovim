@@ -154,23 +154,6 @@ Each pull request must pass the automated builds on [GitHub Actions].
 - To see CI results faster in your PR, you can temporarily set `TEST_FILE` in
   [test.yml](https://github.com/neovim/neovim/blob/ad8e0cfc1dfd937c2577dc032e524c799a772693/.github/workflows/test.yml#L26).
 
-### Coverity
-
-Coverity runs against the master build. To view the defects you must
-[request access](https://scan.coverity.com/projects/neovim-neovim) (Coverity
-does not have a "public" view), then you will be approved as soon as
-a maintainer sees the email.
-
-- Use this format for commit messages (where `{id}` is the CID (Coverity ID);
-  ([example](https://github.com/neovim/neovim/pull/804))):
-  ```
-  fix(coverity/{id}): {description}
-  ```
-- Search the Neovim commit history to find examples:
-  ```bash
-  git log --oneline --no-merges --grep coverity
-  ```
-
 ### Sanitizers
 
   UBSan detects undefined behavior at runtime; zig debug builds already have it on. TSan detects data races.
