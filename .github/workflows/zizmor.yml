@@ -2,9 +2,12 @@ name: 'security: zizmor GHA analyzer'
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "zig-rewrite"]
   pull_request:
     branches: ["**"]
+  schedule:
+    - cron: '0 6 * * 1' # Weekly, for new zizmor audits.
+  workflow_dispatch:
 
 permissions: {}
 

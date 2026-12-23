@@ -6,10 +6,11 @@ concurrency:
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "zig-rewrite" ]
   pull_request:
-    # The branches below must be a subset of the branches above
     branches: [ "main" ]
+  schedule:
+    - cron: '0 6 * * 1' # Weekly, for new CodeQL queries.
   workflow_dispatch:
 
 permissions: {}
