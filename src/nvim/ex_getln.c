@@ -4398,13 +4398,13 @@ typedef struct {
 static void cmdwin_invoke(const char *action, int firstc, char *content, int pos)
 {
   char fc[2] = { (char)firstc, 0 };
-  typval_T tv_args[] = {
-    { .v_type = VAR_STRING, .vval.v_string = fc },
-    { .v_type = VAR_STRING, .vval.v_string = content ? content : "" },
-    { .v_type = VAR_NUMBER, .vval.v_number = pos + 1 },
-    { .v_type = VAR_UNKNOWN },
-  };
-  nlua_call_typval("vim._core.cmdwin", action, firstc ? tv_args : tv_args + 3, NULL);
+  MAXSIZE_TEMP_ARRAY(args, 3);
+  if (firstc) {
+    ADD_C(args, CSTR_AS_OBJ(fc));
+    ADD_C(args, CSTR_AS_OBJ(content ? content : ""));
+    ADD_C(args, INTEGER_OBJ(pos + 1));
+  }
+  nlua_call_module("vim._core.cmdwin", action, args, kRetNilBool, NULL);
   xfree(content);
 }
 

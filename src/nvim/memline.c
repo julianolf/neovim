@@ -795,27 +795,25 @@ void ml_recover(bool checkext)
   } else {
     directly = false;
 
-    // Enumerate matching swapfiles into items_tv.
-    typval_T items_tv;
-    tv_list_alloc_ret(&items_tv, 0);
-    recover_names(fname, true, items_tv.vval.v_list);
-    int n_swaps = tv_list_len(items_tv.vval.v_list);
+    // Enumerate matching swapfiles.
+    Array swaps = ARRAY_DICT_INIT;
+    recover_names(fname, true, &swaps);
 
-    if (n_swaps == 0) {
-      tv_clear(&items_tv);
+    if (swaps.size == 0) {
       semsg(_("E305: No swap file found for %s"), fname);
       goto theend;
     }
-    if (n_swaps > 1) {
+    if (swaps.size > 1) {
       // Several swapfiles found: prompt (async) via vim.ui.select().
-      typval_T lua_args[] = { items_tv, { .v_type = VAR_UNKNOWN } };
-      nlua_call_typval("vim._core.swapfile", "select_swap", lua_args, NULL);
-      tv_clear(&items_tv);
+      MAXSIZE_TEMP_ARRAY(args, 1);
+      ADD_C(args, ARRAY_OBJ(swaps));
+      nlua_call_module("vim._core.swapfile", "select_swap", args, kRetNilBool, NULL);
+      api_free_array(swaps);
       goto theend;
     }
     // One swapfile: use it directly.
-    fname_used = xstrdup(tv_list_first(items_tv.vval.v_list)->li_tv.vval.v_string);
-    tv_clear(&items_tv);
+    fname_used = swaps.items[0].data.string.data;  // takes ownership
+    xfree(swaps.items);
   }
   if (fname_used == NULL) {
     goto theend;  // user chose invalid number.
@@ -1304,8 +1302,8 @@ theend:
 /// @param fname  base for swapfile name, or NULL to list every swapfile in 'directory'.
 /// @param skip_curbuf  exclude the current buffer's own active swapfile (used by `:recover`,
 ///                     not by `swapfilelist()`).
-/// @param ret_list  receives the paths.
-void recover_names(char *fname, bool skip_curbuf, list_T *ret_list)
+/// @param ret_list  receives the paths (allocated strings).
+void recover_names(char *fname, bool skip_curbuf, Array *ret_list)
   FUNC_ATTR_NONNULL_ARG(3)
 {
   int num_names;
@@ -1383,7 +1381,7 @@ void recover_names(char *fname, bool skip_curbuf, list_T *ret_list)
     // When no swapfile found, wildcard expansion might have failed (e.g.
     // not able to execute the shell).
     // Try finding a swapfile by simply adding ".swp" to the file name.
-    if (*dirp == NUL && tv_list_len(ret_list) + num_files == 0 && fname != NULL) {
+    if (*dirp == NUL && ret_list->size + (size_t)num_files == 0 && fname != NULL) {
       char *swapname = modname(fname_res, ".swp", true);
       if (swapname != NULL) {
         if (os_path_exists(swapname)) {
@@ -1420,7 +1418,7 @@ void recover_names(char *fname, bool skip_curbuf, list_T *ret_list)
     }
     for (int i = 0; i < num_files; i++) {
       // `files[i]` is already a full path (from `expand_wildcards`).
-      tv_list_append_allocated_string(ret_list, xstrdup(files[i]));
+      ADD(*ret_list, CSTR_TO_OBJ(files[i]));
     }
 
     for (int i = 0; i < num_names; i++) {

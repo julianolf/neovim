@@ -106,14 +106,13 @@ void ex_help(exarg_T *eap)
   // ":help!" (bang, no args): DWIM help, resolve best tag at cursor via Lua.
   char *allocated_arg = NULL;
   if (helpbang) {
-    typval_T no_args[] = { { .v_type = VAR_UNKNOWN } };
-    typval_T rettv;
-    nlua_call_typval("vim._core.help", "resolve_tag", no_args, &rettv);
-    if (rettv.v_type == VAR_STRING && rettv.vval.v_string != NULL && *rettv.vval.v_string != NUL) {
-      allocated_arg = rettv.vval.v_string;  // takes ownership
+    Object res = nlua_call_module("vim._core.help", "resolve_tag", (Array)ARRAY_DICT_INIT,
+                                  kRetObject, NULL);
+    if (res.type == kObjectTypeString && res.data.string.size > 0) {
+      allocated_arg = res.data.string.data;  // takes ownership
       arg = allocated_arg;
     } else {
-      tv_clear(&rettv);
+      api_free_object(res);
       emsg(_(e_noident));
       return;
     }
@@ -334,18 +333,15 @@ static int help_compare(const void *s1, const void *s2)
 /// When "keep_lang" is true try keeping the language of the current buffer.
 int find_help_tags(const char *arg, int *num_matches, char ***matches, bool keep_lang)
 {
-  typval_T tv_args[] = {
-    { .v_type = VAR_STRING, .vval.v_string = (char *)arg },
-    { .v_type = VAR_UNKNOWN },
-  };
-  typval_T rettv;
-  nlua_call_typval("vim._core.help", "escape_subject", tv_args, &rettv);
-  if (rettv.v_type != VAR_STRING || rettv.vval.v_string == NULL) {
-    tv_clear(&rettv);
+  MAXSIZE_TEMP_ARRAY(args, 1);
+  ADD_C(args, CSTR_AS_OBJ(arg));
+  Object res = nlua_call_module("vim._core.help", "escape_subject", args, kRetObject, NULL);
+  if (res.type != kObjectTypeString) {
+    api_free_object(res);
     return FAIL;
   }
-  xstrlcpy(IObuff, rettv.vval.v_string, sizeof(IObuff));
-  tv_clear(&rettv);
+  xstrlcpy(IObuff, res.data.string.data, sizeof(IObuff));
+  api_free_object(res);
 
   *matches = NULL;
   *num_matches = 0;
@@ -460,8 +456,8 @@ void prepare_help_buffer(void)
 /// Populate *local-additions* in help.txt
 void get_local_additions(void)
 {
-  typval_T no_args[] = { { .v_type = VAR_UNKNOWN } };
-  nlua_call_typval("vim._core.help", "local_additions", no_args, NULL);
+  nlua_call_module("vim._core.help", "local_additions", (Array)ARRAY_DICT_INIT, kRetNilBool,
+                   NULL);
 }
 
 /// ":exusage"
@@ -487,13 +483,8 @@ void ex_helptags(exarg_T *eap)
     eap->arg = skipwhite(eap->arg + 3);
   }
 
-  typval_T tv_args[] = {
-    { .v_type = VAR_STRING, .vval.v_string = eap->arg },
-    { .v_type = VAR_BOOL, .vval.v_bool = add_help_tags ? kBoolVarTrue : kBoolVarFalse },
-    { .v_type = VAR_UNKNOWN },
-  };
-  if (strcmp(eap->arg, "ALL") == 0) {
-    tv_args[0] = (typval_T){ .v_type = VAR_SPECIAL, .vval.v_special = kSpecialVarNull };
-  }
-  nlua_call_typval("vim._core.help", "gen_tags", tv_args, NULL);
+  MAXSIZE_TEMP_ARRAY(args, 2);
+  ADD_C(args, strcmp(eap->arg, "ALL") == 0 ? NIL : CSTR_AS_OBJ(eap->arg));
+  ADD_C(args, BOOLEAN_OBJ(add_help_tags));
+  nlua_call_module("vim._core.help", "gen_tags", args, kRetNilBool, NULL);
 }

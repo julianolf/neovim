@@ -454,53 +454,49 @@ void spell_apply_sps(int flags, int limit)
 /// Let the user pick a spell suggestion. Delegates to (async) `vim.ui.select()`.
 static void select_spell_suggestion(suginfo_T *sug)
 {
-  typval_T items_tv;
-  tv_list_alloc_ret(&items_tv, sug->su_ga.ga_len);
+  Arena arena = ARENA_EMPTY;
+  Array items = arena_array(&arena, (size_t)sug->su_ga.ga_len);
 
   for (int i = 0; i < sug->su_ga.ga_len; i++) {
     suggest_T *stp = &SUG(sug->su_ga, i);
 
-    dict_T *d = tv_dict_alloc();
+    Dict d = arena_dict(&arena, 5);
 
     // The suggested word may replace only part of the bad word; append the
     // unreplaced tail to form the user-visible "word".
     int el = sug->su_badlen - stp->st_orglen;
     if (el > 0) {
-      char *word = xmallocz((size_t)stp->st_wordlen + (size_t)el);
+      char *word = arena_allocz(&arena, (size_t)stp->st_wordlen + (size_t)el);
       memcpy(word, stp->st_word, (size_t)stp->st_wordlen);
       memcpy(word + stp->st_wordlen, sug->su_badptr + stp->st_orglen, (size_t)el);
-      tv_dict_add_allocated_str(d, S_LEN("word"), word);
+      PUT_C(d, "word", CSTR_AS_OBJ(word));
     } else {
-      tv_dict_add_str(d, S_LEN("word"), stp->st_word);
+      PUT_C(d, "word", CSTR_AS_OBJ(stp->st_word));
     }
 
     // The suggestion may replace MORE than su_badlen of the bad text;
     // capture that wider span as `extra`.
     if (sug->su_badlen < stp->st_orglen) {
-      char *extra = xstrnsave(sug->su_badptr, (size_t)stp->st_orglen);
-      tv_dict_add_allocated_str(d, S_LEN("extra"), extra);
+      PUT_C(d, "extra", STRING_OBJ(cbuf_as_string(sug->su_badptr, (size_t)stp->st_orglen)));
     }
 
     // Pass raw scoring data; Lua decides whether/how to render.
     // `altscore`/`salscore` are only meaningful with SPS_DOUBLE|SPS_BEST.
-    tv_dict_add_nr(d, S_LEN("score"), stp->st_score);
+    PUT_C(d, "score", INTEGER_OBJ(stp->st_score));
     if (sps_flags & (SPS_DOUBLE | SPS_BEST)) {
-      tv_dict_add_nr(d, S_LEN("altscore"), stp->st_altscore);
-      tv_dict_add_bool(d, S_LEN("salscore"),
-                       stp->st_salscore ? kBoolVarTrue : kBoolVarFalse);
+      PUT_C(d, "altscore", INTEGER_OBJ(stp->st_altscore));
+      PUT_C(d, "salscore", BOOLEAN_OBJ(stp->st_salscore));
     }
 
-    typval_T item = { .v_type = VAR_DICT, .vval.v_dict = d };
-    tv_list_append_tv(items_tv.vval.v_list, &item);
+    ADD_C(items, DICT_OBJ(d));
   }
 
-  typval_T bad_tv = { .v_type = VAR_STRING,
-                      .vval.v_string = xstrnsave(sug->su_badptr, (size_t)sug->su_badlen) };
-  typval_T lua_args[] = { items_tv, bad_tv, { .v_type = VAR_UNKNOWN } };
-  nlua_call_typval("vim._core.spell", "select_suggest", lua_args, NULL);
+  MAXSIZE_TEMP_ARRAY(args, 2);
+  ADD_C(args, ARRAY_OBJ(items));
+  ADD_C(args, STRING_OBJ(cbuf_as_string(sug->su_badptr, (size_t)sug->su_badlen)));
+  nlua_call_module("vim._core.spell", "select_suggest", args, kRetNilBool, NULL);
 
-  tv_clear(&items_tv);
-  tv_clear(&bad_tv);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "z=": Find badly spelled word under or after the cursor.

@@ -1299,11 +1299,9 @@ static void mc_lua_enable(bool enable)
   if (exiting) {
     return;
   }
-  typval_T tv_args[] = {
-    { .v_type = VAR_BOOL, .vval.v_bool = enable ? kBoolVarTrue : kBoolVarFalse },
-    { .v_type = VAR_UNKNOWN },
-  };
-  nlua_call_typval("vim._core.mcursor", "enable", tv_args, NULL);
+  MAXSIZE_TEMP_ARRAY(args, 1);
+  ADD_C(args, BOOLEAN_OBJ(enable));
+  nlua_call_module("vim._core.mcursor", "enable", args, kRetNilBool, NULL);
 }
 
 /// The first cursor extmark (except `skip`) at `pos` in `buf`, or 0 if none.
@@ -1606,11 +1604,9 @@ void mc_zq(oparg_T *oap, cmdarg_T *cap, pos_T origin)
 void mc_counter(long count1)
 {
   atom_did_global_op();
-  typval_T tv_args[] = {
-    { .v_type = VAR_NUMBER, .vval.v_number = count1 },
-    { .v_type = VAR_UNKNOWN },
-  };
-  nlua_call_typval("vim._core.mcursor", "number", tv_args, NULL);
+  MAXSIZE_TEMP_ARRAY(args, 1);
+  ADD_C(args, INTEGER_OBJ(count1));
+  nlua_call_module("vim._core.mcursor", "number", args, kRetNilBool, NULL);
 }
 
 /// Sets 'follow' mode ("q="), which applies to the executing CmdAtom.

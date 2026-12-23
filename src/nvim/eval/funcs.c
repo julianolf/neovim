@@ -5925,21 +5925,30 @@ static void f_serverlist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   size_t n;
   char **addrs = server_address_list(&n);
 
-  // Get the (internal) address list as a typval to pass to Lua.
-  typval_T addrs_tv;
-  tv_list_alloc_ret(&addrs_tv, (ptrdiff_t)n);
+  // The (internal) address list to pass to Lua.
+  Arena arena = ARENA_EMPTY;
+  Array addrs_arr = arena_array(&arena, n);
   for (size_t i = 0; i < n; i++) {
-    tv_list_append_allocated_string(addrs_tv.vval.v_list, addrs[i]);
+    ADD_C(addrs_arr, CSTR_AS_OBJ(addrs[i]));
   }
-  xfree(addrs);
 
   // Lua handles options (e.g. {peer=true}), peer discovery, and returns combined list.
-  typval_T opts = argvars[0].v_type != VAR_UNKNOWN ? argvars[0] : (typval_T){ .v_type = VAR_SPECIAL,
-                                                                              .vval.v_special =
-                                                                                kSpecialVarNull };
-  typval_T lua_args[] = { opts, addrs_tv, { .v_type = VAR_UNKNOWN } };
-  nlua_call_typval("vim._core.server", "serverlist", lua_args, rettv);
-  tv_clear(&addrs_tv);
+  Object opts = argvars[0].v_type != VAR_UNKNOWN ? vim_to_object(&argvars[0], &arena, false) : NIL;
+  MAXSIZE_TEMP_ARRAY(args, 2);
+  ADD_C(args, opts);
+  ADD_C(args, ARRAY_OBJ(addrs_arr));
+  Object res = nlua_call_module("vim._core.server", "serverlist", args, kRetObject, &arena);
+  if (res.type == kObjectTypeUnset) {
+    rettv->v_type = VAR_NUMBER;
+    rettv->vval.v_number = 0;
+  } else {
+    object_to_vim(res, rettv, NULL);
+  }
+  arena_mem_free(arena_finish(&arena));
+  for (size_t i = 0; i < n; i++) {
+    xfree(addrs[i]);
+  }
+  xfree(addrs);
 }
 
 /// "serverstart()" function
@@ -6934,8 +6943,10 @@ static void f_substitute(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 /// "swapfilelist()" function
 static void f_swapfilelist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  tv_list_alloc_ret(rettv, kListLenUnknown);
-  recover_names(NULL, false, rettv->vval.v_list);
+  Array swaps = ARRAY_DICT_INIT;
+  recover_names(NULL, false, &swaps);
+  object_to_vim(ARRAY_OBJ(swaps), rettv, NULL);
+  api_free_array(swaps);
 }
 
 /// "swapinfo(swap_filename)" function

@@ -4317,17 +4317,13 @@ static void nv_brackets(cmdarg_T *cap)
       // Disallow "operator" behavior if multicursor is active ("d]C" cascade would consume all).
       clearopbeep(cap->oap);
     } else {
-      typval_T tv_args[] = {
-        { .v_type = VAR_BOOL, .vval.v_bool = cap->cmdchar == ']' ? kBoolVarTrue : kBoolVarFalse },
-        { .v_type = VAR_NUMBER, .vval.v_number = cap->count1 },
-        { .v_type = VAR_UNKNOWN },
-      };
-      typval_T rettv = TV_INITIAL_VALUE;
-      nlua_call_typval("vim._core.mcursor", "jump", tv_args, &rettv);
-      if (rettv.v_type != VAR_BOOL || rettv.vval.v_bool != kBoolVarTrue) {
+      MAXSIZE_TEMP_ARRAY(args, 2);
+      ADD_C(args, BOOLEAN_OBJ(cap->cmdchar == ']'));
+      ADD_C(args, INTEGER_OBJ(cap->count1));
+      Object res = nlua_call_module("vim._core.mcursor", "jump", args, kRetNilBool, NULL);
+      if (!LUARET_TRUTHY(res)) {
         clearopbeep(cap->oap);
       }
-      tv_clear(&rettv);
     }
   } else if (cap->nchar == 'r' || cap->nchar == 's' || cap->nchar == 'S') {
     // "[r", "[s", "[S", "]r", "]s" and "]S": move to next spell error.
@@ -5473,8 +5469,7 @@ static void nv_g_cmd(cmdarg_T *cap)
       // Not allowed while recording/executing a macro. |mcursor-limitations|
       vim_beep(0);
     } else {
-      typval_T tv_args[] = { { .v_type = VAR_UNKNOWN } };
-      nlua_call_typval("vim._core.mcursor", "restore", tv_args, NULL);
+      nlua_call_module("vim._core.mcursor", "restore", (Array)ARRAY_DICT_INIT, kRetNilBool, NULL);
     }
     break;
 
@@ -6457,13 +6452,11 @@ static void nv_q(cmdarg_T *cap)
     }
     bool insert_range = Visual.active && cap->nchar == ':';
     char fc[2] = { (char)cap->nchar, 0 };
-    typval_T tv_args[] = {
-      { .v_type = VAR_STRING, .vval.v_string = fc },
-      { .v_type = VAR_STRING, .vval.v_string = insert_range ? "'<,'>" : "" },
-      { .v_type = VAR_NUMBER, .vval.v_number = insert_range ? 5 : 1 },
-      { .v_type = VAR_UNKNOWN },
-    };
-    nlua_call_typval("vim._core.cmdwin", "open", tv_args, NULL);
+    MAXSIZE_TEMP_ARRAY(args, 3);
+    ADD_C(args, CSTR_AS_OBJ(fc));
+    ADD_C(args, CSTR_AS_OBJ(insert_range ? "'<,'>" : ""));
+    ADD_C(args, INTEGER_OBJ(insert_range ? 5 : 1));
+    nlua_call_module("vim._core.cmdwin", "open", args, kRetNilBool, NULL);
   } else {
     // (stop) recording into a named register, unless executing a
     // register.

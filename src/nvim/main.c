@@ -443,12 +443,12 @@ int main(int argc, char **argv)
 
   // "nvim -r" (recovery mode) without a file name: List swap files.
   if (recoverymode && fname == NULL) {
-    typval_T items_tv;
-    tv_list_alloc_ret(&items_tv, 0);
-    recover_names(NULL, false, items_tv.vval.v_list);
-    typval_T lua_args[] = { items_tv, { .v_type = VAR_UNKNOWN } };
-    nlua_call_typval("vim._core.swapfile", "list_swaps", lua_args, NULL);
-    tv_clear(&items_tv);
+    Array swaps = ARRAY_DICT_INIT;
+    recover_names(NULL, false, &swaps);
+    MAXSIZE_TEMP_ARRAY(args, 1);
+    ADD_C(args, ARRAY_OBJ(swaps));
+    nlua_call_module("vim._core.swapfile", "list_swaps", args, kRetNilBool, NULL);
+    api_free_array(swaps);
     os_exit(0);
   }
 
@@ -611,8 +611,7 @@ int main(int argc, char **argv)
     // doesn't wait for input. ("-Es" reads stdin as text; already consumed by read_stdin().)
     if (!params.input_istext && !stdin_isatty) {
       DLOG("executing stdin as Ex commands");
-      typval_T args[] = { { .v_type = VAR_UNKNOWN } };
-      nlua_call_typval("vim._core.exmode", "run", args, NULL);
+      nlua_call_module("vim._core.exmode", "run", (Array)ARRAY_DICT_INIT, kRetNilBool, NULL);
     }
     if (msg_didout) {
       msg_putchar('\n');  // Terminate the last output line.

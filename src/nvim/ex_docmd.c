@@ -4862,8 +4862,7 @@ static void ex_exmode(exarg_T *eap)
     flush_buffers(FLUSH_TYPEAHEAD);
     return;
   }
-  typval_T args[] = { { .v_type = VAR_UNKNOWN } };
-  nlua_call_typval("vim._core.exmode", "open", args, NULL);
+  nlua_call_module("vim._core.exmode", "open", (Array)ARRAY_DICT_INIT, kRetNilBool, NULL);
 }
 
 /// ":restart": restart the Nvim server (using ":qall!").
@@ -5846,7 +5845,7 @@ static void ex_detach(exarg_T *eap)
 static void ex_connect(exarg_T *eap)
 {
   char *addr = eap->arg;
-  typval_T ssh_rettv = { .v_type = VAR_UNKNOWN };
+  char *ssh_addr = NULL;
   char *full_addr = NULL;  // "foo.sock" => "/home/me/foo.sock"
   bool is_tcp = socket_address_tcp_host_end(addr) != NULL;
   bool is_ssh = STRNICMP(addr, "ssh://", 6) == 0;
@@ -5869,23 +5868,24 @@ static void ex_connect(exarg_T *eap)
 
   // No address: let the user select from a menu of known servers.
   if (*addr == NUL) {
-    typval_T no_args[] = { { .v_type = VAR_UNKNOWN } };
-    nlua_call_typval("vim._core.server", "select_connect", no_args, NULL);
+    nlua_call_module("vim._core.server", "select_connect", (Array)ARRAY_DICT_INIT, kRetNilBool,
+                     NULL);
     return;
   }
 
   // SSH URI: bootstrap remote Nvim, get local forwarded socket.
   if (is_ssh) {
-    typval_T argvars[] = { { .v_type = VAR_STRING, .vval.v_string = addr },
-                           { .v_type = VAR_NUMBER, .vval.v_number = (varnumber_T)current_ui },
-                           { .v_type = VAR_UNKNOWN } };
-    nlua_call_typval("vim.net._ssh", "connect", argvars, &ssh_rettv);
-    if (ssh_rettv.v_type != VAR_STRING || ssh_rettv.vval.v_string == NULL) {
-      tv_clear(&ssh_rettv);
+    MAXSIZE_TEMP_ARRAY(args, 2);
+    ADD_C(args, CSTR_AS_OBJ(addr));
+    ADD_C(args, INTEGER_OBJ((Integer)current_ui));
+    Object res = nlua_call_module("vim.net._ssh", "connect", args, kRetObject, NULL);
+    if (res.type != kObjectTypeString) {
+      api_free_object(res);
       return;  // Declined, interrupted (CTRL-C), or failed (E6101 shown).
     }
 
-    addr = ssh_rettv.vval.v_string;
+    ssh_addr = res.data.string.data;  // Freed at the end.
+    addr = ssh_addr;
   } else {
     if (!is_tcp && !path_is_absolute(addr)) {
       // Relative to the current directory (not the UI's), like other file args.
@@ -5900,16 +5900,16 @@ static void ex_connect(exarg_T *eap)
     // remote-ssh: UI reconnects through same tunnel, relinked to `addr` (vim.net._ssh.relink()).
     chan = find_channel(current_ui);
     if (!is_tcp && chan && chan->addr) {
-      typval_T argvars[] = { { .v_type = VAR_STRING, .vval.v_string = chan->addr },
-                             { .v_type = VAR_STRING, .vval.v_string = addr },
-                             { .v_type = VAR_UNKNOWN } };
-      typval_T relinked = { .v_type = VAR_UNKNOWN };
-      nlua_call_typval("vim.net._ssh", "relink", argvars, &relinked);
-      if (relinked.v_type != VAR_BOOL) {  // Error (already shown).
+      MAXSIZE_TEMP_ARRAY(args, 2);
+      ADD_C(args, CSTR_AS_OBJ(chan->addr));
+      ADD_C(args, CSTR_AS_OBJ(addr));
+      Object relinked = nlua_call_module("vim.net._ssh", "relink", args, kRetObject, NULL);
+      if (relinked.type != kObjectTypeBoolean) {  // Error (already shown).
+        api_free_object(relinked);
         xfree(full_addr);
         return;
       }
-      if (relinked.vval.v_bool == kBoolVarTrue) {
+      if (relinked.data.boolean) {
         addr = chan->addr;
       }
     }
@@ -5920,7 +5920,7 @@ static void ex_connect(exarg_T *eap)
 
   Error err = ERROR_INIT;
   remote_ui_connect(current_ui, addr, &err);
-  tv_clear(&ssh_rettv);
+  xfree(ssh_addr);
   xfree(full_addr);
 
   if (ERROR_SET(&err)) {

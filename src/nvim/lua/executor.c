@@ -1675,26 +1675,41 @@ Object nlua_exec(const String str, const char *chunkname, const Array args, LuaR
   return nlua_call_pop_retval(lstate, mode, arena, top, err);
 }
 
-/// Calls a Lua function with typval args.
+/// Calls `require(module)[func](...)` with "args".
 ///
-/// Converts argvars directly to Lua values (no Object intermediate), calls the Lua function, and
-/// converts the result back to typval_T.
+/// Errors are shown like for `:lua` (E5108).
 ///
-/// @param module   Lua module name, e.g. "vim._core.server".
-/// @param func     Function name in the module, e.g. "serverlist".
-/// @param argvars  typval args (VAR_UNKNOWN-terminated).
-/// @param rettv    Return value (caller must tv_clear), or NULL to discard.
-void nlua_call_typval(const char *module, const char *func, typval_T *argvars, typval_T *rettv)
+/// @param module  Lua module name, e.g. "vim._core.server".
+/// @param func    Function name in the module, e.g. "serverlist".
+/// @param mode    How to convert the return value; kRetNilBool when it is ignored.
+/// @param arena   Allocates the return value.
+/// @return The return value, or kObjectTypeUnset on error (also in the sandbox).
+Object nlua_call_module(const char *module, const char *func, Array args, LuaRetMode mode,
+                        Arena *arena)
 {
-  int argcount = 0;
-  for (typval_T *tv = argvars; tv->v_type != VAR_UNKNOWN; tv++) {
-    argcount++;
+  if (check_secure()) {
+    return (Object){ .type = kObjectTypeUnset };
   }
 
+  lua_State *const lstate = global_lstate;
+  int top = lua_gettop(lstate);
   char buf[256];
-  snprintf(buf, sizeof(buf), "return require('%s').%s(...)", module, func);
+  int len = snprintf(buf, sizeof(buf), "return require('%s').%s(...)", module, func);
+  if (luaL_loadbuffer(lstate, buf, (size_t)len, module)) {
+    nlua_error(lstate, _("E5107: Lua: %.*s"));
+    return (Object){ .type = kObjectTypeUnset };
+  }
 
-  nlua_exec_typval(buf, strlen(buf), module, argvars, argcount, false, rettv);
+  for (size_t i = 0; i < args.size; i++) {
+    nlua_push_Object(lstate, &args.items[i], 0);
+  }
+
+  if (nlua_pcall(lstate, (int)args.size, 1)) {
+    nlua_error(lstate, _("E5108: Lua: %.*s"));
+    return (Object){ .type = kObjectTypeUnset };
+  }
+
+  return nlua_call_pop_retval(lstate, mode, arena, top, NULL);
 }
 
 /// Calls Lua to implement an excmd. Passes `eap` + `cmdmod` to Lua as a dict arg, which is arranged
