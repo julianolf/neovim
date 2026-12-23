@@ -21,7 +21,6 @@
 #include "nvim/decoration.h"
 #include "nvim/drawscreen.h"
 #include "nvim/errors.h"
-#include "nvim/eval/typval.h"
 #include "nvim/ex_cmds.h"
 #include "nvim/ex_cmds_defs.h"
 #include "nvim/fuzzy.h"
@@ -1379,8 +1378,8 @@ int pum_get_height(void)
   return pum_height;
 }
 
-/// Add size information about the pum to "dict".
-void pum_set_event_info(dict_T *dict)
+/// Add size information about the pum to "dict", which needs room for 6 more entries.
+void pum_set_event_info(Dict *dict)
 {
   if (!pum_visible()) {
     return;
@@ -1392,13 +1391,12 @@ void pum_set_event_info(dict_T *dict)
     r = (double)pum_row;
     c = (double)pum_col;
   }
-  tv_dict_add_float(dict, S_LEN("height"), h);
-  tv_dict_add_float(dict, S_LEN("width"), w);
-  tv_dict_add_float(dict, S_LEN("row"), r);
-  tv_dict_add_float(dict, S_LEN("col"), c);
-  tv_dict_add_nr(dict, S_LEN("size"), pum_size);
-  tv_dict_add_bool(dict, S_LEN("scrollbar"),
-                   pum_scrollbar ? kBoolVarTrue : kBoolVarFalse);
+  PUT_C(*dict, "height", FLOAT_OBJ(h));
+  PUT_C(*dict, "width", FLOAT_OBJ(w));
+  PUT_C(*dict, "row", FLOAT_OBJ(r));
+  PUT_C(*dict, "col", FLOAT_OBJ(c));
+  PUT_C(*dict, "size", INTEGER_OBJ(pum_size));
+  PUT_C(*dict, "scrollbar", BOOLEAN_OBJ(pum_scrollbar));
 }
 
 static void pum_position_at_mouse(int min_width)

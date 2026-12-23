@@ -1475,25 +1475,53 @@ static bool pum_enough_matches(void)
 }
 
 /// Convert to complete item dict
-static dict_T *ins_compl_dict_alloc(compl_T *match)
+/// Build the completed_item dict for "match" in "arena" ({ word, abbr, menu, kind, info, … }).
+/// Strings are borrowed from "match".
+static Dict complete_item_dict(compl_T *match, Arena *arena)
 {
-  // { word, abbr, menu, kind, info }
-  dict_T *dict = tv_dict_alloc_lock(VAR_FIXED);
-  fill_complete_info_dict(dict, match, false);
-  return dict;
+#define ITEM_STR(s) CSTR_AS_OBJ((s) != NULL ? (s) : "")
+  Dict d = arena_dict(arena, 11);
+  PUT_C(d, "word", STRING_OBJ(match->cp_str));
+  PUT_C(d, "abbr", ITEM_STR(match->cp_text[CPT_ABBR]));
+  // Preserve the filename fallback displayed in the popup menu when items are reused.
+  PUT_C(d, "menu", ITEM_STR(match->cp_text[CPT_MENU] != NULL
+                            ? match->cp_text[CPT_MENU] : match->cp_fname));
+  PUT_C(d, "kind", ITEM_STR(match->cp_text[CPT_KIND]));
+  PUT_C(d, "info", ITEM_STR(match->cp_text[CPT_INFO]));
+  PUT_C(d, "abbr_hlgroup", CSTR_AS_OBJ(syn_id2name(match->cp_user_abbr_hl_id)));
+  PUT_C(d, "kind_hlgroup", CSTR_AS_OBJ(syn_id2name(match->cp_user_kind_hl_id)));
+  if (match->cp_flags & CP_EQUAL) {
+    PUT_C(d, "equal", INTEGER_OBJ(1));
+  }
+  if (match->cp_preselect) {
+    PUT_C(d, "preselect", INTEGER_OBJ(1));
+  }
+  if (match->cp_commit_chars != NULL) {
+    PUT_C(d, "commit_chars", CSTR_AS_OBJ(match->cp_commit_chars));
+  }
+  // An empty string when unset, for backwards compatibility.
+  PUT_C(d, "user_data", match->cp_user_data.v_type == VAR_UNKNOWN
+        ? STRING_OBJ(STATIC_CSTR_AS_STRING(""))
+        : vim_to_object(&match->cp_user_data, arena, false));
+#undef ITEM_STR
+  return d;
 }
 
-/// Set the last inserted completion item to "dict" (taking a reference), or clear it with NULL.
+/// Set the last inserted completion item to "match", or clear it with NULL.
 /// Also sets v:completed_item.
-static void set_completed_item(dict_T *dict)
+static void set_completed_item(compl_T *match)
 {
-  if (dict == NULL) {
-    dict = tv_dict_alloc_lock(VAR_FIXED);
-  }
+  Arena arena = ARENA_EMPTY;
   api_free_object(completed_item);
-  typval_T tv = { .v_type = VAR_DICT, .vval.v_dict = dict };
-  completed_item = vim_to_object(&tv, NULL, false);
-  set_vim_var_dict(VV_COMPLETED_ITEM, dict);
+  completed_item = copy_object(DICT_OBJ(match != NULL ? complete_item_dict(match, &arena)
+                                                      : (Dict)ARRAY_DICT_INIT), NULL);
+  arena_mem_free(arena_finish(&arena));
+
+  typval_T tv;
+  object_to_vim(completed_item, &tv, NULL);
+  tv.vval.v_dict->dv_lock = VAR_FIXED;
+  set_vim_var_dict(VV_COMPLETED_ITEM, tv.vval.v_dict);
+  tv_dict_unref(tv.vval.v_dict);
 }
 
 /// Trigger the CompleteChanged autocmd event. Invoked each time the Insert mode
@@ -1505,18 +1533,15 @@ static void trigger_complete_changed_event(int cur)
     return;
   }
 
-  dict_T *item = cur < 0 ? tv_dict_alloc() : ins_compl_dict_alloc(compl_curr_match);
-  typval_T info = { .v_type = VAR_DICT, .vval.v_dict = tv_dict_alloc() };
-  info.vval.v_dict->dv_refcount++;
-  tv_dict_add_dict(info.vval.v_dict, S_LEN("completed_item"), item);
-  pum_set_event_info(info.vval.v_dict);
   Arena arena = ARENA_EMPTY;
-  Object data = vim_to_object(&info, &arena, false);
-  tv_clear(&info);
+  MAXSIZE_TEMP_DICT(data, 7);
+  PUT_C(data, "completed_item", DICT_OBJ(cur < 0 ? (Dict)ARRAY_DICT_INIT
+                                                 : complete_item_dict(compl_curr_match, &arena)));
+  pum_set_event_info(&data);
 
   recursive = true;
   textlock++;
-  apply_autocmds_data(EVENT_COMPLETECHANGED, NULL, NULL, false, curbuf, NULL, data.data.dict);
+  apply_autocmds_data(EVENT_COMPLETECHANGED, NULL, NULL, false, curbuf, NULL, data);
   textlock--;
   recursive = false;
 
@@ -5346,7 +5371,7 @@ void ins_compl_insert(bool move_cursor, bool insert_prefix)
   compl_used_match = !(match_at_original_text(compl_shown_match)
                        || (preinsert && !insert_prefix && !has_multiple));
 
-  set_completed_item(ins_compl_dict_alloc(compl_shown_match));
+  set_completed_item(compl_shown_match);
   compl_hi_on_autocompl_longest = insert_prefix && move_cursor;
 }
 

@@ -6,7 +6,6 @@
 #include <string.h>
 
 #include "klib/kvec.h"
-#include "nvim/api/private/converter.h"
 #include "nvim/api/private/defs.h"
 #include "nvim/api/private/helpers.h"
 #include "nvim/arglist.h"
@@ -5824,51 +5823,18 @@ void may_make_initial_scroll_size_snapshot(void)
   }
 }
 
-/// Create a dictionary with information about size and scroll changes in a
-/// window.
-/// Returns the dictionary with refcount set to one.
-/// Returns NULL on internal error.
-static dict_T *make_win_info_dict(int width, int height, int topline, int topfill, int leftcol,
-                                  int skipcol)
+/// Create a dictionary with information about size and scroll changes in a window.
+static Dict make_win_info_dict(Arena *arena, int width, int height, int topline, int topfill,
+                               int leftcol, int skipcol)
 {
-  dict_T *const d = tv_dict_alloc();
-  d->dv_refcount = 1;
-
-  // not actually looping, for breaking out on error
-  while (true) {
-    typval_T tv = {
-      .v_lock = VAR_UNLOCKED,
-      .v_type = VAR_NUMBER,
-    };
-
-    tv.vval.v_number = width;
-    if (tv_dict_add_tv(d, S_LEN("width"), &tv) == FAIL) {
-      break;
-    }
-    tv.vval.v_number = height;
-    if (tv_dict_add_tv(d, S_LEN("height"), &tv) == FAIL) {
-      break;
-    }
-    tv.vval.v_number = topline;
-    if (tv_dict_add_tv(d, S_LEN("topline"), &tv) == FAIL) {
-      break;
-    }
-    tv.vval.v_number = topfill;
-    if (tv_dict_add_tv(d, S_LEN("topfill"), &tv) == FAIL) {
-      break;
-    }
-    tv.vval.v_number = leftcol;
-    if (tv_dict_add_tv(d, S_LEN("leftcol"), &tv) == FAIL) {
-      break;
-    }
-    tv.vval.v_number = skipcol;
-    if (tv_dict_add_tv(d, S_LEN("skipcol"), &tv) == FAIL) {
-      break;
-    }
-    return d;
-  }
-  tv_dict_unref(d);
-  return NULL;
+  Dict d = arena_dict(arena, 6);
+  PUT_C(d, "width", INTEGER_OBJ(width));
+  PUT_C(d, "height", INTEGER_OBJ(height));
+  PUT_C(d, "topline", INTEGER_OBJ(topline));
+  PUT_C(d, "topfill", INTEGER_OBJ(topfill));
+  PUT_C(d, "leftcol", INTEGER_OBJ(leftcol));
+  PUT_C(d, "skipcol", INTEGER_OBJ(skipcol));
+  return d;
 }
 
 /// This function is used for three purposes:
@@ -5878,14 +5844,14 @@ static dict_T *make_win_info_dict(int width, int height, int topline, int topfil
 ///    "first_size_win" to the first window with size changes.
 ///
 /// 2. When the first three arguments are NULL and "winlist" is not NULL,
-///    "winlist" is set to the list of window IDs with size changes.
+///    the IDs of windows with size changes are added to "winlist".
 ///
-/// 3. When the first three arguments are NULL and "v_event" is not NULL,
-///    information about changed windows is added to "v_event".
+/// 3. When the first three arguments are NULL and "event" is not NULL,
+///    information about changed windows is added to "event", allocated in "arena".
 static void check_window_scroll_resize(int *size_count, win_T **first_scroll_win,
-                                       win_T **first_size_win, list_T *winlist, dict_T *v_event)
+                                       win_T **first_size_win, Array *winlist, Dict *event,
+                                       Arena *arena)
 {
-  // int listidx = 0;
   int tot_width = 0;
   int tot_height = 0;
   int tot_topline = 0;
@@ -5912,14 +5878,7 @@ static void check_window_scroll_resize(int *size_count, win_T **first_scroll_win
                                   || wp->w_last_height != wp->w_height);
     if (size_changed) {
       if (winlist != NULL) {
-        // Add this window to the list of changed windows.
-        typval_T tv = {
-          .v_lock = VAR_UNLOCKED,
-          .v_type = VAR_NUMBER,
-          .vval.v_number = wp->handle,
-        };
-        // tv_list_set_item(winlist, listidx++, &tv);
-        tv_list_append_owned_tv(winlist, tv);
+        ADD_C(*winlist, INTEGER_OBJ(wp->handle));
       } else if (size_count != NULL) {
         assert(first_size_win != NULL && first_scroll_win != NULL);
         (*size_count)++;
@@ -5943,26 +5902,19 @@ static void check_window_scroll_resize(int *size_count, win_T **first_scroll_win
       *first_scroll_win = wp;
     }
 
-    if ((size_changed || scroll_changed) && v_event != NULL) {
-      // Add info about this window to the v:event dictionary.
+    if ((size_changed || scroll_changed) && event != NULL) {
+      // Add info about this window to the event data.
       int width = wp->w_width - wp->w_last_width;
       int height = wp->w_height - wp->w_last_height;
       int topline = wp->w_topline - wp->w_last_topline;
       int topfill = wp->w_topfill - wp->w_last_topfill;
       int leftcol = wp->w_leftcol - wp->w_last_leftcol;
       int skipcol = wp->w_skipcol - wp->w_last_skipcol;
-      dict_T *d = make_win_info_dict(width, height, topline,
-                                     topfill, leftcol, skipcol);
-      if (d == NULL) {
-        break;
-      }
       char winid[NUMBUFLEN];
       int key_len = vim_snprintf(winid, sizeof(winid), "%d", wp->handle);
-      if (tv_dict_add_dict(v_event, winid, (size_t)key_len, d) == FAIL) {
-        tv_dict_unref(d);
-        break;
-      }
-      d->dv_refcount--;
+      PUT_C(*event, arena_memdupz(arena, winid, (size_t)key_len),
+            DICT_OBJ(make_win_info_dict(arena, width, height, topline, topfill, leftcol,
+                                        skipcol)));
 
       tot_width += abs(width);
       tot_height += abs(height);
@@ -5973,16 +5925,9 @@ static void check_window_scroll_resize(int *size_count, win_T **first_scroll_win
     }
   }
 
-  if (v_event != NULL) {
-    dict_T *alldict = make_win_info_dict(tot_width, tot_height, tot_topline,
-                                         tot_topfill, tot_leftcol, tot_skipcol);
-    if (alldict != NULL) {
-      if (tv_dict_add_dict(v_event, S_LEN("all"), alldict) == FAIL) {
-        tv_dict_unref(alldict);
-      } else {
-        alldict->dv_refcount--;
-      }
-    }
+  if (event != NULL) {
+    PUT_C(*event, "all", DICT_OBJ(make_win_info_dict(arena, tot_width, tot_height, tot_topline,
+                                                     tot_topfill, tot_leftcol, tot_skipcol)));
   }
 }
 
@@ -6003,27 +5948,30 @@ void may_trigger_win_scrolled_resized(void)
   int size_count = 0;
   win_T *first_scroll_win = NULL;
   win_T *first_size_win = NULL;
-  check_window_scroll_resize(&size_count, &first_scroll_win, &first_size_win, NULL, NULL);
+  check_window_scroll_resize(&size_count, &first_scroll_win, &first_size_win, NULL, NULL, NULL);
   bool trigger_resize = do_resize && size_count > 0;
   bool trigger_scroll = do_scroll && first_scroll_win != NULL;
   if (!trigger_resize && !trigger_scroll) {
     return;  // no relevant changes
   }
 
-  list_T *windows_list = NULL;
+  Arena arena = ARENA_EMPTY;
+  Array windows = ARRAY_DICT_INIT;
   if (trigger_resize) {
-    // Create the list for v:event.windows before making the snapshot.
-    // windows_list = tv_list_alloc_with_items(size_count);
-    windows_list = tv_list_alloc(size_count);
-    check_window_scroll_resize(NULL, NULL, NULL, windows_list, NULL);
+    // Create the list for the event data before making the snapshot.
+    windows = arena_array(&arena, (size_t)size_count);
+    check_window_scroll_resize(NULL, NULL, NULL, &windows, NULL, NULL);
   }
 
-  dict_T *scroll_dict = NULL;
+  Dict scroll = ARRAY_DICT_INIT;
   if (trigger_scroll) {
-    // Create the dict with entries for v:event before making the snapshot.
-    scroll_dict = tv_dict_alloc();
-    scroll_dict->dv_refcount = 1;
-    check_window_scroll_resize(NULL, NULL, NULL, NULL, scroll_dict);
+    // Create the event data before making the snapshot: one entry per window, plus "all".
+    size_t nwin = 1;
+    FOR_ALL_WINDOWS_IN_TAB(wp, curtab) {
+      nwin++;
+    }
+    scroll = arena_dict(&arena, nwin);
+    check_window_scroll_resize(NULL, NULL, NULL, NULL, &scroll, &arena);
   }
 
   // WinScrolled/WinResized are triggered only once, even when multiple
@@ -6054,34 +6002,24 @@ void may_trigger_win_scrolled_resized(void)
   }
 
   // If both are to be triggered do WinResized first.
-  if (trigger_resize && windows_list != NULL) {
-    Arena arena = ARENA_EMPTY;
-    typval_T tv = { .v_type = VAR_LIST, .vval.v_list = windows_list };
+  if (trigger_resize) {
     MAXSIZE_TEMP_DICT(data, 1);
-    PUT_C(data, "windows", vim_to_object(&tv, &arena, false));
-    tv_list_unref(windows_list);
+    PUT_C(data, "windows", ARRAY_OBJ(windows));
 
     buf_T *buf = bufref_valid(&resize_bufref) ? resize_bufref.br_buf : curbuf;
     // May have been freed by an earlier autocmd.
     win_T *win = win_valid_any_tab(resize_win) ? resize_win : curwin;
     apply_autocmds_data(EVENT_WINRESIZED, resize_winid, resize_winid, false, buf, win, data);
-    arena_mem_free(arena_finish(&arena));
   }
 
-  if (trigger_scroll && scroll_dict != NULL) {
-    Arena arena = ARENA_EMPTY;
-    typval_T tv = { .v_type = VAR_DICT, .vval.v_dict = scroll_dict };
-    Object data = vim_to_object(&tv, &arena, false);
-    tv_dict_unref(scroll_dict);
-
+  if (trigger_scroll) {
     buf_T *buf = bufref_valid(&scroll_bufref) ? scroll_bufref.br_buf : curbuf;
     // May have been freed by the WinResized autocmds above.
     win_T *win = win_valid_any_tab(scroll_win) ? scroll_win : curwin;
-    apply_autocmds_data(EVENT_WINSCROLLED, scroll_winid, scroll_winid, false, buf, win,
-                        data.data.dict);
-    arena_mem_free(arena_finish(&arena));
+    apply_autocmds_data(EVENT_WINSCROLLED, scroll_winid, scroll_winid, false, buf, win, scroll);
   }
 
+  arena_mem_free(arena_finish(&arena));
   recursive = false;
 }
 

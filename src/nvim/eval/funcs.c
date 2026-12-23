@@ -4610,8 +4610,9 @@ static void f_printf(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 /// "pum_getpos()" function
 static void f_pum_getpos(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  tv_dict_alloc_ret(rettv);
-  pum_set_event_info(rettv->vval.v_dict);
+  MAXSIZE_TEMP_DICT(info, 6);
+  pum_set_event_info(&info);
+  object_to_vim(DICT_OBJ(info), rettv, NULL);
 }
 
 /// "pumvisible()" function
