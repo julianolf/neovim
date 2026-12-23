@@ -3,11 +3,10 @@ on:
   push:
     branches:
       - 'main'
-      - 'release-[0-9]+.[0-9]+'
+      - 'zig-rewrite'
   pull_request:
     branches:
       - 'main'
-      - 'release-[0-9]+.[0-9]+'
   workflow_dispatch:
 
 permissions:
@@ -29,24 +28,56 @@ env:
   # TEST_FILTER: foo
 
 jobs:
-  lintc:
+  lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       NVIM_LOG_FILE: ${{ github.workspace }}/zig-out/nvim.log
       OPTS: -Doptimize=ReleaseFast -Dci-build
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # lintcommit compares against origin/main.
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - uses: $/.github/actions/setup
 
-      - run: sudo apt-get install -y inotify-tools
+      - name: Install lint tools
+        run: |
+          sudo apt-get install -y inotify-tools
+          wget --directory-prefix="$BIN_DIR" https://github.com/JohnnyMorganz/StyLua/releases/latest/download/stylua-linux-x86_64.zip
+          wget --directory-prefix="$BIN_DIR" https://github.com/ribru17/ts_query_ls/releases/latest/download/ts_query_ls-x86_64-unknown-linux-gnu.tar.gz
+          wget --directory-prefix="$BIN_DIR" https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_check-linux-x64-glibc.2.17.tar.gz
+          cd "$BIN_DIR"
+          unzip stylua-linux-x86_64.zip
+          tar -xzf ts_query_ls-x86_64-unknown-linux-gnu.tar.gz
+          tar -xzf emmylua_check-linux-x64-glibc.2.17.tar.gz
 
       - name: nvim_bin
         id: nvim_bin
         run: zig build nvim_bin $OPTS
+
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: stylua
+        run: zig build lintlua $OPTS
+
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: emmylua
+        run: zig build emmylua-check $OPTS
+
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: lintsh
+        run: zig build lintsh $OPTS
+
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: lintquery
+        run: zig build lintquery $OPTS
+
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: lintzig
+        run: zig build lintzig $OPTS
 
       - if: success() || failure() && steps.nvim_bin.outcome == 'success'
         name: clint.lua
@@ -60,57 +91,28 @@ jobs:
         name: uncrustify
         run: zig build lintc-uncrustify $OPTS
 
-  lint:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: $/.github/actions/setup
-
-      - name: Install stylua
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: Generated docs are committed
         run: |
-          wget --directory-prefix="$BIN_DIR" https://github.com/JohnnyMorganz/StyLua/releases/latest/download/stylua-linux-aarch64.zip
-          (cd "$BIN_DIR"; unzip stylua*.zip)
+          zig build doc $OPTS
+          if [ -n "$(git status --porcelain -- . ':!bin')" ]; then
+            echo "::error::Run 'zig build doc' and commit the doc changes:"
+            git status --porcelain -- . ':!bin'
+            git diff --color
+            exit 1
+          fi
 
-      - name: Install ts_query_ls
-        run: |
-          wget --directory-prefix="$BIN_DIR" https://github.com/ribru17/ts_query_ls/releases/latest/download/ts_query_ls-aarch64-unknown-linux-gnu.tar.gz
-          (cd "$BIN_DIR"; tar -xzvf ts_query_ls-aarch64-unknown-linux-gnu.tar.gz)
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: lintdoc
+        run: zig build lintdoc $OPTS
 
-      - name: Install emmylua_check
-        run: |
-          wget --directory-prefix="$BIN_DIR" https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_check-linux-aarch64-glibc.2.17.tar.gz
-          (cd "$BIN_DIR"; tar -xzvf emmylua_check-linux-aarch64-glibc.2.17.tar.gz)
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: linterrcodes
+        run: zig build linterrcodes $OPTS
 
-      - if: "!cancelled()"
-        name: Determine if run should be aborted
-        id: abort_job
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: echo "status=${JOB_STATUS}" >> $GITHUB_OUTPUT
-
-      - if: success() || failure() && steps.abort_job.outputs.status == 'success'
-        name: stylua
-        run: zig build lintlua
-
-      - if: success() || failure() && steps.abort_job.outputs.status == 'success'
-        name: emmylua
-        run: zig build emmylua-check
-
-      - if: success() || failure() && steps.abort_job.outputs.status == 'success'
-        name: lintsh
-        run: zig build lintsh
-
-      - if: success() || failure() && steps.abort_job.outputs.status == 'success'
-        name: lintquery
-        run: zig build lintquery
-
-      - if: success() || failure() && steps.abort_job.outputs.status == 'success'
-        name: lintzig
-        run: zig build lintzig
+      - if: success() || failure() && steps.nvim_bin.outcome == 'success'
+        name: lintcommit
+        run: zig build lintcommit $OPTS
 
   clang-analyzer:
     runs-on: ubuntu-24.04-arm
@@ -139,20 +141,22 @@ jobs:
           [
             { runner: ubuntu-24.04, os: ubuntu, flavor: debug },
             { runner: ubuntu-24.04, os: ubuntu, flavor: tsan, opts: -Dsanitize=thread },
-            { runner: ubuntu-24.04, os: ubuntu, flavor: release, opts: -Doptimize=fast },
             { runner: ubuntu-24.04-arm, os: ubuntu, flavor: arm, opts: -Doptimize=safe },
-            { runner: macos-26, os: macos, flavor: arm },
           ]
         test: [unittest, functionaltest]
         exclude:
           - test: unittest
             build: { flavor: tsan }
+        include:
+          # One job: macOS arm64 runners are scarce, and two jobs queue twice.
+          - build: { runner: macos-26, os: macos, flavor: arm }
+            test: unittest functionaltest
     runs-on: ${{ matrix.build.runner }}
     timeout-minutes: 45
     env:
       # Tests need a compiled-in install path; nothing is installed there.
       OPTS: -Dinstall-path=/usr/ ${{ matrix.build.opts }}
-      NVIM_TEST_INTEG: ${{ matrix.build.flavor == 'release' && '1' || '0' }}
+      NVIM_TEST_INTEG: ${{ matrix.build.flavor == 'debug' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -193,12 +197,12 @@ jobs:
           zig build $OPTS nvim_bin
           ./zig-out/bin/nvim --version
 
-      - if: ${{ matrix.test == 'unittest' }}
+      - if: ${{ contains(matrix.test, 'unittest') }}
         name: unittest
         timeout-minutes: 20
         run: zig build $OPTS unittest
 
-      - if: ${{ matrix.test == 'functionaltest' }}
+      - if: ${{ contains(matrix.test, 'functionaltest') }}
         name: functionaltest
         timeout-minutes: 30
         env:
@@ -209,7 +213,7 @@ jobs:
 
       # `zig build` uses a lua script for doctags in order to support cross-compiling;
       # check it matches the builtin generator.
-      - if: ${{ matrix.build.flavor == 'debug' && matrix.test == 'functionaltest' }}
+      - if: ${{ matrix.build.flavor == 'debug' && contains(matrix.test, 'functionaltest') }}
         name: Compare help tags
         run: |
           (cd runtime && ../zig-out/bin/nvim -u NONE -i NONE -e --headless -c "helptags ++t doc" -c quit)
