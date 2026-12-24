@@ -22,7 +22,7 @@ describe('TextYankPost', function()
     clear()
 
     -- emulate the clipboard so system clipboard isn't affected
-    command('set rtp^=test/functional/fixtures')
+    command('luafile test/functional/fixtures/fake_clipboard.lua')
 
     command('let g:count = 0')
     command('autocmd TextYankPost * let g:event = copy(v:event)')

@@ -627,7 +627,7 @@ describe('eval', function()
 
   describe('system clipboard', function()
     before_each(function()
-      command('let &runtimepath = "test/functional/fixtures,".&runtimepath')
+      command('luafile test/functional/fixtures/fake_clipboard.lua')
       command('call getreg("*")') -- force load of provider
     end)
 

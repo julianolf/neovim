@@ -520,7 +520,7 @@ describe('search highlighting', function()
     ]])
     feed('<Esc>')
 
-    command('set rtp^=test/functional/fixtures')
+    command('luafile test/functional/fixtures/fake_clipboard.lua')
     -- incsearch works after c_CTRL-R inserts clipboard register
 
     command('let @* = "first"')

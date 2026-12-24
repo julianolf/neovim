@@ -652,7 +652,7 @@ describe('multicursor', function()
 
     it('middle-click paste applies once', function()
       -- Fake clipboard provider: "*" must not touch the real system clipboard.
-      clear('--cmd', 'set rtp^=test/functional/fixtures')
+      clear('--cmd', 'luafile test/functional/fixtures/fake_clipboard.lua')
       fn.setline(1, { 'abc', 'def', 'ghi' })
       fn.setreg('*', 'NEW') -- middle-click pastes the * register
       feed('gg0')
