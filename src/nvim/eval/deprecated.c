@@ -71,7 +71,6 @@ void f_rpcrequest(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
   rettv->v_type = VAR_NUMBER;
   rettv->vval.v_number = 0;
-  const int l_provider_call_nesting = provider_call_nesting;
 
   if (check_secure()) {
     return;
@@ -94,32 +93,6 @@ void f_rpcrequest(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     ADD_C(args, vim_to_object(tv, &arena, true));
   }
 
-  sctx_T save_current_sctx;
-  char *save_autocmd_fname, *save_autocmd_match;
-  bool save_autocmd_fname_full;
-  int save_autocmd_bufnr;
-  funccal_entry_T funccal_entry;
-
-  if (l_provider_call_nesting) {
-    // If this is called from a provider function, restore the scope
-    // information of the caller.
-    save_current_sctx = current_sctx;
-    save_autocmd_fname = autocmd_fname;
-    save_autocmd_match = autocmd_match;
-    save_autocmd_fname_full = autocmd_fname_full;
-    save_autocmd_bufnr = autocmd_bufnr;
-    save_funccal(&funccal_entry);
-
-    current_sctx = provider_caller_scope.script_ctx;
-    ga_grow(&exestack, 1);
-    ((estack_T *)exestack.ga_data)[exestack.ga_len++] = provider_caller_scope.es_entry;
-    autocmd_fname = provider_caller_scope.autocmd_fname;
-    autocmd_match = provider_caller_scope.autocmd_match;
-    autocmd_fname_full = provider_caller_scope.autocmd_fname_full;
-    autocmd_bufnr = provider_caller_scope.autocmd_bufnr;
-    set_current_funccal((funccall_T *)(provider_caller_scope.funccalp));
-  }
-
   Error err = ERROR_INIT;
 
   uint64_t chan_id = (uint64_t)argvars[0].vval.v_number;
@@ -128,16 +101,6 @@ void f_rpcrequest(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   ArenaMem res_mem = NULL;
   Object result = rpc_send_call(chan_id, method, args, -1, &res_mem, &err);
   arena_mem_free(arena_finish(&arena));
-
-  if (l_provider_call_nesting) {
-    current_sctx = save_current_sctx;
-    exestack.ga_len--;
-    autocmd_fname = save_autocmd_fname;
-    autocmd_match = save_autocmd_match;
-    autocmd_fname_full = save_autocmd_fname_full;
-    autocmd_bufnr = save_autocmd_bufnr;
-    restore_funccal();
-  }
 
   if (ERROR_SET(&err)) {
     const char *name = NULL;

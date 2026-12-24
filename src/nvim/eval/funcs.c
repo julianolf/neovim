@@ -30,6 +30,7 @@
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
 #include "nvim/charset.h"
+#include "nvim/clipboard.h"
 #include "nvim/cmdexpand.h"
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/context.h"
@@ -2616,17 +2617,15 @@ static void f_has(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   }
 
   if (!x) {
-    // XXX: eval_has_provider() may shell out :(
+    // XXX: clipboard_available() may shell out :(
     const int save_shell_error = (int)corenum_get(kCoreNumShellError);
 
-    if (STRICMP(name, "clipboard_working") == 0) {
-      n = eval_has_provider("clipboard", true);
+    if (STRICMP(name, "clipboard") == 0 || STRICMP(name, "clipboard_working") == 0
 #ifdef UNIX
-    } else if (STRICMP(name, "unnamedplus") == 0) {
-      n = eval_has_provider("clipboard", true);
+        || STRICMP(name, "unnamedplus") == 0
 #endif
-    } else if (eval_has_provider(name, true)) {
-      n = true;
+        ) {
+      n = clipboard_available(true);
     }
 
     corenum_set(kCoreNumShellError, save_shell_error);

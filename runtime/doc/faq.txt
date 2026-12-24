@@ -345,30 +345,11 @@ workaround, use `set shortmess-=F` or use `unsilent` as follows.
 ------------------------------------------------------------------------------
 G:CLIPBOARD SETTINGS ARE NOT USED.
 
-If the clipboard provider is already loaded, you will need to reload it after
-configuration. Use the following configuration.
->vim
-    let g:clipboard = { 'name' : ... }
-    if exists('g:loaded_clipboard_provider')
-      unlet g:loaded_clipboard_provider
-      runtime autoload/provider/clipboard.vim
-    endif
-<
-
-Or, if you want automatic reloading when assigning to |g:clipboard|, set
-|init.vim| as follows.
->vim
-    function! s:clipboard_changed(...) abort
-      if exists('g:loaded_clipboard_provider')
-        unlet g:loaded_clipboard_provider
-      endif
-      runtime autoload/provider/clipboard.vim
-    endfunction
-
-    if !exists('s:loaded')
-      call dictwatcheradd(g:, 'clipboard', function('s:clipboard_changed'))
-    endif
-    let s:loaded = v:true
+If the clipboard tool was already detected, unset |g:loaded_clipboard_provider|
+after setting |g:clipboard|, so it is detected again on the next use:
+>lua
+    vim.g.clipboard = { name = ... }
+    vim.g.loaded_clipboard_provider = nil
 <
 
 ==============================================================================

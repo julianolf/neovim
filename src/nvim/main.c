@@ -27,6 +27,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
+#include "nvim/clipboard.h"
 #include "nvim/context.h"
 #include "nvim/corestate.h"
 #include "nvim/decoration.h"
@@ -589,7 +590,7 @@ int main(int argc, char **argv)
 
   // WORKAROUND(mhi): #3023
   if (cb_flags & (kOptCbFlagUnnamed | kOptCbFlagUnnamedplus)) {
-    eval_has_provider("clipboard", false);
+    clipboard_available(false);
   }
 
   if (params.luaf != NULL) {

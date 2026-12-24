@@ -776,6 +776,8 @@ Commands:
 - :scscope
 - :Vimuntar
 - `:TOhtml` was replaced by a Lua version (with various differences)
+- *E319* `:mzfile`, `:simalt`, `:tcldo`, `:tclfile` and `:winpos` are still
+  recognized, but give "E319: The command is not available in this version".
 
 Compile-time features:
 - Emacs tags support

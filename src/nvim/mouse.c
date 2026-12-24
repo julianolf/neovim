@@ -8,6 +8,7 @@
 #include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
 #include "nvim/charset.h"
+#include "nvim/clipboard.h"
 #include "nvim/cmdexpand.h"
 #include "nvim/cursor.h"
 #include "nvim/decoration.h"
@@ -501,7 +502,7 @@ bool do_mouse(oparg_T *oap, int c, int dir, int count, bool fixindent)
       if (regname == '.') {
         insert_reg(regname, NULL, true);
       } else {
-        if (regname == 0 && eval_has_provider("clipboard", false)) {
+        if (regname == 0 && clipboard_available(false)) {
           regname = '*';
         }
         yankreg_T *reg = NULL;
@@ -855,7 +856,7 @@ bool do_mouse(oparg_T *oap, int c, int dir, int count, bool fixindent)
 
   // Middle mouse click: Put text before cursor.
   if (which_button == MOUSE_MIDDLE) {
-    if (regname == 0 && eval_has_provider("clipboard", false)) {
+    if (regname == 0 && clipboard_available(false)) {
       regname = '*';
     }
     yankreg_T *reg = NULL;

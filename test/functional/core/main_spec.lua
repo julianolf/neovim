@@ -196,6 +196,7 @@ describe('vim._core', function()
     ))
     local expected = {
       'vim.F',
+      'vim._core.clipboard',
       'vim._core.cmdwin',
       'vim._core.defaults',
       'vim._core.editor',

@@ -5,9 +5,12 @@
 #include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/clipboard.h"
-#include "nvim/eval.h"
-#include "nvim/eval/typval.h"
+#include "nvim/errors.h"
+#include "nvim/globals.h"
+#include "nvim/lua/executor.h"
 #include "nvim/mcursor.h"
+#include "nvim/memory.h"
+#include "nvim/message.h"
 #include "nvim/option_vars.h"
 #include "nvim/register.h"
 
@@ -18,6 +21,23 @@ static int batch_change_count = 0;           // inside a script
 static bool clipboard_delay_update = false;  // delay clipboard update
 static bool clipboard_needs_update = false;  // clipboard was updated
 static bool clipboard_didwarn = false;
+
+/// Whether the "+" and "*" registers have a clipboard tool (vim._core.clipboard).
+///
+/// @param throw_if_fast  Give an error, instead of calling Lua, in a fast context.
+bool clipboard_available(bool throw_if_fast)
+{
+  if (throw_if_fast && !nlua_is_deferred_safe()) {
+    semsg(e_fast_api_disabled, "Vimscript function");
+    return false;
+  }
+  if (sandbox != 0) {
+    return false;  // The clipboard tools are not allowed in the sandbox.
+  }
+  Object res = nlua_call_module("vim._core.clipboard", "available", (Array)ARRAY_DICT_INIT,
+                                kRetNilBool, NULL);
+  return LUARET_TRUTHY(res);
+}
 
 /// Determine if register `*name` should be used as a clipboard.
 /// In an unnamed operation, `*name` is `NUL` and will be adjusted to */+ if
@@ -41,7 +61,7 @@ yankreg_T *adjust_clipboard_name(int *name, bool quiet, bool writing)
     goto end;
   }
 
-  if (!eval_has_provider("clipboard", false)) {
+  if (!clipboard_available(false)) {
     if (batch_change_count <= 1 && !quiet
         && (!clipboard_didwarn || (explicit_cb_reg && !redirecting()))) {
       clipboard_didwarn = true;
@@ -102,33 +122,33 @@ bool get_clipboard(int name, yankreg_T **target, bool quiet)
   }
   free_register(reg);
 
-  list_T *const args = tv_list_alloc(1);
   const char regname = (char)name;
-  tv_list_append_string(args, &regname, 1);
+  MAXSIZE_TEMP_ARRAY(args, 1);
+  ADD_C(args, STRING_OBJ(cbuf_as_string((char *)&regname, 1)));
+  Arena arena = ARENA_EMPTY;
+  Object result = nlua_call_module("vim._core.clipboard", "get", args, kRetObject, &arena);
 
-  typval_T result = eval_call_provider("clipboard", "get", args, false);
-
-  if (result.v_type != VAR_LIST) {
-    if (result.v_type == VAR_NUMBER && result.vval.v_number == 0) {
+  if (result.type != kObjectTypeArray) {
+    if (result.type == kObjectTypeUnset
+        || (result.type == kObjectTypeInteger && result.data.integer == 0)) {
       // failure has already been indicated by provider
       errmsg = false;
     }
     goto err;
   }
 
-  list_T *res = result.vval.v_list;
-  list_T *lines = NULL;
-  if (tv_list_len(res) == 2
-      && TV_LIST_ITEM_TV(tv_list_first(res))->v_type == VAR_LIST) {
-    lines = TV_LIST_ITEM_TV(tv_list_first(res))->vval.v_list;
-    if (TV_LIST_ITEM_TV(tv_list_last(res))->v_type != VAR_STRING) {
+  Array res = result.data.array;
+  Array lines;
+  if (res.size == 2 && res.items[0].type == kObjectTypeArray) {
+    lines = res.items[0].data.array;
+    if (res.items[1].type != kObjectTypeString) {
       goto err;
     }
-    char *regtype = TV_LIST_ITEM_TV(tv_list_last(res))->vval.v_string;
-    if (regtype == NULL || strlen(regtype) > 1) {
+    String regtype = res.items[1].data.string;
+    if (regtype.size > 1) {
       goto err;
     }
-    switch (regtype[0]) {
+    switch (regtype.size ? regtype.data[0] : NUL) {
     case 0:
       reg->y_type = kMTUnknown;
       break;
@@ -153,22 +173,24 @@ bool get_clipboard(int name, yankreg_T **target, bool quiet)
     reg->y_type = kMTUnknown;
   }
 
-  reg->y_array = xcalloc((size_t)tv_list_len(lines), sizeof(String));
-  reg->y_size = (size_t)tv_list_len(lines);
+  reg->y_array = xcalloc(lines.size, sizeof(String));
+  reg->y_size = lines.size;
   reg->y_width = 0;  // Will be updated by update_yankreg_width() below.
   reg->additional_data = NULL;
   reg->timestamp = 0;
   // Timestamp is not saved for clipboard registers because clipboard registers
   // are not saved in the ShaDa file.
 
-  size_t tv_idx = 0;
-  TV_LIST_ITER_CONST(lines, li, {
-    if (TV_LIST_ITEM_TV(li)->v_type != VAR_STRING) {
+  for (size_t i = 0; i < lines.size; i++) {
+    if (lines.items[i].type != kObjectTypeString) {
       goto err;
     }
-    const char *s = TV_LIST_ITEM_TV(li)->vval.v_string;
-    reg->y_array[tv_idx++] = cstr_to_string(s != NULL ? s : "");
-  });
+    // A NUL in a register line is stored as NL.
+    String line = copy_string(lines.items[i].data.string, NULL);
+    memchrsub(line.data, NUL, NL, line.size);
+    reg->y_array[i] = line;
+  }
+  arena_mem_free(arena_finish(&arena));
 
   if (reg->y_size > 0 && reg->y_array[reg->y_size - 1].size == 0) {
     // a known-to-be charwise yank might have a final linebreak
@@ -192,6 +214,7 @@ bool get_clipboard(int name, yankreg_T **target, bool quiet)
   return true;
 
 err:
+  arena_mem_free(arena_finish(&arena));
   if (reg->y_array) {
     for (size_t i = 0; i < reg->y_size; i++) {
       xfree(reg->y_array[i].data);
@@ -216,35 +239,36 @@ void set_clipboard(int name, yankreg_T *reg)
     return;
   }
 
-  list_T *const lines = tv_list_alloc((ptrdiff_t)reg->y_size + (reg->y_type != kMTCharWise));
-
+  Arena arena = ARENA_EMPTY;
+  Array lines = arena_array(&arena, reg->y_size + 1);
   for (size_t i = 0; i < reg->y_size; i++) {
-    tv_list_append_string(lines, reg->y_array[i].data, (int)reg->y_array[i].size);
+    ADD_C(lines, STRING_OBJ(reg->y_array[i]));
   }
 
   char regtype;
   switch (reg->y_type) {
   case kMTLineWise:
     regtype = 'V';
-    tv_list_append_string(lines, NULL, 0);
+    ADD_C(lines, STRING_OBJ(STATIC_CSTR_AS_STRING("")));
     break;
   case kMTCharWise:
     regtype = 'v';
     break;
   case kMTBlockWise:
     regtype = 'b';
-    tv_list_append_string(lines, NULL, 0);
+    ADD_C(lines, STRING_OBJ(STATIC_CSTR_AS_STRING("")));
     break;
   case kMTUnknown:
     abort();
   }
 
-  list_T *args = tv_list_alloc(3);
-  tv_list_append_list(args, lines);
-  tv_list_append_string(args, &regtype, 1);
-  tv_list_append_string(args, ((char[]) { (char)name }), 1);
-
-  eval_call_provider("clipboard", "set", args, true);
+  char regname = (char)name;
+  MAXSIZE_TEMP_ARRAY(args, 3);
+  ADD_C(args, ARRAY_OBJ(lines));
+  ADD_C(args, STRING_OBJ(cbuf_as_string(&regtype, 1)));
+  ADD_C(args, STRING_OBJ(cbuf_as_string(&regname, 1)));
+  nlua_call_module("vim._core.clipboard", "set", args, kRetNilBool, NULL);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// Avoid slow things (clipboard) during batch operations (while/for-loops).

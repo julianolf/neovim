@@ -9,6 +9,15 @@ local clear, feed, insert = n.clear, n.feed, n.insert
 local expect, eq, eval, source = n.expect, t.eq, n.eval, n.source
 local command = n.command
 local api = n.api
+local exec_lua = n.exec_lua
+
+--- Detects the clipboard tool again; returns its name and the error.
+local function detect()
+  return exec_lua(function()
+    local clip = require('vim._core.clipboard')
+    return { clip.detect(), clip.error() }
+  end)
+end
 
 local function basic_register_test(noblock)
   insert('some words')
@@ -172,8 +181,7 @@ describe('clipboard', function()
 
   it('invalid g:clipboard shows hint if :redir is not active', function()
     command("let g:clipboard = 'bogus'")
-    eq('', eval('provider#clipboard#Executable()'))
-    eq('clipboard: invalid g:clipboard', eval('provider#clipboard#Error()'))
+    eq({ '', 'clipboard: invalid g:clipboard' }, detect())
 
     command("let g:clipboard = 'bogus'")
     -- Explicit clipboard attempt, should show a hint message.
@@ -186,14 +194,13 @@ describe('clipboard', function()
   end)
 
   it('valid g:clipboard', function()
-    -- provider#clipboard#Executable() only checks the structure.
+    -- detect() only checks the structure.
     api.nvim_set_var('clipboard', {
       ['name'] = 'clippy!',
       ['copy'] = { ['+'] = 'any command', ['*'] = 'some other' },
       ['paste'] = { ['+'] = 'any command', ['*'] = 'some other' },
     })
-    eq('clippy!', eval('provider#clipboard#Executable()'))
-    eq('', eval('provider#clipboard#Error()'))
+    eq({ 'clippy!', '' }, detect())
   end)
 
   it('g:clipboard using lists', function()
@@ -202,8 +209,7 @@ describe('clipboard', function()
             \  'copy': { '+': ['any', 'command'], '*': ['some', 'other'] },
             \  'paste': { '+': ['any', 'command'], '*': ['some', 'other'] },
             \}]])
-    eq('custom', eval('provider#clipboard#Executable()'))
-    eq('', eval('provider#clipboard#Error()'))
+    eq({ 'custom', '' }, detect())
   end)
 
   it('pbcopy/pbpaste use UTF-8 if $LANG has no codeset #11432', function()
@@ -227,23 +233,32 @@ describe('clipboard', function()
     eq(':UTF-8', eval("getreg('+')"))
   end)
 
-  it('g:clipboard using Vimscript functions', function()
+  it('g:clipboard using Lua functions', function()
     -- Implements a fake clipboard provider. cache_enabled is meaningless here.
-    source([[let g:clipboard = {
-            \  'name': 'custom',
-            \  'copy': {
-            \     '+': {lines, regtype -> extend(g:, {'dummy_clipboard_plus': [lines, regtype]}) },
-            \     '*': {lines, regtype -> extend(g:, {'dummy_clipboard_star': [lines, regtype]}) },
-            \   },
-            \  'paste': {
-            \     '+': {-> get(g:, 'dummy_clipboard_plus', [])},
-            \     '*': {-> get(g:, 'dummy_clipboard_star', [])},
-            \  },
-            \  'cache_enabled': 1,
-            \}]])
+    exec_lua(function()
+      vim.g.clipboard = {
+        name = 'custom',
+        copy = {
+          ['+'] = function(lines, regtype)
+            vim.g.dummy_clipboard_plus = { lines, regtype }
+          end,
+          ['*'] = function(lines, regtype)
+            vim.g.dummy_clipboard_star = { lines, regtype }
+          end,
+        },
+        paste = {
+          ['+'] = function()
+            return vim.g.dummy_clipboard_plus or {}
+          end,
+          ['*'] = function()
+            return vim.g.dummy_clipboard_star or {}
+          end,
+        },
+        cache_enabled = 1,
+      }
+    end)
 
-    eq('', eval('provider#clipboard#Error()'))
-    eq('custom', eval('provider#clipboard#Executable()'))
+    eq({ 'custom', '' }, detect())
 
     eq('', eval("getreg('*')"))
     eq('', eval("getreg('+')"))
@@ -261,63 +276,64 @@ describe('clipboard', function()
     eq({ { 'star', '' }, 'b' }, eval('g:dummy_clipboard_star'))
   end)
 
-  describe('g:clipboard[paste] Vimscript function', function()
+  it('g:clipboard rejects Vimscript functions', function()
+    source([[let g:clipboard = {
+            \  'name': 'custom',
+            \  'copy': { '*': {lines, regtype -> 0} },
+            \  'paste': { '*': {-> []} },
+            \}]])
+    eq({ '', 'clipboard: g:clipboard functions must be Lua functions' }, detect())
+  end)
+
+  describe('g:clipboard[paste] Lua function', function()
+    --- Sets a g:clipboard whose "*" paste returns g:dummy_clipboard.
+    local function setup(value)
+      exec_lua(function(v)
+        vim.g.dummy_clipboard = v
+        vim.g.clipboard = {
+          name = 'custom',
+          copy = {
+            ['*'] = function()
+              return 0
+            end,
+          },
+          paste = {
+            ['*'] = function()
+              return vim.g.dummy_clipboard
+            end,
+          },
+        }
+      end, value)
+      eq({ 'custom', '' }, detect())
+    end
+
     it('can return empty list for empty clipboard', function()
-      source([[let g:dummy_clipboard = []
-              let g:clipboard = {
-              \  'name': 'custom',
-              \  'copy': { '*': {lines, regtype ->  0} },
-              \  'paste': { '*': {-> g:dummy_clipboard} },
-              \}]])
-      eq('', eval('provider#clipboard#Error()'))
-      eq('custom', eval('provider#clipboard#Executable()'))
+      setup({})
       eq('', eval("getreg('*')"))
     end)
 
     it('can return a list with a single string', function()
-      source([=[let g:dummy_clipboard = ['hello']
-              let g:clipboard = {
-              \  'name': 'custom',
-              \  'copy': { '*': {lines, regtype ->  0} },
-              \  'paste': { '*': {-> g:dummy_clipboard} },
-              \}]=])
-      eq('', eval('provider#clipboard#Error()'))
-      eq('custom', eval('provider#clipboard#Executable()'))
-
+      setup({ 'hello' })
       eq('hello', eval("getreg('*')"))
-      source([[let g:dummy_clipboard = [''] ]])
+      api.nvim_set_var('dummy_clipboard', { '' })
       eq('', eval("getreg('*')"))
     end)
 
     it('can return a list of lines if a regtype is provided', function()
-      source([=[let g:dummy_clipboard = [['hello'], 'v']
-              let g:clipboard = {
-              \  'name': 'custom',
-              \  'copy': { '*': {lines, regtype ->  0} },
-              \  'paste': { '*': {-> g:dummy_clipboard} },
-              \}]=])
-      eq('', eval('provider#clipboard#Error()'))
-      eq('custom', eval('provider#clipboard#Executable()'))
+      setup({ { 'hello' }, 'v' })
       eq('hello', eval("getreg('*')"))
     end)
 
     it('can return a list of lines instead of [lines, regtype]', function()
-      source([=[let g:dummy_clipboard = ['hello', 'v']
-              let g:clipboard = {
-              \  'name': 'custom',
-              \  'copy': { '*': {lines, regtype ->  0} },
-              \  'paste': { '*': {-> g:dummy_clipboard} },
-              \}]=])
-      eq('', eval('provider#clipboard#Error()'))
-      eq('custom', eval('provider#clipboard#Executable()'))
+      setup({ 'hello', 'v' })
       eq('hello\nv', eval("getreg('*')"))
     end)
   end)
 end)
 
-describe('clipboard (with fake clipboard.vim)', function()
+describe('clipboard (with fake clipboard provider)', function()
   local function reset(...)
-    clear('--cmd', 'set rtp^=test/functional/fixtures', ...)
+    clear('--cmd', 'luafile test/functional/fixtures/fake_clipboard.lua', ...)
   end
 
   before_each(function()

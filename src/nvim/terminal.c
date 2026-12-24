@@ -40,6 +40,7 @@
 #include "nvim/change.h"
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
+#include "nvim/clipboard.h"
 #include "nvim/context.h"
 #include "nvim/cursor.h"
 #include "nvim/cursor_shape.h"
@@ -63,6 +64,7 @@
 #include "nvim/input.h"
 #include "nvim/input_cmdatom.h"
 #include "nvim/keycodes.h"
+#include "nvim/lua/executor.h"
 #include "nvim/macros_defs.h"
 #include "nvim/main.h"
 #include "nvim/map_defs.h"
@@ -2225,27 +2227,35 @@ static void term_clipboard_set(void **argv)
 {
   char regname = (char)(intptr_t)argv[0];
   char *data = argv[1];
+  if (!clipboard_available(false)) {
+    xfree(data);
+    return;
+  }
 
-  // Split the payload into readfile()-style list (:h chansend()).
+  // Split the payload into readfile()-style lines (:h chansend()).
   // TODO(justinmk): drop this, support Blob in clipboard provider: #41097
-  list_T *lines = tv_list_alloc(kListLenMayKnow);
+  size_t nlines = 1;
+  for (char *p = data; (p = strchr(p, '\n')) != NULL; p++) {
+    nlines++;
+  }
+  Arena arena = ARENA_EMPTY;
+  Array lines = arena_array(&arena, nlines);
   char *start = data;
   char *end;
   while ((end = strchr(start, '\n')) != NULL) {
-    tv_list_append_string(lines, start, end - start);
+    ADD_C(lines, STRING_OBJ(cbuf_as_string(start, (size_t)(end - start))));
     start = end + 1;
   }
-  tv_list_append_string(lines, start, -1);
-  xfree(data);
-
-  list_T *args = tv_list_alloc(3);
-  tv_list_append_list(args, lines);
+  ADD_C(lines, CSTR_AS_OBJ(start));
 
   const char regtype = 'v';
-  tv_list_append_string(args, &regtype, 1);
-
-  tv_list_append_string(args, &regname, 1);
-  eval_call_provider("clipboard", "set", args, true);
+  MAXSIZE_TEMP_ARRAY(args, 3);
+  ADD_C(args, ARRAY_OBJ(lines));
+  ADD_C(args, STRING_OBJ(cbuf_as_string((char *)&regtype, 1)));
+  ADD_C(args, STRING_OBJ(cbuf_as_string(&regname, 1)));
+  nlua_call_module("vim._core.clipboard", "set", args, kRetNilBool, NULL);
+  arena_mem_free(arena_finish(&arena));
+  xfree(data);
 }
 
 // }}}

@@ -304,18 +304,6 @@ EXTERN uint64_t current_ui INIT( = 0);
 
 EXTERN bool did_source_packages INIT( = false);
 
-// Scope information for the code that indirectly triggered the current
-// provider function call
-EXTERN struct caller_scope {
-  sctx_T script_ctx;
-  estack_T es_entry;
-  char *autocmd_fname, *autocmd_match;
-  bool autocmd_fname_full;
-  int autocmd_bufnr;
-  void *funccalp;
-} provider_caller_scope;
-EXTERN int provider_call_nesting INIT( = 0);
-
 EXTERN int t_colors INIT( = 256);                // int value of T_CCO
 
 // Flags to indicate an additional string for highlight name completion.

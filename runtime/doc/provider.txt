@@ -9,10 +9,6 @@ Providers					*provider*
 
 Nvim delegates some features to dynamic "providers". This document describes
 the providers and how to install them.
-						*E319*
-Use of a feature requiring a missing provider is an error: >
-
-    E319: No "foo" provider found. Run ":checkhealth vim.provider"
 
 Run the |:checkhealth| command, and review the sections below.
 
@@ -21,9 +17,9 @@ Run the |:checkhealth| command, and review the sections below.
 ==============================================================================
 Clipboard integration			      *provider-clipboard* *clipboard*
 
-Nvim has no direct connection to the system clipboard. Instead it depends on
-a |provider| which transparently uses shell commands to communicate with the
-system clipboard or any other clipboard "backend".
+Nvim has no direct connection to the system clipboard. Instead its builtin
+clipboard provider (Lua) transparently uses shell commands to communicate with
+the system clipboard or any other clipboard "backend".
 
 To ALWAYS use the clipboard for ALL operations (instead of interacting with
 the "+" and/or "*" registers explicitly): >vim
@@ -44,20 +40,24 @@ registers. Nvim supports these clipboard tools, in order of priority:
 - "xclip"     : xclip (if $DISPLAY is set)
 - "lemonade"  : lemonade (for SSH) https://github.com/pocke/lemonade
 - "doitclient": doitclient (for SSH) https://www.chiark.greenend.org.uk/~sgtatham/doit/
-- "win32yank" : *win32yank* (Windows)
-- "putclip"   : putclip, getclip (Windows) https://cygwin.com/packages/summary/cygutils.html
-- "clip"      : clip, powershell (Windows) https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/clip
+- "win32yank" : *win32yank* (Windows clipboard from WSL)
 - "tmux"      : tmux (if $TMUX is set)
 - "osc52"     : |clipboard-osc52| (if supported by your terminal)
 
 								 *g:clipboard*
 To configure a custom clipboard tool, set `g:clipboard` to a string name (from
 the above |clipboard-tool| list), or dict (to explicitly specify the shell
-commands or |lambda| functions) before clipboard providers are initialized.
+commands or Lua functions) before the clipboard is first used.
 
-Note: Clipboard providers are initialized by calling `has('clipboard')`, which
-is best avoided before setting `g:clipboard`. See "G:CLIPBOARD SETTINGS ARE NOT
-USED" in |faq-runtime| for workarounds.
+Note: The clipboard tool is detected on first use of the clipboard, or by
+calling `has('clipboard')`, which is best avoided before setting `g:clipboard`.
+To detect it again (e.g. after changing `g:clipboard`), unset
+|g:loaded_clipboard_provider|: >lua
+    vim.g.loaded_clipboard_provider = nil
+<
+							*g:loaded_clipboard_provider*
+Set to 2 once a clipboard tool is found, 0 if none. Set it to 0 before the
+first use of the clipboard to disable the "+" and "*" clipboard registers.
 
 If "cache_enabled" is |TRUE| then when a selection is copied Nvim will cache
 the selection until the copy command process dies. When pasting, if the copy
@@ -92,19 +92,20 @@ Example: set to a dict which integrates the tmux clipboard: >vim
       \ }
 
 
-Example: set to a dict which uses g:foo as a fake clipboard: >vim
+Example: set to a dict which uses a Lua table as a fake clipboard: >lua
 
-    let g:clipboard = {
-      \   'name': 'myClipboard',
-      \   'copy': {
-      \      '+': {lines, regtype -> extend(g:, {'foo': [lines, regtype]}) },
-      \      '*': {lines, regtype -> extend(g:, {'foo': [lines, regtype]}) },
-      \    },
-      \   'paste': {
-      \      '+': {-> get(g:, 'foo', [])},
-      \      '*': {-> get(g:, 'foo', [])},
-      \   },
-      \ }
+    local foo = {}
+    vim.g.clipboard = {
+      name = 'myClipboard',
+      copy = {
+        ['+'] = function(lines, regtype) foo = { lines, regtype } end,
+        ['*'] = function(lines, regtype) foo = { lines, regtype } end,
+      },
+      paste = {
+        ['+'] = function() return foo end,
+        ['*'] = function() return foo end,
+      },
+    }
 <
 							      *clipboard-wsl*
 For Windows WSL, try this g:clipboard definition:

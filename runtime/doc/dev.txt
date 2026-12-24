@@ -94,29 +94,15 @@ Examples:
    C source code (ui.c), to perform two tasks that are now accomplished with
    shell commands such as xclip or pbcopy/pbpaste.
 
-The provider framework invokes Vimscript from C.  It is composed of two
-functions in eval.c:
-
-- eval_call_provider({name}, {method}, {arguments}, {discard}): Calls
-  `provider#{name}#Call` with {method} and {arguments}. If {discard} is true, any
-  value returned by the provider will be discarded and empty value will be
-  returned.
-- eval_has_provider({name}): Checks the `g:loaded_{name}_provider` variable
-  which must be set to 2 by the provider script to indicate that it is
-  "enabled and working". Called by |has()| to check if features are available.
-
-For example, the Python provider is implemented by the
-"autoload/provider/python.vim" script, which sets `g:loaded_python_provider`
-to 2 only if a valid external Python host is found.  Then `has("python")`
-reflects whether Python support is working.
+The clipboard provider is the Lua module "vim._core.clipboard", called from
+C (clipboard.c) with nlua_call_module(). It sets |g:loaded_clipboard_provider|
+to 2 when it finds a clipboard tool; |has()| reports "clipboard" from it.
 
                                                         *provider-reload*
-Sometimes a GUI or other application may want to force a provider to
-"reload".  To reload a provider, undefine its "loaded" flag, then use
-|:runtime| to reload it: >vim
+Sometimes a GUI or other application may want to force the clipboard provider
+to detect the clipboard tool again. Unset its "loaded" flag: >lua
 
-    :unlet g:loaded_clipboard_provider
-    :runtime autoload/provider/clipboard.vim
+    vim.g.loaded_clipboard_provider = nil
 
 
 ------------------------------------------------------------------------------

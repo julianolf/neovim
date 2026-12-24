@@ -192,12 +192,13 @@ describe('nlua_expand_pat', function()
     end)
     it('does not suggest "#" items', function()
       exec_lua [[
-        -- make a dummy call to ensure vim.fn contains an entry: provider#clipboard#...
-        vim.fn['provider#clipboard#Executable']()
+        -- make a dummy call to ensure vim.fn contains an entry: footest#...
+        vim.opt.rtp:prepend('test/functional/fixtures')
+        vim.fn['footest#F']()
       ]]
-      local actual = get_completions('vim.fn.prov')
+      local actual = get_completions('vim.fn.foot')
       local expected = {
-        {}, -- there should be no completion "provider#clipboard#..."
+        {}, -- there should be no completion "footest#..."
         #'vim.fn.',
       }
       eq(expected, actual)
