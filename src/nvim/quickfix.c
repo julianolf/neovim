@@ -4322,14 +4322,15 @@ static int qf_buf_add_line(qf_list_T *qfl, buf_T *buf, linenr_T lnum, const qfli
 
 // Call the 'quickfixtextfunc' function to get the list of lines to display in
 // the quickfix window for the entries 'start_idx' to 'end_idx'.
-static list_T *call_qftf_func(qf_list_T *qfl, int qf_winid, int start_idx, int end_idx)
+/// @return the lines (an Array, free it with api_free_object()), or NIL.
+static Object call_qftf_func(qf_list_T *qfl, int qf_winid, int start_idx, int end_idx)
 {
   Callback *cb = &p_qftf;
-  list_T *qftf_list = NULL;
+  Object qftf_list = NIL;
   static bool recursive = false;
 
   if (recursive) {
-    return NULL;  // this doesn't work properly recursively
+    return NIL;  // this doesn't work properly recursively
   }
   recursive = true;
 
@@ -4340,31 +4341,22 @@ static list_T *call_qftf_func(qf_list_T *qfl, int qf_winid, int start_idx, int e
     cb = &qfl->qf_qftf_cb;
   }
   if (cb->type != kCallbackNone) {
-    typval_T args[1];
-    typval_T rettv;
-
     // create the dict argument
-    dict_T *const dict = tv_dict_alloc_lock(VAR_FIXED);
-
-    tv_dict_add_nr(dict, S_LEN("quickfix"), IS_QF_LIST(qfl));
-    tv_dict_add_nr(dict, S_LEN("winid"), qf_winid);
-    tv_dict_add_nr(dict, S_LEN("id"), qfl->qf_id);
-    tv_dict_add_nr(dict, S_LEN("start_idx"), start_idx);
-    tv_dict_add_nr(dict, S_LEN("end_idx"), end_idx);
-    dict->dv_refcount++;
-    args[0].v_type = VAR_DICT;
-    args[0].vval.v_dict = dict;
+    MAXSIZE_TEMP_DICT(info, 5);
+    PUT_C(info, "quickfix", INTEGER_OBJ(IS_QF_LIST(qfl)));
+    PUT_C(info, "winid", INTEGER_OBJ(qf_winid));
+    PUT_C(info, "id", INTEGER_OBJ(qfl->qf_id));
+    PUT_C(info, "start_idx", INTEGER_OBJ(start_idx));
+    PUT_C(info, "end_idx", INTEGER_OBJ(end_idx));
+    MAXSIZE_TEMP_ARRAY(args, 1);
+    ADD_C(args, DICT_OBJ(info));
 
     textlock++;
-    if (callback_call(cb, 1, args, &rettv)) {
-      if (rettv.v_type == VAR_LIST) {
-        qftf_list = rettv.vval.v_list;
-        tv_list_ref(qftf_list);
-      }
-      tv_clear(&rettv);
+    if (callback_call_api(cb, args, NULL, &qftf_list) && qftf_list.type != kObjectTypeArray) {
+      api_free_object(qftf_list);
+      qftf_list = NIL;
     }
     textlock--;
-    tv_dict_unref(dict);
   }
 
   recursive = false;
@@ -4431,21 +4423,29 @@ static void qf_fill_buffer(qf_list_T *qfl, buf_T *buf, qfline_T *old_last, int q
       lnum = buf->b_ml.ml_line_count;
     }
 
-    list_T *qftf_list = call_qftf_func(qfl, qf_winid, lnum + 1, qfl->qf_count);
-    listitem_T *qftf_li = tv_list_first(qftf_list);
+    Object qftf_list = call_qftf_func(qfl, qf_winid, lnum + 1, qfl->qf_count);
+    Array qftf_items = qftf_list.type == kObjectTypeArray ? qftf_list.data.array
+                                                          : (Array)ARRAY_DICT_INIT;
+    size_t qftf_idx = 0;
 
     int prev_bufnr = -1;
     bool invalid_val = false;
 
     while (lnum < qfl->qf_count) {
       char *qftf_str = NULL;
+      char numbuf[NUMBUFLEN];
 
       // Use the text supplied by the user defined function (if any).
       // If the returned value is not string, then ignore the rest
       // of the returned values and use the default.
-      if (qftf_li != NULL && !invalid_val) {
-        qftf_str = (char *)tv_get_string_chk(TV_LIST_ITEM_TV(qftf_li));
-        if (qftf_str == NULL) {
+      if (qftf_idx < qftf_items.size && !invalid_val) {
+        Object item = qftf_items.items[qftf_idx];
+        if (item.type == kObjectTypeString) {
+          qftf_str = item.data.string.data;
+        } else if (item.type == kObjectTypeInteger) {
+          snprintf(numbuf, sizeof(numbuf), "%" PRId64, item.data.integer);
+          qftf_str = numbuf;
+        } else {
           invalid_val = true;
         }
       }
@@ -4461,16 +4461,14 @@ static void qf_fill_buffer(qf_list_T *qfl, buf_T *buf, qfline_T *old_last, int q
         break;
       }
 
-      if (qftf_li != NULL) {
-        qftf_li = TV_LIST_ITEM_NEXT(qftf_list, qftf_li);
-      }
+      qftf_idx++;
     }
     if (old_last == NULL) {
       // Delete the empty line which is now at the end
       ml_delete(lnum + 1);
     }
 
-    tv_list_unref(qftf_list);
+    api_free_object(qftf_list);
     qfga_clear();
   }
 

@@ -3367,7 +3367,6 @@ static Callback *get_insert_callback(int type)
 static void expand_by_function(int type, char *base, Callback *cb)
 {
   Object matches = NIL;
-  typval_T rettv;
   const int save_State = State;
 
   assert(curbuf != NULL);
@@ -3382,12 +3381,9 @@ static void expand_by_function(int type, char *base, Callback *cb)
   }
 
   // Call 'completefunc' to obtain the list of matches.
-  typval_T args[3];
-  args[0].v_type = VAR_NUMBER;
-  args[1].v_type = VAR_STRING;
-  args[2].v_type = VAR_UNKNOWN;
-  args[0].vval.v_number = 0;
-  args[1].vval.v_string = base != NULL ? base : "";
+  MAXSIZE_TEMP_ARRAY(args, 2);
+  ADD_C(args, INTEGER_OBJ(0));
+  ADD_C(args, CSTR_AS_OBJ(base != NULL ? base : ""));
 
   pos_T pos = curwin->w_cursor;
   // Lock the text to avoid weird things from happening.  Also disallow
@@ -3399,15 +3395,9 @@ static void expand_by_function(int type, char *base, Callback *cb)
   }
 
   // Call a function, which returns a list or dict.
-  const bool called = callback_call(cb, 2, args, &rettv);
+  callback_call_api(cb, args, NULL, &matches);
   if (use_sandbox) {
     sandbox--;
-  }
-  if (called) {
-    if (rettv.v_type == VAR_LIST || rettv.v_type == VAR_DICT) {
-      matches = vim_to_object(&rettv, NULL, false);
-    }
-    tv_clear(&rettv);
   }
   textlock--;
 
@@ -5977,19 +5967,18 @@ static int get_userdefined_compl_info(colnr_T curs_col, Callback *cb, int *start
     }
   }
 
-  typval_T args[3];
-  args[0].v_type = VAR_NUMBER;
-  args[1].v_type = VAR_STRING;
-  args[2].v_type = VAR_UNKNOWN;
-  args[0].vval.v_number = 1;
-  args[1].vval.v_string = "";
+  MAXSIZE_TEMP_ARRAY(args, 2);
+  ADD_C(args, INTEGER_OBJ(1));
+  ADD_C(args, STATIC_CSTR_AS_OBJ(""));
 
   pos_T pos = curwin->w_cursor;
   textlock++;
   if (use_sandbox) {
     sandbox++;
   }
-  colnr_T col = (colnr_T)callback_call_retnr(cb, 2, args);
+  Object ret;
+  colnr_T col = callback_call_api(cb, args, NULL, &ret) ? (colnr_T)api_object_num(ret) : -2;
+  api_free_object(ret);
   if (use_sandbox) {
     sandbox--;
   }

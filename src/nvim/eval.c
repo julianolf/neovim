@@ -5061,6 +5061,57 @@ bool callback_call(Callback *const callback, const int argcount_in, typval_T *co
   return ret;
 }
 
+/// Calls "callback" with API values: a Lua callback gets "args" directly, a Vimscript one gets
+/// them converted (and its result converted back).
+///
+/// @param  args   Arguments; their LuaRefs are not taken.
+/// @param  arena  Allocates "*ret" (NULL: allocate it, free it with api_free_object()).
+/// @param[out]  ret  The return value, NIL if the callback returned nothing.
+/// @return whether the callback was called (no error).
+bool callback_call_api(Callback *callback, Array args, Arena *arena, Object *ret)
+  FUNC_ATTR_NONNULL_ARG(1, 4)
+{
+  *ret = NIL;
+  if (callback->type == kCallbackNone) {
+    return false;
+  }
+  if (callback->type == kCallbackLua) {
+    if (callback_depth > p_mfd) {
+      emsg(_(e_command_too_recursive));
+      return false;
+    }
+    Error err = ERROR_INIT;
+    callback_depth++;
+    *ret = nlua_call_ref(callback->data.luaref, NULL, args, kRetObject, arena, &err);
+    callback_depth--;
+    if (ERROR_SET(&err)) {
+      semsg_multiline("emsg", "E5108: %s", err.msg);
+      api_clear_error(&err);
+      *ret = NIL;
+      return false;
+    }
+    return true;
+  }
+
+  // Vimscript callback: convert at the interpreter boundary.
+  assert(args.size <= MAX_FUNC_ARGS);
+  typval_T argv[MAX_FUNC_ARGS + 1];
+  for (size_t i = 0; i < args.size; i++) {
+    object_to_vim(args.items[i], &argv[i], NULL);
+  }
+  argv[args.size].v_type = VAR_UNKNOWN;
+  typval_T rettv = TV_INITIAL_VALUE;
+  bool ok = callback_call(callback, (int)args.size, argv, &rettv);
+  for (size_t i = 0; i < args.size; i++) {
+    tv_clear(&argv[i]);
+  }
+  if (ok) {
+    *ret = vim_to_object(&rettv, arena, false);
+  }
+  tv_clear(&rettv);
+  return ok;
+}
+
 bool set_ref_in_callback(Callback *callback, int64_t copyID, ht_stack_T **ht_stack,
                          list_stack_T **list_stack)
 {

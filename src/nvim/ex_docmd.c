@@ -5455,16 +5455,15 @@ static void ex_wrongmodifier(exarg_T *eap)
 }
 
 /// Call 'findfunc' to obtain a list of file names.
-static list_T *call_findfunc(char *pat, BoolVarValue cmdcomplete)
+///
+/// @return the result (an Array, free it with api_free_object()), or NIL.
+static Object call_findfunc(char *pat, bool cmdcomplete)
 {
   const sctx_T saved_sctx = current_sctx;
 
-  typval_T args[3];
-  args[0].v_type = VAR_STRING;
-  args[0].vval.v_string = pat;
-  args[1].v_type = VAR_BOOL;
-  args[1].vval.v_bool = cmdcomplete;
-  args[2].v_type = VAR_UNKNOWN;
+  MAXSIZE_TEMP_ARRAY(args, 2);
+  ADD_C(args, CSTR_AS_OBJ(pat));
+  ADD_C(args, BOOLEAN_OBJ(cmdcomplete));
 
   // Lock the text to prevent weird things from happening.  Also disallow
   // switching to another window, it should not be needed and may end up in
@@ -5477,26 +5476,19 @@ static list_T *call_findfunc(char *pat, BoolVarValue cmdcomplete)
   }
 
   Callback *cb = get_findfunc();
-  typval_T rettv;
-  int retval = callback_call(cb, 2, args, &rettv);
+  Object ret;
+  bool called = callback_call_api(cb, args, NULL, &ret);
 
   current_sctx = saved_sctx;
 
   textlock--;
 
-  list_T *retlist = NULL;
-
-  if (retval == OK) {
-    if (rettv.v_type == VAR_LIST) {
-      retlist = tv_list_copy(NULL, rettv.vval.v_list, false, get_copyID());
-    } else {
-      emsg(_(e_invalid_return_type_from_findfunc));
-    }
-
-    tv_clear(&rettv);
+  if (called && ret.type != kObjectTypeArray) {
+    emsg(_(e_invalid_return_type_from_findfunc));
+    api_free_object(ret);
+    return NIL;
   }
-
-  return retlist;
+  return ret;
 }
 
 /// Find file names matching "pat" using 'findfunc' and return it in "files".
@@ -5507,19 +5499,14 @@ int expand_findfunc(expand_T *xp, char *pat, char ***files, int *numMatches)
   *numMatches = 0;
   *files = NULL;
 
-  list_T *l = call_findfunc(pat, kBoolVarTrue);
-  if (l == NULL) {
+  Object l = call_findfunc(pat, true);
+  if (l.type != kObjectTypeArray || l.data.array.size == 0) {
+    api_free_object(l);
     return FAIL;
   }
 
-  int len = tv_list_len(l);
-  if (len == 0) {  // empty List
-    tv_list_free(l);
-    return FAIL;
-  }
-
-  expand_process_user_list(l, files, numMatches, xp);
-  tv_list_free(l);
+  expand_process_user_list(l.data.array, files, numMatches, xp);
+  api_free_object(l);
 
   return OK;
 }
@@ -5533,30 +5520,24 @@ static char *findfunc_find_file(char *findarg, size_t findarg_len, int count)
   const char cc = findarg[findarg_len];
   findarg[findarg_len] = NUL;
 
-  list_T *fname_list = call_findfunc(findarg, kBoolVarFalse);
-  int fname_count = tv_list_len(fname_list);
+  Object fname_list = call_findfunc(findarg, false);
+  int fname_count = fname_list.type == kObjectTypeArray ? (int)fname_list.data.array.size : 0;
 
   if (fname_count == 0) {
     semsg(_(e_cant_find_file_str_in_path), findarg);
-  } else {
-    if (count > fname_count) {
-      semsg(_(e_no_more_file_str_found_in_path), findarg);
-    } else {
-      const listitem_T *li = tv_list_find(fname_list, count - 1);
-      if (li != NULL) {
-        const typval_T *tv = TV_LIST_ITEM_TV(li);
-        if (tv->v_type == VAR_STRING && tv->vval.v_string != NULL) {
-          ret_fname = xstrdup(tv->vval.v_string);
-        } else if (tv->v_type == VAR_DICT && tv->vval.v_dict != NULL) {
-          ret_fname = tv_dict_get_string(tv->vval.v_dict, "word", true);
-        }
-      }
+  } else if (count > fname_count) {
+    semsg(_(e_no_more_file_str_found_in_path), findarg);
+  } else if (count >= 1) {
+    Object item = fname_list.data.array.items[count - 1];
+    if (item.type == kObjectTypeString) {
+      ret_fname = api_object_strdup(item);
+    } else if (item.type == kObjectTypeDict) {
+      Object *word = api_dict_find(item.data.dict, "word");
+      ret_fname = word != NULL ? api_object_strdup(*word) : NULL;
     }
   }
 
-  if (fname_list != NULL) {
-    tv_list_free(fname_list);
-  }
+  api_free_object(fname_list);
 
   findarg[findarg_len] = cc;
 

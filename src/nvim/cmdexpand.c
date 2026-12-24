@@ -8,6 +8,7 @@
 #include <string.h>
 #include <uv.h>
 
+#include "nvim/api/private/converter.h"
 #include "nvim/api/private/defs.h"
 #include "nvim/api/private/helpers.h"
 #include "nvim/arglist.h"
@@ -3601,7 +3602,8 @@ static int ExpandUserDefined(const char *const pat, expand_T *xp, regmatch_T *re
   return OK;
 }
 
-void expand_process_user_list(list_T *retlist, char ***matches, int *numMatches, expand_T *xp)
+/// Get the matches from "retlist": strings, or dicts with "word", "abbr", "kind", "menu", "info".
+void expand_process_user_list(Array retlist, char ***matches, int *numMatches, expand_T *xp)
 {
   garray_T ga;
   garray_T ga_abbr;
@@ -3615,31 +3617,29 @@ void expand_process_user_list(list_T *retlist, char ***matches, int *numMatches,
   ga_init(&ga_menu, sizeof(char *), 3);
   ga_init(&ga_info, sizeof(char *), 3);
   // Loop over the items in the list.
-  TV_LIST_ITER_CONST(retlist, li, {
-    const typval_T *tv = TV_LIST_ITEM_TV(li);
+  for (size_t i = 0; i < retlist.size; i++) {
+    Object item = retlist.items[i];
     char *p = NULL;
     char *abbr = NULL;
     char *kind = NULL;
     char *menu = NULL;
     char *info = NULL;
 
-    if (tv->v_type == VAR_STRING) {
-      if (tv->vval.v_string == NULL) {
-        continue;  // Skip NULL strings
-      }
-      p = xstrdup(tv->vval.v_string);
-    } else if (tv->v_type == VAR_DICT && tv->vval.v_dict != NULL) {
-      dict_T *d = tv->vval.v_dict;
-      char *word = tv_dict_get_string(d, "word", false);
-
-      if (word == NULL) {
+    if (item.type == kObjectTypeString) {
+      p = xmemdupz(item.data.string.data, item.data.string.size);
+    } else if (item.type == kObjectTypeDict) {
+      Dict d = item.data.dict;
+#define ITEM_STRDUP(key) (api_dict_find(d, key) != NULL ? api_object_strdup(*api_dict_find(d, key)) \
+                                                        : NULL)
+      p = ITEM_STRDUP("word");
+      if (p == NULL) {
         continue;  // "word" is required
       }
-      p = xstrdup(word);
-      abbr = tv_dict_get_string(d, "abbr", true);
-      kind = tv_dict_get_string(d, "kind", true);
-      menu = tv_dict_get_string(d, "menu", true);
-      info = tv_dict_get_string(d, "info", true);
+      abbr = ITEM_STRDUP("abbr");
+      kind = ITEM_STRDUP("kind");
+      menu = ITEM_STRDUP("menu");
+      info = ITEM_STRDUP("info");
+#undef ITEM_STRDUP
       if (abbr != NULL || kind != NULL || menu != NULL || info != NULL) {
         have_extra = true;
       }
@@ -3652,7 +3652,7 @@ void expand_process_user_list(list_T *retlist, char ***matches, int *numMatches,
     GA_APPEND(char *, &ga_kind, kind);
     GA_APPEND(char *, &ga_menu, menu);
     GA_APPEND(char *, &ga_info, info);
-  });
+  }
 
   *matches = ga.ga_data;
   *numMatches = ga.ga_len;
@@ -3692,8 +3692,11 @@ static int ExpandUserList(expand_T *xp, char ***matches, int *numMatches)
     return FAIL;
   }
 
-  expand_process_user_list(retlist, matches, numMatches, xp);
+  typval_T tv = { .v_type = VAR_LIST, .vval.v_list = retlist };
+  Object items = vim_to_object(&tv, NULL, false);
   tv_list_unref(retlist);
+  expand_process_user_list(items.data.array, matches, numMatches, xp);
+  api_free_object(items);
   return OK;
 }
 
@@ -3706,10 +3709,10 @@ static int ExpandUserLua(expand_T *xp, int *numMatches, char ***matches)
     return FAIL;
   }
 
-  list_T *const retlist = rettv.vval.v_list;
-
-  expand_process_user_list(retlist, matches, numMatches, xp);
-  tv_list_unref(retlist);
+  Object items = vim_to_object(&rettv, NULL, false);
+  tv_clear(&rettv);
+  expand_process_user_list(items.data.array, matches, numMatches, xp);
+  api_free_object(items);
   return OK;
 }
 

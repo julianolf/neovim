@@ -1067,8 +1067,6 @@ static tagcmd_T tagfunc_cmd_kind(char *cmd)
 static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flags, char *buf_ffname)
 {
   int ntags = 0;
-  typval_T args[4];
-  typval_T rettv;
   char flagString[4];
   taggy_T *tag = NULL;
 
@@ -1084,25 +1082,14 @@ static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flag
     return FAIL;
   }
 
-  args[0].v_type = VAR_STRING;
-  args[0].vval.v_string = pat;
-  args[1].v_type = VAR_STRING;
-  args[1].vval.v_string = flagString;
-
   // create 'info' dict argument
-  dict_T *const d = tv_dict_alloc_lock(VAR_FIXED);
+  MAXSIZE_TEMP_DICT(info, 2);
   if (!(flags & TAG_INS_COMP) && tag != NULL && tag->user_data != NULL) {
-    tv_dict_add_str(d, S_LEN("user_data"), tag->user_data);
+    PUT_C(info, "user_data", CSTR_AS_OBJ(tag->user_data));
   }
   if (buf_ffname != NULL) {
-    tv_dict_add_str(d, S_LEN("buf_ffname"), buf_ffname);
+    PUT_C(info, "buf_ffname", CSTR_AS_OBJ(buf_ffname));
   }
-
-  d->dv_refcount++;
-  args[2].v_type = VAR_DICT;
-  args[2].vval.v_dict = d;
-
-  args[3].v_type = VAR_UNKNOWN;
 
   vim_snprintf(flagString, sizeof(flagString),
                "%s%s%s",
@@ -1110,26 +1097,29 @@ static int find_tagfunc_tags(char *pat, garray_T *ga, int *match_count, int flag
                flags & TAG_INS_COMP ? "i" : "",
                flags & TAG_REGEXP ? "r" : "");
 
+  MAXSIZE_TEMP_ARRAY(args, 3);
+  ADD_C(args, CSTR_AS_OBJ(pat));
+  ADD_C(args, CSTR_AS_OBJ(flagString));
+  ADD_C(args, DICT_OBJ(info));
+
   pos_T save_pos = curwin->w_cursor;
-  int result = callback_call(&curbuf->b_p_tfu, 3, args, &rettv);
+  Object taglist_obj;
+  bool called = callback_call_api(&curbuf->b_p_tfu, args, NULL, &taglist_obj);
   curwin->w_cursor = save_pos;  // restore the cursor position
   check_cursor(curwin);         // make sure cursor position is valid
-  d->dv_refcount--;
 
-  if (result == FAIL) {
+  if (!called) {
     return FAIL;
   }
-  if (rettv.v_type == VAR_SPECIAL && rettv.vval.v_special == kSpecialVarNull) {
-    tv_clear(&rettv);
+  if (taglist_obj.type == kObjectTypeNil) {
     return NOTDONE;
   }
-  if (rettv.v_type != VAR_LIST || !rettv.vval.v_list) {
-    tv_clear(&rettv);
+  if (taglist_obj.type != kObjectTypeArray) {
+    api_free_object(taglist_obj);
     emsg(_(e_invalid_return_value_from_tagfunc));
     return FAIL;
   }
-  Object taglist_obj = vim_to_object(&rettv, NULL, false);
-  tv_clear(&rettv);
+  int result = OK;  // Also for an empty list.
   Array taglist = taglist_obj.data.array;
 
   for (size_t li = 0; li < taglist.size; li++) {
