@@ -36,9 +36,6 @@ if [[ $OS == Linux ]]; then
   if [[ -n $TEST ]]; then
     sudo apt-get install -y locales-all attr libattr1-dev fish gdb inotify-tools xdg-utils
   fi
-elif [[ $OS == Darwin ]]; then
-  if [[ -n $TEST ]]; then
-    brew untap aws/tap
-    brew install fish fswatch
-  fi
 fi
+# macOS: nothing to install. Homebrew has no Intel bottles, so fish would build from source
+# for longer than the job timeout; the tests that need it skip.
