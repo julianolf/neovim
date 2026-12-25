@@ -2176,9 +2176,9 @@ static bool au_callback(const AutoCmd *ac, const AutoPatCmd *apc)
     Object result = nlua_call_ref(callback.data.luaref, NULL, args, kRetNilBool, NULL, NULL);
     return LUARET_TRUTHY(result);
   } else {
-    typval_T argsin = TV_INITIAL_VALUE;
-    typval_T rettv = TV_INITIAL_VALUE;
-    callback_call(&callback, 0, &argsin, &rettv);
+    Object ret;
+    callback_call_api(&callback, (Array)ARRAY_DICT_INIT, NULL, &ret);
+    api_free_object(ret);
     return false;
   }
 }

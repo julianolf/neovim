@@ -12,6 +12,7 @@ local source = n.source
 local exec_capture = n.exec_capture
 local dedent = t.dedent
 local command = n.command
+local exec_lua = n.exec_lua
 
 local screen
 
@@ -476,6 +477,45 @@ describe('Command-line coloring', function()
       :+                                      |
       {ERR:E5404: Chunk 1 end 3 not in range (1, 2]}|
       :++^                                     |
+    ]])
+  end)
+  it('works with a Lua highlight function', function()
+    exec_lua(function()
+      _G.chunks = function(s)
+        return #s > 0 and { { 0, 1, 'RBP1' } } or {}
+      end
+      vim.keymap.set('n', '<F2>', function()
+        _G.out = vim.fn.input({
+          prompt = ':',
+          highlight = function(s)
+            return _G.chunks(s)
+          end,
+        })
+      end)
+    end)
+    feed('<F2>ab')
+    screen:expect([[
+                                              |
+      {EOB:~                                       }|*6
+      :{RBP1:a}b^                                     |
+    ]])
+    feed('<CR>')
+    eq('ab', exec_lua('return _G.out'))
+
+    exec_lua(function()
+      _G.chunks = function()
+        return { { 0, 1, 42 } }
+      end
+    end)
+    feed('<F2>#')
+    screen:expect([[
+                                              |
+      {EOB:~                                       }|*2
+      {MSEP:                                        }|
+      :                                       |
+      {ERR:E5409: List item 0 is not [start, end, g}|
+      {ERR:roup]}                                   |
+      :#^                                      |
     ]])
   end)
   it('does not error out when called from a errored out cycle', function()

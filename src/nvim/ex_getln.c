@@ -3246,11 +3246,8 @@ static bool color_cmdline(CmdlineInfo *colored_ccline)
   }
 
   bool arg_allocated = false;
-  typval_T arg = {
-    .v_type = VAR_STRING,
-    .vval.v_string = colored_ccline->cmdbuff,
-  };
-  typval_T tv = { .v_type = VAR_UNKNOWN };
+  char *arg = colored_ccline->cmdbuff;
+  Object result = NIL;
 
   static unsigned prev_prompt_id = UINT_MAX;
   static int prev_prompt_errors = 0;
@@ -3289,7 +3286,7 @@ static bool color_cmdline(CmdlineInfo *colored_ccline)
   }
   if (colored_ccline->cmdbuff[colored_ccline->cmdlen] != NUL) {
     arg_allocated = true;
-    arg.vval.v_string = xmemdupz(colored_ccline->cmdbuff, (size_t)colored_ccline->cmdlen);
+    arg = xmemdupz(colored_ccline->cmdbuff, (size_t)colored_ccline->cmdlen);
   }
   // msg_start() called by e.g. :echo may shift command-line to the first column
   // even though msg_silent is here. One way to workaround this problem without
@@ -3306,7 +3303,9 @@ static bool color_cmdline(CmdlineInfo *colored_ccline)
     err_errmsg = N_("E5407: Callback has thrown an exception: %s");
     const int saved_msg_col = msg_col;
     msg_silent++;
-    cbcall_ret = callback_call(&color_cb, 1, &arg, &tv);
+    MAXSIZE_TEMP_ARRAY(args, 1);
+    ADD_C(args, CSTR_AS_OBJ(arg));
+    cbcall_ret = callback_call_api(&color_cb, args, NULL, &result);
     msg_silent--;
     msg_col = saved_msg_col;
     if (got_int) {
@@ -3316,39 +3315,34 @@ static bool color_cmdline(CmdlineInfo *colored_ccline)
   if (ERROR_SET(&err) || !cbcall_ret) {
     goto color_cmdline_error;
   }
-  if (tv.v_type != VAR_LIST) {
+  if (result.type != kObjectTypeArray) {
     PRINT_ERRMSG("%s", _("E5400: Callback should return list"));
     goto color_cmdline_error;
   }
-  if (tv.vval.v_list == NULL) {
-    goto color_cmdline_end;
-  }
-  varnumber_T prev_end = 0;
-  int i = 0;
-  TV_LIST_ITER_CONST(tv.vval.v_list, li, {
-    if (TV_LIST_ITEM_TV(li)->v_type != VAR_LIST) {
+  Integer prev_end = 0;
+  Array chunks = result.data.array;
+  for (int i = 0; i < (int)chunks.size; i++) {
+    if (chunks.items[i].type != kObjectTypeArray) {
       PRINT_ERRMSG(_("E5401: List item %i is not a List"), i);
       goto color_cmdline_error;
     }
-    const list_T *const l = TV_LIST_ITEM_TV(li)->vval.v_list;
-    if (tv_list_len(l) != 3) {
-      PRINT_ERRMSG(_("E5402: List item %i has incorrect length: %d /= 3"),
-                   i, tv_list_len(l));
+    Array l = chunks.items[i].data.array;
+    if (l.size != 3) {
+      PRINT_ERRMSG(_("E5402: List item %i has incorrect length: %d /= 3"), i, (int)l.size);
       goto color_cmdline_error;
     }
-    bool error = false;
-    const varnumber_T start = (
-                               tv_get_number_chk(TV_LIST_ITEM_TV(tv_list_first(l)), &error));
-    if (error) {
+    if (l.items[0].type != kObjectTypeInteger || l.items[1].type != kObjectTypeInteger
+        || l.items[2].type != kObjectTypeString) {
+      PRINT_ERRMSG(_("E5409: List item %i is not [start, end, group]"), i);
       goto color_cmdline_error;
-    } else if (!(prev_end <= start && start < colored_ccline->cmdlen)) {
-      PRINT_ERRMSG(_("E5403: Chunk %i start %" PRIdVARNUMBER " not in range "
-                     "[%" PRIdVARNUMBER ", %i)"),
+    }
+    const Integer start = l.items[0].data.integer;
+    if (!(prev_end <= start && start < colored_ccline->cmdlen)) {
+      PRINT_ERRMSG(_("E5403: Chunk %i start %" PRId64 " not in range [%" PRId64 ", %i)"),
                    i, start, prev_end, colored_ccline->cmdlen);
       goto color_cmdline_error;
     } else if (utf8len_tab_zero[(uint8_t)colored_ccline->cmdbuff[start]] == 0) {
-      PRINT_ERRMSG(_("E5405: Chunk %i start %" PRIdVARNUMBER " splits "
-                     "multibyte character"), i, start);
+      PRINT_ERRMSG(_("E5405: Chunk %i start %" PRId64 " splits multibyte character"), i, start);
       goto color_cmdline_error;
     }
     if (start != prev_end) {
@@ -3358,34 +3352,24 @@ static bool color_cmdline(CmdlineInfo *colored_ccline)
         .hl_id = 0,
       }));
     }
-    const varnumber_T end =
-      tv_get_number_chk(TV_LIST_ITEM_TV(TV_LIST_ITEM_NEXT(l, tv_list_first(l))), &error);
-    if (error) {
-      goto color_cmdline_error;
-    } else if (!(start < end && end <= colored_ccline->cmdlen)) {
-      PRINT_ERRMSG(_("E5404: Chunk %i end %" PRIdVARNUMBER " not in range "
-                     "(%" PRIdVARNUMBER ", %i]"),
+    const Integer end = l.items[1].data.integer;
+    if (!(start < end && end <= colored_ccline->cmdlen)) {
+      PRINT_ERRMSG(_("E5404: Chunk %i end %" PRId64 " not in range (%" PRId64 ", %i]"),
                    i, end, start, colored_ccline->cmdlen);
       goto color_cmdline_error;
     } else if (end < colored_ccline->cmdlen
                && (utf8len_tab_zero[(uint8_t)colored_ccline->cmdbuff[end]]
                    == 0)) {
-      PRINT_ERRMSG(_("E5406: Chunk %i end %" PRIdVARNUMBER " splits multibyte "
-                     "character"), i, end);
+      PRINT_ERRMSG(_("E5406: Chunk %i end %" PRId64 " splits multibyte character"), i, end);
       goto color_cmdline_error;
     }
     prev_end = end;
-    const char *const group = tv_get_string_chk(TV_LIST_ITEM_TV(tv_list_last(l)));
-    if (group == NULL) {
-      goto color_cmdline_error;
-    }
     kv_push(ccline_colors->colors, ((CmdlineColorChunk) {
       .start = (int)start,
       .end = (int)end,
-      .hl_id = syn_name2id(group),
+      .hl_id = syn_name2id(l.items[2].data.string.data),
     }));
-    i++;
-  });
+  }
   if (prev_end < colored_ccline->cmdlen) {
     kv_push(ccline_colors->colors, ((CmdlineColorChunk) {
       .start = (int)prev_end,
@@ -3403,11 +3387,11 @@ color_cmdline_end:
   // Note: errors “output” is cached just as well as regular results.
   ccline_colors->prompt_id = colored_ccline->prompt_id;
   if (arg_allocated) {
-    ccline_colors->cmdbuff = arg.vval.v_string;
+    ccline_colors->cmdbuff = arg;
   } else {
     ccline_colors->cmdbuff = xmemdupz(colored_ccline->cmdbuff, (size_t)colored_ccline->cmdlen);
   }
-  tv_clear(&tv);
+  api_free_object(result);
   return ret;
 color_cmdline_error:
   if (ERROR_SET(&err)) {

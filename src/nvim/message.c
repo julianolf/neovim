@@ -3035,13 +3035,11 @@ static void msg_puts_printf(const char *str, const ptrdiff_t maxlen)
   char *p;
 
   if (on_print.type != kCallbackNone) {
-    typval_T argv[1];
-    argv[0].v_type = VAR_STRING;
-    argv[0].v_lock = VAR_UNLOCKED;
-    argv[0].vval.v_string = (char *)str;
-    typval_T rettv = TV_INITIAL_VALUE;
-    callback_call(&on_print, 1, argv, &rettv);
-    tv_clear(&rettv);
+    MAXSIZE_TEMP_ARRAY(args, 1);
+    ADD_C(args, CSTR_AS_OBJ(str));
+    Object ret;
+    callback_call_api(&on_print, args, NULL, &ret);
+    api_free_object(ret);
     return;
   }
 

@@ -5222,12 +5222,11 @@ void timer_due_cb(TimeWatcher *tw, void *data)
     timer_stop(timer);
   }
 
-  typval_T argv[2] = { TV_INITIAL_VALUE, TV_INITIAL_VALUE };
-  argv[0].v_type = VAR_NUMBER;
-  argv[0].vval.v_number = timer->timer_id;
-  typval_T rettv = TV_INITIAL_VALUE;
-
-  callback_call(&timer->callback, 1, argv, &rettv);
+  MAXSIZE_TEMP_ARRAY(args, 1);
+  ADD_C(args, INTEGER_OBJ(timer->timer_id));
+  Object ret;
+  callback_call_api(&timer->callback, args, NULL, &ret);
+  api_free_object(ret);
 
   // Handle error message
   if (called_emsg > called_emsg_before && did_emsg) {
@@ -5241,8 +5240,6 @@ void timer_due_cb(TimeWatcher *tw, void *data)
   if (timer->emsg_count >= 3) {
     timer_stop(timer);
   }
-
-  tv_clear(&rettv);
 
   if (!timer->stopped && timer->timeout == 0) {
     // special case: timeout=0 means the callback will be

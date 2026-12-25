@@ -4,6 +4,8 @@
 #include <string.h>
 
 #include "klib/kvec.h"
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
@@ -318,8 +320,6 @@ static void prompt_trim_scrollback(buf_T *buf)
 /// Invokes the user-defined callback defined for the current prompt-buffer.
 void prompt_invoke_callback(void)
 {
-  typval_T rettv;
-  typval_T argv[2];
   linenr_T lnum = curbuf->b_ml.ml_line_count;
 
   char *user_input = prompt_get_input(curbuf);
@@ -345,13 +345,14 @@ void prompt_invoke_callback(void)
     goto theend;
   }
 
-  argv[0].v_type = VAR_STRING;
-  argv[0].vval.v_string = user_input;
-  argv[1].v_type = VAR_UNKNOWN;
-
-  callback_call(&buf->b_prompt_callback, 1, argv, &rettv);
-  tv_clear(&argv[0]);
-  tv_clear(&rettv);
+  {
+    MAXSIZE_TEMP_ARRAY(args, 1);
+    ADD_C(args, CSTR_AS_OBJ(user_input));
+    Object ret;
+    callback_call_api(&buf->b_prompt_callback, args, NULL, &ret);
+    api_free_object(ret);
+    xfree(user_input);
+  }
 
 theend:
   if (!bufref_valid(&bufref)) {
@@ -370,17 +371,13 @@ theend:
 /// @return  true when the interrupt callback was invoked.
 bool invoke_prompt_interrupt(void)
 {
-  typval_T rettv;
-  typval_T argv[1];
-
   if (curbuf->b_prompt_interrupt.type == kCallbackNone) {
     return false;
   }
-  argv[0].v_type = VAR_UNKNOWN;
-
-  int ret = callback_call(&curbuf->b_prompt_interrupt, 0, argv, &rettv);
-  tv_clear(&rettv);
-  return ret != FAIL;
+  Object ret;
+  bool called = callback_call_api(&curbuf->b_prompt_interrupt, (Array)ARRAY_DICT_INIT, NULL, &ret);
+  api_free_object(ret);
+  return called;
 }
 
 /// "prompt_appendbuf({buffer}, string/list)" function
