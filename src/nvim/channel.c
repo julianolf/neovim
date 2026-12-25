@@ -626,23 +626,29 @@ retfree:
   return written;
 }
 
-/// Convert binary byte array to a readfile()-style list
-///
-/// @param[in]  buf  Array to convert.
-/// @param[in]  len  Array length.
-///
-/// @return [allocated] Converted list.
-static inline list_T *buffer_to_tv_list(const char *const buf, const size_t len)
-  FUNC_ATTR_WARN_UNUSED_RESULT FUNC_ATTR_ALWAYS_INLINE
+/// Splits stream output into lines (readfile()-style): an empty buffer is [''], a NUL byte
+/// becomes NL.
+static Array buffer_to_lines(const char *const buf, const size_t len, Arena *arena)
 {
-  list_T *const l = tv_list_alloc(kListLenMayKnow);
-  // Empty buffer should be represented by [''], encode_list_write() thinks
-  // empty list is fine for the case.
-  tv_list_append_string(l, "", 0);
-  if (len > 0) {
-    encode_list_write(l, buf, len);
+  size_t count = 1;
+  for (size_t i = 0; i < len; i++) {
+    count += buf[i] == NL;
   }
-  return l;
+  Array lines = arena_array(arena, count);
+  const char *p = len > 0 ? buf : "";  // An empty garray has no data.
+  const char *const end = p + len;
+  while (true) {
+    const char *nl = p < end ? memchr(p, NL, (size_t)(end - p)) : NULL;
+    size_t linelen = (size_t)((nl ? nl : end) - p);
+    char *line = arena_memdupz(arena, p, linelen);
+    memchrsub(line, NUL, NL, linelen);
+    ADD_C(lines, STRING_OBJ(cbuf_as_string(line, linelen)));
+    if (nl == NULL) {
+      break;
+    }
+    p = nl + 1;
+  }
+  return lines;
 }
 
 size_t on_channel_data(RStream *stream, const char *buf, size_t count, void *data, bool eof)
@@ -725,10 +731,14 @@ void channel_reader_callbacks(Channel *chan, CallbackReader *reader)
     if (reader->eof) {
       if (reader->self) {
         if (tv_dict_find(reader->self, reader->type, -1) == NULL) {
-          list_T *data = buffer_to_tv_list(reader->buffer.ga_data,
-                                           (size_t)reader->buffer.ga_len);
-          tv_dict_add_list(reader->self, reader->type, strlen(reader->type),
-                           data);
+          Arena arena = ARENA_EMPTY;
+          Array lines = buffer_to_lines(reader->buffer.ga_data, (size_t)reader->buffer.ga_len,
+                                        &arena);
+          typval_T data;
+          object_to_vim(ARRAY_OBJ(lines), &data, NULL);
+          tv_dict_add_list(reader->self, reader->type, strlen(reader->type), data.vval.v_list);
+          tv_list_unref(data.vval.v_list);
+          arena_mem_free(arena_finish(&arena));
         } else {
           semsg(_(e_streamkey), reader->type, chan->id);
         }
@@ -790,42 +800,29 @@ static void channel_proc_state_cb(Proc *proc, bool suspended, void *data)
   }
 }
 
+/// Calls an on_stdout/on_stderr callback with (id, lines, name), or on_exit with
+/// (id, status, "exit") when "reader" is NULL.
 static void channel_callback_call(Channel *chan, CallbackReader *reader)
 {
+  Arena arena = ARENA_EMPTY;
+  MAXSIZE_TEMP_ARRAY(args, 3);
+  ADD_C(args, INTEGER_OBJ((Integer)chan->id));
   Callback *cb;
-  typval_T argv[4];
-
-  argv[0].v_type = VAR_NUMBER;
-  argv[0].v_lock = VAR_UNLOCKED;
-  argv[0].vval.v_number = (varnumber_T)chan->id;
-
   if (reader) {
-    argv[1].v_type = VAR_LIST;
-    argv[1].v_lock = VAR_UNLOCKED;
-    argv[1].vval.v_list = buffer_to_tv_list(reader->buffer.ga_data,
-                                            (size_t)reader->buffer.ga_len);
-    tv_list_ref(argv[1].vval.v_list);
+    ADD_C(args, ARRAY_OBJ(buffer_to_lines(reader->buffer.ga_data, (size_t)reader->buffer.ga_len,
+                                          &arena)));
     ga_clear(&reader->buffer);
+    ADD_C(args, CSTR_AS_OBJ(reader->type));
     cb = &reader->cb;
-    argv[2].vval.v_string = (char *)reader->type;
   } else {
-    argv[1].v_type = VAR_NUMBER;
-    argv[1].v_lock = VAR_UNLOCKED;
-    argv[1].vval.v_number = chan->exit_status;
+    ADD_C(args, INTEGER_OBJ(chan->exit_status));
+    ADD_C(args, CSTR_AS_OBJ("exit"));
     cb = &chan->on_exit;
-    argv[2].vval.v_string = "exit";
   }
 
-  argv[2].v_type = VAR_STRING;
-  argv[2].v_lock = VAR_UNLOCKED;
-
-  typval_T rettv = TV_INITIAL_VALUE;
-  callback_call(cb, 3, argv, &rettv);
-  tv_clear(&rettv);
-
-  if (reader) {
-    tv_list_unref(argv[1].vval.v_list);
-  }
+  Object ret;
+  callback_call_api(cb, args, &arena, &ret);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// Allocate terminal for channel

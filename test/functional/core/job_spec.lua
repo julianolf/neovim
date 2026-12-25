@@ -379,6 +379,28 @@ describe('jobs', function()
     eq({ 'notification', 'exit', { 0, 143 } }, next_msg())
   end)
 
+  it('passes lines, NULs and exit status to Lua callbacks', function()
+    eq(
+      {
+        { 'stdout', { 'a\nb', 'c', '' } },
+        { 'stdout', { '' } },
+        { 'exit', 0 },
+      },
+      exec_lua(function()
+        local got = {}
+        local function on_event(_, data, name)
+          table.insert(got, { name, data })
+        end
+        local j = vim.fn.jobstart({ 'printf', 'a\\000b\\nc\\n' }, {
+          on_stdout = on_event,
+          on_exit = on_event,
+        })
+        vim.fn.jobwait({ j })
+        return got
+      end)
+    )
+  end)
+
   it('preserves newlines', function()
     command("let j = jobstart(['cat', '-'], g:job_opts)")
     command('call jobsend(j, "a\\n\\nc\\n\\n\\n\\nb\\n\\n")')
