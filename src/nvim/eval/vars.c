@@ -435,17 +435,10 @@ int eval_charconvert(const char *const enc_from, const char *const enc_to,
     current_sctx = *ctx;
   }
 
-  bool err = false;
-  typval_T tv;
-  typval_T argv[1];
-  if (!callback_call(&p_ccv, 0, argv, &tv)) {
-    err = true;
-  } else {
-    if (tv_get_number_chk(&tv, NULL) != 0) {
-      err = true;
-    }
-    tv_clear(&tv);
-  }
+  Object ret;
+  bool err = !callback_call_api(&p_ccv, (Array)ARRAY_DICT_INIT, NULL, &ret)
+             || api_object_num(ret) != 0;
+  api_free_object(ret);
 
   corestr_set(kCoreStrCharconvertFrom, NULL, -1);
   corestr_set(kCoreStrCharconvertTo, NULL, -1);
@@ -472,11 +465,9 @@ void eval_diff(const char *const origfile, const char *const newfile, const char
   }
 
   // errors are ignored
-  typval_T tv;
-  typval_T argv[1];
-  if (callback_call(&p_dex, 0, argv, &tv)) {
-    tv_clear(&tv);
-  }
+  Object ret;
+  callback_call_api(&p_dex, (Array)ARRAY_DICT_INIT, NULL, &ret);
+  api_free_object(ret);
 
   corestr_set(kCoreStrFnameIn, NULL, -1);
   corestr_set(kCoreStrFnameNew, NULL, -1);
@@ -497,11 +488,9 @@ void eval_patch(const char *const origfile, const char *const difffile, const ch
   }
 
   // errors are ignored
-  typval_T tv;
-  typval_T argv[1];
-  if (callback_call(&p_pex, 0, argv, &tv)) {
-    tv_clear(&tv);
-  }
+  Object ret;
+  callback_call_api(&p_pex, (Array)ARRAY_DICT_INIT, NULL, &ret);
+  api_free_object(ret);
 
   corestr_set(kCoreStrFnameIn, NULL, -1);
   corestr_set(kCoreStrFnameDiff, NULL, -1);

@@ -777,12 +777,11 @@ int eval_expr_option_number(Callback *cb, bool use_sandbox)
     sandbox++;
   }
   emsg_off++;
-  typval_T tv;
-  typval_T argv[1];
+  Object ret;
   int retval = -1;
-  if (callback_call(&copy, 0, argv, &tv)) {
-    retval = (int)tv_get_number_chk(&tv, NULL);
-    tv_clear(&tv);
+  if (callback_call_api(&copy, (Array)ARRAY_DICT_INIT, NULL, &ret)) {
+    retval = (int)api_object_num(ret);
+    api_free_object(ret);
   }
   emsg_off--;
   if (use_sandbox) {
@@ -794,10 +793,10 @@ int eval_expr_option_number(Callback *cb, bool use_sandbox)
 
 /// Evaluate a "expr" option ('foldtext'/'includeexpr') via its callback, under |textlock| and an
 /// isolated funccal stack; evaluates in the |sandbox| when `use_sandbox`. The caller sets up `v:`
-/// context and interprets `*ret_tv` (which it must clear on success).
+/// context.
 ///
-/// @return  Whether the callback was called (result in `*ret_tv`).
-bool eval_expr_option_tv(Callback *cb, bool use_sandbox, typval_T *ret_tv)
+/// @return  The result (free it with api_free_object()), NIL on failure.
+static Object eval_expr_option_obj(Callback *cb, bool use_sandbox)
 {
   funccal_entry_T funccal_entry;
   save_funccal(&funccal_entry);
@@ -805,14 +804,41 @@ bool eval_expr_option_tv(Callback *cb, bool use_sandbox, typval_T *ret_tv)
     sandbox++;
   }
   textlock++;
-  typval_T argv[1];
-  bool ok = callback_call(cb, 0, argv, ret_tv);
+  Object ret;
+  callback_call_api(cb, (Array)ARRAY_DICT_INIT, NULL, &ret);
   textlock--;
   if (use_sandbox) {
     sandbox--;
   }
   restore_funccal();
-  return ok;
+  return ret;
+}
+
+/// Evaluate a string-valued "expr" option ('foldtext'/'includeexpr'): a String result, or a
+/// Number converted to text; "" for other results.
+///
+/// @return  The allocated string, NULL if the callback failed.
+static char *eval_expr_option_str(Callback *cb, bool use_sandbox, Object *array)
+{
+  Object ret = eval_expr_option_obj(cb, use_sandbox);
+  char *str;
+  if (ret.type == kObjectTypeNil) {
+    str = NULL;
+  } else if (ret.type == kObjectTypeString) {
+    str = ret.data.string.data;
+    ret = NIL;
+  } else if (ret.type == kObjectTypeInteger) {
+    char buf[NUMBUFLEN];
+    snprintf(buf, sizeof(buf), "%" PRId64, ret.data.integer);
+    str = xstrdup(buf);
+  } else if (ret.type == kObjectTypeArray && array != NULL) {
+    *array = ret;
+    return NULL;
+  } else {
+    str = xstrdup("");
+  }
+  api_free_object(ret);
+  return str;
 }
 
 /// Evaluate 'foldexpr'.  Returns the foldlevel, and any character preceding
@@ -832,27 +858,20 @@ int eval_foldexpr(win_T *wp, int *cp)
   textlock++;
   *cp = NUL;
 
-  typval_T tv;
-  typval_T argv[1];  // Unused: func 'foldexpr' takes no args (v:lnum legacy).
-  varnumber_T retval;
-  if (!callback_call(&wp->w_p_fde, 0, argv, &tv)) {
-    retval = 0;
-  } else {
-    // If the result is a number, just return the number.
-    if (tv.v_type == VAR_NUMBER) {
-      retval = tv.vval.v_number;
-    } else if (tv.v_type != VAR_STRING || tv.vval.v_string == NULL) {
-      retval = 0;
-    } else {
-      // If the result is a string, check if there is a non-digit before
-      // the number.
-      char *s = tv.vval.v_string;
+  Object ret;  // 'foldexpr' takes no args: the line is v:lnum.
+  Integer retval = 0;
+  if (callback_call_api(&wp->w_p_fde, (Array)ARRAY_DICT_INIT, NULL, &ret)) {
+    if (ret.type == kObjectTypeInteger) {
+      retval = ret.data.integer;
+    } else if (ret.type == kObjectTypeString && ret.data.string.data != NULL) {
+      // A string can have a non-digit before the number.
+      char *s = ret.data.string.data;
       if (*s != NUL && !ascii_isdigit(*s) && *s != '-') {
         *cp = (uint8_t)(*s++);
       }
       retval = atol(s);
     }
-    tv_clear(&tv);
+    api_free_object(ret);
   }
 
   emsg_off--;
@@ -865,23 +884,21 @@ int eval_foldexpr(win_T *wp, int *cp)
   return (int)retval;
 }
 
+/// Evaluate 'includeexpr' ("v:fname" is set by the caller).
+///
+/// @return  The allocated file name, NULL if the callback failed.
+char *eval_includeexpr_option(bool use_sandbox)
+{
+  return eval_expr_option_str(&curbuf->b_p_inex, use_sandbox, NULL);
+}
+
 /// Evaluate 'foldtext', returning an Array or a String (NULL_STRING on failure).
 Object eval_foldtext(win_T *wp)
 {
   const bool use_sandbox = was_set_insecurely(wp, kOptFoldtext, OPT_LOCAL);
-  typval_T tv;
-  Object retval;
-  if (!eval_expr_option_tv(&wp->w_p_fdt, use_sandbox, &tv)) {
-    retval = STRING_OBJ(NULL_STRING);
-  } else {
-    if (tv.v_type == VAR_LIST) {
-      retval = vim_to_object(&tv, NULL, false);
-    } else {
-      retval = STRING_OBJ(cstr_to_string(tv_get_string(&tv)));
-    }
-    tv_clear(&tv);
-  }
-  return retval;
+  Object array = NIL;
+  char *str = eval_expr_option_str(&wp->w_p_fdt, use_sandbox, &array);
+  return array.type == kObjectTypeArray ? array : STRING_OBJ(cstr_as_string(str));
 }
 
 /// Find the end of a variable or function name.  Unlike find_name_end() this

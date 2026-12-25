@@ -171,7 +171,7 @@ local function set_dev_options(w, b, opts)
   vim.wo[w][0].scrolloff = 5
   vim.wo[w][0].wrap = false
   vim.wo[w][0].foldmethod = 'expr'
-  vim.wo[w][0].foldexpr = 'v:lua.vim.treesitter.foldexpr()' -- explicitly set foldexpr
+  vim.wo[w][0].foldexpr = vim.treesitter.foldexpr -- explicitly set foldexpr
   vim.wo[w][0].foldenable = false -- Don't fold on first open InspectTree
   vim.wo[w][0].foldlevel = 99
   vim.bo[b].buflisted = false

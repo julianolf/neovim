@@ -549,7 +549,7 @@ describe('LSP', function()
           if ctx.method == 'test' then
             eq(true, buf_option_is_lsp('tagfunc'))
             eq(true, buf_option_is_lsp('omnifunc'))
-            eq('v:lua.vim.lsp.formatexpr()', get_buf_option('formatexpr'))
+            eq(true, buf_option_is_lsp('formatexpr'))
             eq('', get_buf_option('keywordprg'))
             eq(
               true,
@@ -619,7 +619,7 @@ describe('LSP', function()
           if ctx.method == 'test' then
             eq(true, buf_option_is_lsp('tagfunc', BUFFER_1))
             eq(true, buf_option_is_lsp('omnifunc', BUFFER_2))
-            eq('v:lua.vim.lsp.formatexpr()', get_buf_option('formatexpr', BUFFER_2))
+            eq(true, buf_option_is_lsp('formatexpr', BUFFER_2))
             client:stop()
           end
         end,
@@ -2959,7 +2959,7 @@ describe('LSP', function()
     before_each(function()
       exec_lua(create_server_definition)
       exec_lua(function()
-        vim.bo.formatexpr = 'v:lua.vim.lsp.formatexpr()'
+        vim.bo.formatexpr = vim.lsp.formatexpr
 
         ---@class test.functional.plugin.lsp_spec.formatexpr.start_server.Opts
         ---@field range_formatting_handler? fun(params: lsp.DocumentRangeFormattingParams): lsp.TextEdit[]?

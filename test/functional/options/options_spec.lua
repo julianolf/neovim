@@ -331,6 +331,45 @@ describe('callback (func/expr) options', function()
     )
   end)
 
+  it('expr options convert Lua function results', function()
+    eq(
+      { fold2 = 1, fold4 = 1, foldtext = '42', indent = 4, gf = true },
+      exec_lua(function()
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'a', 'b', 'c', 'd', 'e' })
+        -- 'foldexpr': string results with a leading marker character.
+        local levels = { '0', '>1', '1', '<1', '0' }
+        vim.wo.foldmethod = 'expr'
+        vim.wo.foldexpr = function()
+          return levels[vim.v.lnum]
+        end
+        -- 'foldtext': a number is shown as text.
+        vim.wo.foldtext = function()
+          return 42
+        end
+        -- 'indentexpr': a numeric string.
+        vim.bo.indentexpr = function()
+          return '4'
+        end
+        vim.cmd('normal! 5G==')
+        local ret = {
+          fold2 = vim.fn.foldlevel(2),
+          fold4 = vim.fn.foldlevel(4),
+          foldtext = vim.fn.foldtextresult(2),
+          indent = vim.fn.indent(5),
+        }
+        -- 'includeexpr': a string result names the file.
+        local target = vim.fn.tempname()
+        vim.fn.writefile({ 'target' }, target)
+        vim.bo.includeexpr = function()
+          return target
+        end
+        vim.cmd('normal! 1Ggf')
+        ret.gf = vim.api.nvim_buf_get_name(0) == target
+        return ret
+      end)
+    )
+  end)
+
   it("Lua function 'formatexpr' on another buffer (vim.bo[bufnr])", function()
     -- Sets via the non-curbuf API path (context switch), the way LSP configures 'formatexpr'.
     eq(

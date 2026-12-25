@@ -1476,7 +1476,7 @@ local function reset_defaults(bufnr)
   if vim.bo[bufnr].omnifunc == lsp.omnifunc then
     vim.bo[bufnr].omnifunc = nil
   end
-  if vim.bo[bufnr].formatexpr == 'v:lua.vim.lsp.formatexpr()' then
+  if vim.bo[bufnr].formatexpr == lsp.formatexpr then
     vim.bo[bufnr].formatexpr = nil
   end
   vim._with({ buf = bufnr }, function()

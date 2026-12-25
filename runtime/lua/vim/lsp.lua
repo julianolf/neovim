@@ -875,7 +875,7 @@ function lsp._set_defaults(client, bufnr)
     and is_empty_or_default(bufnr, 'formatprg')
     and is_empty_or_default(bufnr, 'formatexpr')
   then
-    vim.bo[bufnr].formatexpr = 'v:lua.vim.lsp.formatexpr()'
+    vim.bo[bufnr].formatexpr = lsp.formatexpr
   end
   vim._with({ buf = bufnr }, function()
     if

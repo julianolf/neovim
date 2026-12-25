@@ -1721,12 +1721,7 @@ static char *eval_includeexpr(const char *const ptr, const size_t len)
   current_sctx = curbuf->b_p_script_ctx[kBufOptIncludeexpr];
 
   const bool use_sandbox = was_set_insecurely(curwin, kOptIncludeexpr, OPT_LOCAL);
-  typval_T tv;
-  char *res = NULL;
-  if (eval_expr_option_tv(&curbuf->b_p_inex, use_sandbox, &tv)) {
-    res = xstrdup(tv_get_string(&tv));
-    tv_clear(&tv);
-  }
+  char *res = eval_includeexpr_option(use_sandbox);
 
   corestr_set(kCoreStrFname, NULL, 0);
   current_sctx = save_sctx;
