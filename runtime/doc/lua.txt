@@ -396,6 +396,18 @@ Lua module functions can be accessed like: >vim
 Note: Only single quote form without parens is allowed. Using
 `require"mypack"` or `require('mypack')` as a prefix does NOT work.
 
+                                                                *v:lua-direct*
+When the whole expression is a `v:lua` call without arguments, Lua is called
+directly, without Vimscript, and `require"mypack"` and `require('mypack')`
+work too: >vim
+    nnoremap <expr> <Leader>x v:lua.require('mypack').mapping()
+    set statusline=%{v:lua.require('mypack').status()}
+This applies to |:map-<expr>| mappings, the |quote=| register,
+|sub-replace-expression|, |`=| file names, |stl-v:lua| items and the "expr:"
+item of 'spellsuggest' (the function gets the badly spelled word).
+A `v:lua.{f}` function name in |:command-completion-custom| and
+|:command-completion-customlist| calls {f} directly as well.
+
 You can use `v:lua` in "func" options like 'tagfunc', 'omnifunc', etc.
 For example consider the following Lua omnifunc handler: >lua
 

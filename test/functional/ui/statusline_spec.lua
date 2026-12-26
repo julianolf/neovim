@@ -1725,6 +1725,25 @@ describe('statusline v:lua items', function()
     eq('2/1/0', eval_stl('%{v:lua.M.lnum()}', { winid = cur, use_statuscol_lnum = 2 }))
   end)
 
+  it('leave other Vimscript expressions to Vimscript', function()
+    exec_lua(function()
+      _G.M = {
+        a = function()
+          return 'A'
+        end,
+        b = function()
+          return 'B'
+        end,
+      }
+    end)
+    local function eval_stl(s)
+      return api.nvim_eval_statusline(s, {}).str
+    end
+    eq('AB', eval_stl('%{v:lua.M.a() . v:lua.M.b()}'))
+    eq('A1', eval_stl('%{v:lua.M.a() .. (1)}'))
+    eq('A', eval_stl("%{v:lua.M.b() == 'B' ? v:lua.M.a() : ''}"))
+  end)
+
   it('report Lua errors', function()
     Screen.new(40, 6)
     command('set laststatus=2')

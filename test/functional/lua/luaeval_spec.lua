@@ -660,6 +660,93 @@ describe('v:lua', function()
     eq([[Vim:E15: Invalid expression: "v:lua.()"]], pcall_err(eval, 'v:lua.()'))
   end)
 
+  describe('called natively', function()
+    -- `require('m').f()` is not Vimscript, so these only pass when Lua is called directly.
+    before_each(function()
+      exec_lua(function()
+        package.loaded['vlua.mod'] = {
+          str = function()
+            return 'text'
+          end,
+          lines = function()
+            return { 'a', 'b' }
+          end,
+          upper = function()
+            return vim.fn.submatch(0):upper()
+          end,
+          keys = function()
+            return 'ihello<Esc>'
+          end,
+          custom = function(lead, line, pos)
+            _G.args = { lead, line, pos }
+            return 'alpha\nbeta'
+          end,
+          customlist = function(lead)
+            return vim.tbl_filter(function(s)
+              return vim.startswith(s, lead)
+            end, { 'one', 'two', 'three' })
+          end,
+          spell = function(word)
+            return { { word == 'wrongg' and 'world' or 'x', 1 } }
+          end,
+        }
+      end)
+    end)
+
+    it('in the expression register', function()
+      fn.setreg('=', "v:lua.require('vlua.mod').str()")
+      eq('text', fn.getreg('='))
+      fn.setreg('=', "v:lua.require('vlua.mod').lines()")
+      eq('a\nb\n', fn.getreg('='))
+    end)
+
+    it('in :substitute', function()
+      api.nvim_set_current_line('foo bar')
+      command([[s/bar/\=v:lua.require('vlua.mod').upper()/]])
+      eq('foo BAR', api.nvim_get_current_line())
+    end)
+
+    it('in <expr> mappings', function()
+      api.nvim_set_keymap(
+        'n',
+        'Q',
+        "v:lua.require('vlua.mod').keys()",
+        { expr = true, replace_keycodes = true }
+      )
+      feed('Q')
+      eq('hello', api.nvim_get_current_line())
+    end)
+
+    it('in backtick file names', function()
+      eq('text', fn.expand("`=v:lua.require('vlua.mod').str()`"))
+    end)
+
+    it('in custom completion', function()
+      command("command -nargs=1 -complete=custom,v:lua.require'vlua.mod'.custom CmdA echo")
+      command("command -nargs=1 -complete=customlist,v:lua.require'vlua.mod'.customlist CmdB echo")
+      eq({ 'beta' }, fn.getcompletion('CmdA b', 'cmdline'))
+      eq({ 'b', 'CmdA b', 6 }, exec_lua('return _G.args'))
+      eq({ 'two', 'three' }, fn.getcompletion('CmdB t', 'cmdline'))
+    end)
+
+    it("in 'spellsuggest'", function()
+      local dir = fn.tempname()
+      fn.mkdir(dir .. '/spell', 'p')
+      fn.writefile({ 'hello', 'world' }, dir .. '/words')
+      command('silent mkspell! ' .. dir .. '/spell/xx ' .. dir .. '/words')
+      command('set rtp^=' .. dir)
+      command('set spell spelllang=xx')
+      command("set spellsuggest=expr:v:lua.require('vlua.mod').spell()")
+      eq({ 'world' }, fn.spellsuggest('wrongg', 5))
+      n.rmdir(dir)
+    end)
+
+    it('reports Lua errors', function()
+      fn.setreg('=', "v:lua.require('vlua.mod').nope()")
+      matches('E5108: Lua: attempt to call a nil value', pcall_err(fn.getreg, '='))
+    end)
+  end)
+
   describe('invalid usage in fold text', function()
     before_each(function()
       feed('ifoo<CR>bar<Esc>')

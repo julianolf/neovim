@@ -8971,7 +8971,9 @@ local options = {
         expr:{expr}	Evaluate expression {expr}.  Use a function to avoid
         		trouble with spaces.  Best is to call a function
         		without arguments, see |expr-option-function|.
-        		|v:val| holds the badly spelled word.  The expression
+        		|v:val| holds the badly spelled word; a
+        		`v:lua.{f}()` call gets it as its argument, see
+        		|v:lua-direct|.  The expression
         		must evaluate to a List of Lists, each with a
         		suggestion and a score.
         		Example: >
@@ -9353,8 +9355,9 @@ local options = {
 
         							*stl-v:lua*
         An item that is a Lua function call without arguments, `v:lua.{f}()`
-        where {f} is a Lua expression such as `M.f` or `require('m').f`, calls
-        the Lua function directly (in %{}, %{%...%} and %!).  The function
+        where {f} is a Lua function name such as `M.f` or `require('m').f`,
+        calls the Lua function directly (in %{}, %{%...%} and %!), see
+        |v:lua-direct|.  The function
         gets a table with the window and buffer being drawn ("winid", "bufnr")
         and the real current ones ("actual_winid", "actual_bufnr"); for
         'statuscolumn' also "lnum", "relnum" and "virtnum".  A number result

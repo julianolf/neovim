@@ -987,26 +987,6 @@ static void stl_expand(int *width, int target_width, StlPadding padding, int rem
   }
 }
 
-/// If "expr" is a `v:lua.<callable>()` item, returns the callable (the text after "v:lua.",
-/// without the parentheses) and sets "*len"; else NULL (the item is evaluated as Vimscript).
-static const char *stl_lua_callable(const char *expr, size_t *len)
-{
-  expr = skipwhite(expr);
-  if (strncmp(expr, "v:lua.", 6) != 0) {
-    return NULL;
-  }
-  const char *const callable = expr + 6;
-  const char *end = callable + strlen(callable);
-  while (end > callable && ascii_iswhite(end[-1])) {
-    end--;
-  }
-  if (end - callable < 3 || end[-2] != '(' || end[-1] != ')') {
-    return NULL;
-  }
-  *len = (size_t)(end - 2 - callable);
-  return callable;
-}
-
 /// Calls the Lua function of a `v:lua.` item with a context table: the window and buffer being
 /// drawn, the current ones ("actual_winid", "actual_bufnr"), and for 'statuscolumn' the line
 /// numbers ("lnum", "relnum", "virtnum").
@@ -1033,21 +1013,7 @@ static char *stl_call_lua(const char *callable, size_t len, win_T *wp, win_T *ac
     sandbox++;
   }
   textlock++;
-  Arena arena = ARENA_EMPTY;
-  Object ret;
-  char *str = NULL;
-  if (nlua_call_named(callable, len, args, &arena, &ret)) {
-    if (ret.type == kObjectTypeString) {
-      str = xmemdupz(ret.data.string.data, ret.data.string.size);
-    } else if (ret.type == kObjectTypeInteger) {
-      char buf[NUMBUFLEN];
-      snprintf(buf, sizeof(buf), "%" PRId64, ret.data.integer);
-      str = xstrdup(buf);
-    } else {
-      str = xstrdup("");
-    }
-  }
-  arena_mem_free(arena_finish(&arena));
+  char *str = nlua_vlua_to_string(callable, len, args, false);
   textlock--;
   if (use_sandbox) {
     sandbox--;
@@ -1134,7 +1100,7 @@ int build_stl_str_hl(win_T *wp, CharBuf out, char *fmt, OptIndex opt_idx, int op
     set_var(S_LEN("g:statusline_winid"), &tv, false);
 
     size_t len;
-    const char *callable = stl_lua_callable(fmt + 2, &len);
+    const char *callable = nlua_vlua_callable(fmt + 2, &len);
     usefmt = callable != NULL
              ? stl_call_lua(callable, len, wp, curwin, stcp != NULL, use_sandbox)
              : eval_to_string_safe(fmt + 2, use_sandbox, false);
@@ -1638,7 +1604,7 @@ int build_stl_str_hl(win_T *wp, CharBuf out, char *fmt, OptIndex opt_idx, int op
 
       // Note: The result stored in `t` is unused.
       size_t len;
-      const char *callable = stl_lua_callable(out_p, &len);
+      const char *callable = nlua_vlua_callable(out_p, &len);
       str = callable != NULL
             ? stl_call_lua(callable, len, wp, save_curwin, stcp != NULL, use_sandbox)
             : eval_to_string_safe(out_p, use_sandbox, false);

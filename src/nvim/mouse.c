@@ -199,11 +199,11 @@ static void call_click_def_func(StlClickDefinition *click_defs, int col, int whi
   ADD_C(args, CSTR_AS_OBJ(mods));
 
   const char *func = click_defs[col].func;
-  if (strncmp(func, "v:lua.", 6) == 0) {
-    // A Lua function: call it directly.
+  const char *lua_func = nlua_vlua_funcname(func);
+  if (lua_func != NULL) {
     Arena arena = ARENA_EMPTY;
     Object ret;
-    nlua_call_named(func + 6, strlen(func + 6), args, &arena, &ret);
+    nlua_call_named(lua_func, strlen(lua_func), args, &arena, &ret);
     arena_mem_free(arena_finish(&arena));
   } else {
     typval_T argv[4];

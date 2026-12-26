@@ -9,6 +9,9 @@
 #include <string.h>
 #include <uv.h>
 
+#include "nvim/api/private/converter.h"
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
@@ -498,15 +501,15 @@ void eval_patch(const char *const origfile, const char *const difffile, const ch
   current_sctx = saved_sctx;
 }
 
-/// Evaluate an expression to a list with suggestions.
-/// For the "expr:" part of 'spellsuggest'.
+/// Evaluates the 'spellsuggest' "expr:" item "expr" for "badword": a `v:lua.<name>()` call gets
+/// the word as its argument, other expressions read it from v:val.
 ///
-/// @return  NULL when there is an error.
-list_T *eval_spell_expr(char *badword, char *expr)
+/// @param arena  Allocates the result.
+/// @return  The suggestions ([word, score] pairs), or an empty Array if the result is not a List.
+Array eval_spell_expr(char *badword, char *expr, Arena *arena)
 {
   typval_T save_val;
-  typval_T rettv;
-  list_T *list = NULL;
+  Array result = ARRAY_DICT_INIT;
   char *p = skipwhite(expr);
   const sctx_T saved_sctx = current_sctx;
 
@@ -521,15 +524,26 @@ list_T *eval_spell_expr(char *badword, char *expr)
     current_sctx = *ctx;
   }
 
-  int r = may_call_simple_func(p, &rettv);
-  if (r == NOTDONE) {
-    r = eval1(&p, &rettv, &EVALARG_EVALUATE);
-  }
-  if (r == OK) {
-    if (rettv.v_type != VAR_LIST) {
+  size_t len;
+  const char *callable = nlua_vlua_callable(p, &len);
+  if (callable != NULL) {
+    MAXSIZE_TEMP_ARRAY(args, 1);
+    ADD_C(args, CSTR_AS_OBJ(badword));
+    Object ret;
+    if (nlua_call_named(callable, len, args, arena, &ret) && ret.type == kObjectTypeArray) {
+      result = ret.data.array;
+    }
+  } else {
+    typval_T rettv;
+    int r = may_call_simple_func(p, &rettv);
+    if (r == NOTDONE) {
+      r = eval1(&p, &rettv, &EVALARG_EVALUATE);
+    }
+    if (r == OK) {
+      if (rettv.v_type == VAR_LIST) {
+        result = vim_to_object(&rettv, arena, false).data.array;
+      }
       tv_clear(&rettv);
-    } else {
-      list = rettv.vval.v_list;
     }
   }
 
@@ -540,34 +554,7 @@ list_T *eval_spell_expr(char *badword, char *expr)
   restore_vimvar(VV_VAL, &save_val);
   current_sctx = saved_sctx;
 
-  return list;
-}
-
-/// Get spell word from an entry from spellsuggest=expr:
-///
-/// Entry in question is supposed to be a list (to be checked by the caller)
-/// with two items: a word and a score represented as an unsigned number
-/// (whether it actually is unsigned is not checked).
-///
-/// Used to get the good word and score from the eval_spell_expr() result.
-///
-/// @param[in]  list  List to get values from.
-/// @param[out]  ret_word  Suggested word. Not initialized if return value is
-///                        -1.
-///
-/// @return -1 in case of error, score otherwise.
-int get_spellword(list_T *const list, const char **ret_word)
-{
-  if (tv_list_len(list) != 2) {
-    emsg(_("E5700: Expression from 'spellsuggest' must yield lists with "
-           "exactly two values"));
-    return -1;
-  }
-  *ret_word = tv_list_find_str(list, 0);
-  if (*ret_word == NULL) {
-    return -1;
-  }
-  return (int)tv_list_find_nr(list, -1, NULL);
+  return result;
 }
 
 /// Prepare v: variable "idx" to be used.

@@ -80,9 +80,6 @@
 #include "nvim/vim_defs.h"
 #include "nvim/window.h"
 
-/// Type used by call_user_expand_func
-typedef void *(*user_expand_func_T)(const char *, int, typval_T *);
-
 #include "cmdexpand.c.generated.h"
 
 static bool cmd_showtail;  ///< Only show path tail in lists ?
@@ -3483,18 +3480,21 @@ static void expand_shellcmd(char *filepat, char ***matches, int *numMatches, int
   hash_clear(&found_ht);
 }
 
-/// Call "user_expand_func()" to invoke a user defined Vim script function and
-/// return the result (either a string, a List or NULL).
-static void *call_user_expand_func(user_expand_func_T user_expand_func, expand_T *xp)
+/// Calls the completion function of "-complete=custom,{func}" or "customlist,{func}" with the
+/// text being completed, the command line and the cursor position. A `v:lua.<name>` function is
+/// called directly.
+///
+/// @param arena  Allocates "*ret".
+/// @return  false on failure.
+static bool call_user_expand_func(expand_T *xp, Arena *arena, Object *ret)
   FUNC_ATTR_NONNULL_ALL
 {
   CmdlineInfo *const ccline = get_cmdline_info();
   char keep = 0;
-  typval_T args[4];
   const sctx_T save_current_sctx = current_sctx;
 
   if (xp->xp_arg == NULL || xp->xp_arg[0] == NUL || xp->xp_line == NULL) {
-    return NULL;
+    return false;
   }
 
   if (ccline->cmdbuff != NULL) {
@@ -3502,26 +3502,40 @@ static void *call_user_expand_func(user_expand_func_T user_expand_func, expand_T
     ccline->cmdbuff[ccline->cmdlen] = 0;
   }
 
-  char *pat = xstrnsave(xp->xp_pattern, xp->xp_pattern_len);
-  args[0].v_type = VAR_STRING;
-  args[1].v_type = VAR_STRING;
-  args[2].v_type = VAR_NUMBER;
-  args[3].v_type = VAR_UNKNOWN;
-  args[0].vval.v_string = pat;
-  args[1].vval.v_string = xp->xp_line;
-  args[2].vval.v_number = xp->xp_col;
+  MAXSIZE_TEMP_ARRAY(args, 3);
+  ADD_C(args, STRING_OBJ(cbuf_as_string(xp->xp_pattern, xp->xp_pattern_len)));
+  ADD_C(args, CSTR_AS_OBJ(xp->xp_line));
+  ADD_C(args, INTEGER_OBJ(xp->xp_col));
 
   current_sctx = xp->xp_script_ctx;
 
-  void *const ret = user_expand_func(xp->xp_arg, 3, args);
+  bool ok;
+  const char *lua_func = nlua_vlua_funcname(xp->xp_arg);
+  if (lua_func != NULL) {
+    ok = nlua_call_named(lua_func, strlen(lua_func), args, arena, ret);
+  } else {
+    typval_T argv[4];
+    for (size_t i = 0; i < args.size; i++) {
+      object_to_vim(args.items[i], &argv[i], NULL);
+    }
+    argv[3].v_type = VAR_UNKNOWN;
+    typval_T rettv;
+    ok = call_vim_function(xp->xp_arg, 3, argv, &rettv) == OK;
+    if (ok) {
+      *ret = vim_to_object(&rettv, arena, false);
+      tv_clear(&rettv);
+    }
+    for (size_t i = 0; i < args.size; i++) {
+      tv_clear(&argv[i]);
+    }
+  }
 
   current_sctx = save_current_sctx;
   if (ccline->cmdbuff != NULL) {
     ccline->cmdbuff[ccline->cmdlen] = keep;
   }
 
-  xfree(pat);
-  return ret;
+  return ok;
 }
 
 /// Expand names with a function defined by the user (EXPAND_USER_DEFINED and
@@ -3533,10 +3547,13 @@ static int ExpandUserDefined(const char *const pat, expand_T *xp, regmatch_T *re
   *matches = NULL;
   *numMatches = 0;
 
-  char *const retstr = call_user_expand_func(call_func_retstr, xp);
-  if (retstr == NULL) {
+  Arena arena = ARENA_EMPTY;
+  Object ret;
+  if (!call_user_expand_func(xp, &arena, &ret) || ret.type != kObjectTypeString) {
+    arena_mem_free(arena_finish(&arena));
     return FAIL;
   }
+  char *const retstr = ret.data.string.data;
 
   garray_T ga;
   if (!fuzzy) {
@@ -3586,7 +3603,7 @@ static int ExpandUserDefined(const char *const pat, expand_T *xp, regmatch_T *re
       e++;
     }
   }
-  xfree(retstr);
+  arena_mem_free(arena_finish(&arena));
 
   if (ga.ga_len == 0) {
     return OK;
@@ -3687,33 +3704,28 @@ static int ExpandUserList(expand_T *xp, char ***matches, int *numMatches)
 {
   *matches = NULL;
   *numMatches = 0;
-  list_T *const retlist = call_user_expand_func(call_func_retlist, xp);
-  if (retlist == NULL) {
-    return FAIL;
+  Arena arena = ARENA_EMPTY;
+  Object ret;
+  int retval = FAIL;
+  if (call_user_expand_func(xp, &arena, &ret) && ret.type == kObjectTypeArray) {
+    expand_process_user_list(ret.data.array, matches, numMatches, xp);
+    retval = OK;
   }
-
-  typval_T tv = { .v_type = VAR_LIST, .vval.v_list = retlist };
-  Object items = vim_to_object(&tv, NULL, false);
-  tv_list_unref(retlist);
-  expand_process_user_list(items.data.array, matches, numMatches, xp);
-  api_free_object(items);
-  return OK;
+  arena_mem_free(arena_finish(&arena));
+  return retval;
 }
 
 static int ExpandUserLua(expand_T *xp, int *numMatches, char ***matches)
 {
-  typval_T rettv = TV_INITIAL_VALUE;
-  nlua_call_user_expand_func(xp, &rettv);
-  if (rettv.v_type != VAR_LIST) {
-    tv_clear(&rettv);
-    return FAIL;
+  Arena arena = ARENA_EMPTY;
+  Object ret;
+  int retval = FAIL;
+  if (nlua_call_user_expand_func(xp, &arena, &ret) && ret.type == kObjectTypeArray) {
+    expand_process_user_list(ret.data.array, matches, numMatches, xp);
+    retval = OK;
   }
-
-  Object items = vim_to_object(&rettv, NULL, false);
-  tv_clear(&rettv);
-  expand_process_user_list(items.data.array, matches, numMatches, xp);
-  api_free_object(items);
-  return OK;
+  arena_mem_free(arena_finish(&arena));
+  return retval;
 }
 
 /// Expand `file` for all comma-separated directories in `path`.

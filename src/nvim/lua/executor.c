@@ -22,6 +22,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/change.h"
 #include "nvim/channel.h"
+#include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/cursor.h"
 #include "nvim/drawscreen.h"
@@ -1546,10 +1547,11 @@ void nlua_call_vlua(const char *str, size_t len, typval_T *const args, int argco
 }
 
 /// Calls a Lua completion function (stored as LuaRef) for cmdline expansion.
-void nlua_call_user_expand_func(expand_T *xp, typval_T *ret_tv)
+bool nlua_call_user_expand_func(expand_T *xp, Arena *arena, Object *ret)
   FUNC_ATTR_NONNULL_ALL
 {
   lua_State *const lstate = global_lstate;
+  int top = lua_gettop(lstate);
 
   nlua_pushref(lstate, xp->xp_luaref);
   lua_pushstring(lstate, xp->xp_pattern);
@@ -1558,10 +1560,11 @@ void nlua_call_user_expand_func(expand_T *xp, typval_T *ret_tv)
 
   if (nlua_pcall(lstate, 3, 1)) {
     nlua_error(lstate, _("E5108: Lua function: %.*s"));
-    return;
+    return false;
   }
 
-  nlua_pop_typval(lstate, ret_tv);
+  *ret = nlua_call_pop_retval(lstate, kRetObject, arena, top, NULL);
+  return true;
 }
 
 /// Executes a Lua chunk with typval arguments and optional typval return.
@@ -1776,6 +1779,94 @@ bool nlua_call_named(const char *callable, size_t len, Array args, Arena *arena,
   }
   *ret = nlua_call_pop_retval(lstate, kRetObject, arena, top, NULL);
   return true;
+}
+
+/// Skips a Lua name path: names joined by ".", where a part may be called with one string
+/// literal, such as `M.f`, `require'm'.f` or `require("m").f`.
+static const char *skip_lua_name_path(const char *p)
+{
+  while (true) {
+    if (ASCII_ISALNUM(*p) || *p == '_' || *p == '.') {
+      p++;
+    } else if (*p == '\'' || *p == '"' || (*p == '(' && (p[1] == '\'' || p[1] == '"'))) {
+      const bool paren = *p == '(';
+      p += paren;
+      const char *end = strchr(p + 1, *p);
+      if (end == NULL || (paren && end[1] != ')')) {
+        return p - paren;
+      }
+      p = end + 1 + paren;
+    } else {
+      return p;
+    }
+  }
+}
+
+/// If "expr" is a `v:lua.<name>()` call with no arguments, returns "<name>" and sets "*len".
+/// Otherwise returns NULL: the expression is Vimscript.
+const char *nlua_vlua_callable(const char *expr, size_t *len)
+  FUNC_ATTR_NONNULL_ALL
+{
+  expr = skipwhite(expr);
+  if (strncmp(expr, "v:lua.", 6) != 0) {
+    return NULL;
+  }
+  const char *const name = expr + 6;
+  const char *const end = skip_lua_name_path(name);
+  if (end == name || end[0] != '(' || end[1] != ')' || *skipwhite(end + 2) != NUL) {
+    return NULL;
+  }
+  *len = (size_t)(end - name);
+  return name;
+}
+
+/// If "name" is a `v:lua.<name>` function name, returns "<name>"; else NULL.
+const char *nlua_vlua_funcname(const char *name)
+  FUNC_ATTR_NONNULL_ALL
+{
+  if (strncmp(name, "v:lua.", 6) != 0) {
+    return NULL;
+  }
+  const char *const end = skip_lua_name_path(name + 6);
+  return end == name + 6 || *end != NUL ? NULL : name + 6;
+}
+
+/// Calls the Lua function "callable" (see nlua_call_named()) and returns the result as text:
+/// a String as is, a Number as digits, with "join_list" a List of strings as lines (each
+/// followed by a NL), "" for anything else.
+///
+/// @return  Allocated string, NULL on error.
+char *nlua_vlua_to_string(const char *callable, size_t len, Array args, bool join_list)
+  FUNC_ATTR_NONNULL_ARG(1)
+{
+  Arena arena = ARENA_EMPTY;
+  Object ret;
+  char *str = NULL;
+  if (nlua_call_named(callable, len, args, &arena, &ret)) {
+    if (ret.type == kObjectTypeString) {
+      str = xmemdupz(ret.data.string.data, ret.data.string.size);
+    } else if (ret.type == kObjectTypeInteger) {
+      char buf[NUMBUFLEN];
+      snprintf(buf, sizeof(buf), "%" PRId64, ret.data.integer);
+      str = xstrdup(buf);
+    } else if (join_list && ret.type == kObjectTypeArray) {
+      garray_T ga;
+      ga_init(&ga, 1, 80);
+      for (size_t i = 0; i < ret.data.array.size; i++) {
+        Object item = ret.data.array.items[i];
+        if (item.type == kObjectTypeString) {
+          ga_concat_len(&ga, item.data.string.data, item.data.string.size);
+        }
+        ga_append(&ga, NL);
+      }
+      ga_append(&ga, NUL);
+      str = ga.ga_data;
+    } else {
+      str = xstrdup("");
+    }
+  }
+  arena_mem_free(arena_finish(&arena));
+  return str;
 }
 
 /// Calls Lua to implement an excmd. Passes `eap` + `cmdmod` to Lua as a dict arg, which is arranged

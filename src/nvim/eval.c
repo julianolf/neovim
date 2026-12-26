@@ -556,6 +556,7 @@ static char *typval2string(typval_T *tv, bool join_list)
 }
 
 /// Top level evaluation function, returning a string.
+/// A `v:lua.<name>()` call calls Lua directly.
 ///
 /// @param join_list  when true convert a List into a sequence of lines.
 ///
@@ -565,6 +566,12 @@ char *eval_to_string_eap(char *arg, const bool join_list, exarg_T *eap,
 {
   typval_T tv;
   char *retval;
+
+  size_t len;
+  const char *callable = nlua_vlua_callable(arg, &len);
+  if (callable != NULL && (eap == NULL || !eap->skip)) {
+    return nlua_vlua_to_string(callable, len, (Array)ARRAY_DICT_INIT, join_list);
+  }
 
   evalarg_T evalarg;
   fill_evalarg_from_eap(&evalarg, eap, eap != NULL && eap->skip);
@@ -708,58 +715,6 @@ fail:
   }
 
   return ret;
-}
-
-/// Call Vim script function and return the result as a string.
-/// Uses "argv[0]" to "argv[argc - 1]" for the function arguments. "argv[argc]"
-/// should have type VAR_UNKNOWN.
-///
-/// @param[in]  func  Function name.
-/// @param[in]  argc  Number of arguments.
-/// @param[in]  argv  Array with typval_T arguments.
-///
-/// @return [allocated] NULL when calling function fails, allocated string
-///                     otherwise.
-void *call_func_retstr(const char *const func, int argc, typval_T *argv)
-  FUNC_ATTR_NONNULL_ALL FUNC_ATTR_WARN_UNUSED_RESULT FUNC_ATTR_MALLOC
-{
-  typval_T rettv;
-  // All arguments are passed as strings, no conversion to number.
-  if (call_vim_function(func, argc, argv, &rettv)
-      == FAIL) {
-    return NULL;
-  }
-
-  char *const retval = xstrdup(tv_get_string(&rettv));
-  tv_clear(&rettv);
-  return retval;
-}
-
-/// Call Vim script function and return the result as a List.
-/// Uses "argv" and "argc" as call_func_retstr().
-///
-/// @param[in]  func  Function name.
-/// @param[in]  argc  Number of arguments.
-/// @param[in]  argv  Array with typval_T arguments.
-///
-/// @return [allocated] NULL when calling function fails or return tv is not a
-///                     List, allocated List otherwise.
-void *call_func_retlist(const char *func, int argc, typval_T *argv)
-  FUNC_ATTR_NONNULL_ALL
-{
-  typval_T rettv;
-
-  // All arguments are passed as strings, no conversion to number.
-  if (call_vim_function(func, argc, argv, &rettv) == FAIL) {
-    return NULL;
-  }
-
-  if (rettv.v_type != VAR_LIST) {
-    tv_clear(&rettv);
-    return NULL;
-  }
-
-  return rettv.vval.v_list;
 }
 
 /// Evaluate a number-valued "expr" option ('indentexpr'/'formatexpr') via its callback.

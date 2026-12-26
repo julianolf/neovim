@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/buffer_defs.h"
 #include "nvim/change.h"
@@ -16,8 +18,6 @@
 #include "nvim/cursor.h"
 #include "nvim/dialog.h"
 #include "nvim/errors.h"
-#include "nvim/eval/typval.h"
-#include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
 #include "nvim/fileio.h"
 #include "nvim/garray.h"
@@ -808,26 +808,27 @@ static void spell_find_suggest(char *badptr, int badlen, suginfo_T *su, int maxc
 /// Find suggestions by evaluating expression "expr".
 static void spell_suggest_expr(suginfo_T *su, char *expr)
 {
-  const char *p;
-
-  // The work is split up in a few parts to avoid having to export
-  // suginfo_T.
-  // First evaluate the expression and get the resulting list.
-  list_T *const list = eval_spell_expr(su->su_badword, expr);
-  if (list != NULL) {
-    // Loop over the items in the list.
-    TV_LIST_ITER(list, li, {
-      if (TV_LIST_ITEM_TV(li)->v_type == VAR_LIST) {
-        // Get the word and the score from the items.
-        int score = get_spellword(TV_LIST_ITEM_TV(li)->vval.v_list, &p);
-        if (score >= 0 && score <= su->su_maxscore) {
-          add_suggestion(su, &su->su_ga, p, su->su_badlen,
-                         score, 0, true, su->su_sallang, false);
-        }
-      }
-    });
-    tv_list_unref(list);
+  Arena arena = ARENA_EMPTY;
+  Array list = eval_spell_expr(su->su_badword, expr, &arena);
+  for (size_t i = 0; i < list.size; i++) {
+    if (list.items[i].type != kObjectTypeArray) {
+      continue;
+    }
+    Array item = list.items[i].data.array;
+    if (item.size != 2) {
+      emsg(_("E5700: Expression from 'spellsuggest' must yield lists with exactly two values"));
+      continue;
+    }
+    if (item.items[0].type != kObjectTypeString) {
+      continue;
+    }
+    int score = (int)api_object_num(item.items[1]);
+    if (score >= 0 && score <= su->su_maxscore) {
+      add_suggestion(su, &su->su_ga, item.items[0].data.string.data, su->su_badlen,
+                     score, 0, true, su->su_sallang, false);
+    }
   }
+  arena_mem_free(arena_finish(&arena));
 
   // Remove bogus suggestions, sort and truncate at "maxcount".
   check_suggestions(su, &su->su_ga);
