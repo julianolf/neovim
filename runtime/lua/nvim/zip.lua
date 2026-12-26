@@ -422,7 +422,7 @@ function M.read(buf, name)
   local dir ---@type string?
   local err = extract_path(command, source, path, temp)
   if err == ENCRYPTED then
-    vim.fn.delete(temp)
+    os.remove(temp)
     dir = vim.fn.tempname()
     vim.fn.mkdir(dir, 'p')
     err = extract_with_password(command, source, path, dir)
@@ -435,13 +435,13 @@ function M.read(buf, name)
     end
   end
   if err then
-    vim.fn.delete(dir or temp, dir and 'rf' or '')
+    vim.fs.rm(dir or temp, { recursive = dir ~= nil, force = true })
     set_readonly(buf)
     notify('zip', ('unable to read %s from %s: %s'):format(path, source, err))
     return
   end
   local ok, read_err = pcall(read_tempfile, buf, temp)
-  vim.fn.delete(dir or temp, dir and 'rf' or '')
+  vim.fs.rm(dir or temp, { recursive = dir ~= nil, force = true })
   if not ok then
     set_readonly(buf)
     notify('zip', tostring(read_err))

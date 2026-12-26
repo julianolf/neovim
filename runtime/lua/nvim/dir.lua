@@ -389,7 +389,7 @@ function M.try_open(buf, path)
     return
   end
 
-  if vim.fn.isdirectory(path) == 0 then
+  if (vim.uv.fs_stat(path) or {}).type ~= 'directory' then
     return
   end
   M.open(buf, fs_provider.normalize(path), fs_provider)

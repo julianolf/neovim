@@ -760,7 +760,7 @@ function M.connect(uri_str, chan)
     ('- Installs Nvim (if needed) to ~/%s/'):format(autoinstall.data_dir),
   }
   local config_dir = vim.fn.stdpath('config') --[[@as string]]
-  local config = vim.fn.isdirectory(config_dir) == 1 and config_dir or nil
+  local config = (vim.uv.fs_stat(config_dir) or {}).type == 'directory' and config_dir or nil
   if config then
     local copy = ('- Overwrites ~/.config/%s/ with your local %s/'):format(
       autoinstall.appname,
@@ -814,7 +814,7 @@ function M.relink(chan_addr, addr)
     return false
   end
   -- Atomic, so the tunnel always finds a server at `sock`.
-  local tmp = ('%s.%d'):format(sock, vim.fn.getpid())
+  local tmp = ('%s.%d'):format(sock, vim.uv.os_getpid())
   assert(vim.uv.fs_symlink(addr, tmp))
   assert(vim.uv.fs_rename(tmp, sock))
   request(addr, 'nvim_create_autocmd', 'UIEnter', {

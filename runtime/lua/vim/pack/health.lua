@@ -3,6 +3,14 @@ local M = {}
 local async = require('vim.async') --- @type vim.async._core
 local health = vim.health
 
+--- Whether "path" is a readable file (not a directory).
+--- @param path string
+--- @return boolean
+local function readable(path)
+  local stat = vim.uv.fs_stat(path)
+  return stat ~= nil and stat.type ~= 'directory' and vim.uv.fs_access(path, 'R') == true
+end
+
 local function get_lockfile_path()
   return vim.pack._plugin_lock_path or vim.go.packlockfile
 end
@@ -16,7 +24,7 @@ end
 --- @param cwd string
 local function git_cmd(cmd, cwd)
   cmd = vim.list_extend({ 'git', '-c', 'gc.auto=0' }, cmd)
-  local env = vim.fn.environ() --- @type table<string,string>
+  local env = assert(vim.uv.os_environ())
   env.GIT_DIR, env.GIT_WORK_TREE, env.GIT_INDEX_FILE = nil, nil, nil
   local sys_opts = { cwd = cwd, text = true, env = env, clear_env = true }
   --- @diagnostic disable-next-line: assign-type-mismatch
@@ -40,9 +48,9 @@ local function check_basics()
 
   -- Detect if not used
   local lockfile_path = get_lockfile_path()
-  local has_lockfile = vim.fn.filereadable(lockfile_path) == 1
+  local has_lockfile = readable(lockfile_path)
   local plug_dir = get_plug_dir()
-  local has_plug_dir = vim.fn.isdirectory(plug_dir) == 1
+  local has_plug_dir = (vim.uv.fs_stat(plug_dir) or {}).type == 'directory'
   if not has_lockfile and not has_plug_dir then
     health.ok('`vim.pack` is not used')
     return false, false
@@ -120,7 +128,7 @@ local function check_plugin_lock_data(plug_name, lock_data)
 
   -- Alignment with what is actually present on disk
   local plug_path = vim.fs.joinpath(get_plug_dir(), plug_name)
-  if vim.fn.isdirectory(plug_path) ~= 1 then
+  if (vim.uv.fs_stat(plug_path) or {}).type ~= 'directory' then
     health.warn(
       ('Plugin %s is not installed but present in the lockfile.'):format(name_str)
         .. ' Restart Nvim and run `vim.pack.add({})` to autoinstall.'
@@ -288,7 +296,7 @@ local function check_manifest(plug_data, all_plug_data)
   -- Scripts
   ---@diagnostic disable-next-line: no-unknown
   for name, script_path in pairs(manifest.scripts or {}) do
-    if vim.fn.filereadable(vim.fs.joinpath(plug_data.path, script_path)) == 0 then
+    if not readable(vim.fs.joinpath(plug_data.path, script_path)) then
       warn(('Plugin %s has no %s script at %s path'):format(name_str, name, script_path))
       is_good = false
     end
@@ -323,7 +331,7 @@ local function check_installed_plugin(plug_name, all_plug_data)
   --- @cast data vim.pack.PlugData
   local plug_path = data.path or vim.fs.joinpath(get_plug_dir(), plug_name)
 
-  if vim.fn.isdirectory(plug_path) ~= 1 then
+  if (vim.uv.fs_stat(plug_path) or {}).type ~= 'directory' then
     health.error(('%s is not a directory. Delete it'):format(plug_name))
     return false
   end

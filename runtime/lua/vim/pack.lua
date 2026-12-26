@@ -320,7 +320,7 @@ end
 local function git_cmd(cmd, cwd)
   -- Use '-c gc.auto=0' to disable `stderr` "Auto packing..." messages
   cmd = vim.list_extend({ 'git', '-c', 'gc.auto=0' }, cmd)
-  local env = vim.fn.environ() --- @type table<string,string>
+  local env = assert(uv.os_environ())
   env.GIT_DIR, env.GIT_WORK_TREE, env.GIT_INDEX_FILE = nil, nil, nil
   local sys_opts = { cwd = cwd, text = true, env = env, clear_env = true }
   local out = async.await(3, vim.system, cmd, sys_opts) --- @type vim.SystemCompleted
@@ -898,8 +898,8 @@ local function checkout(p, timestamp, skip_stash)
   -- (Re)Generate help tags according to the current help files.
   -- Also use `pcall()` because `:helptags` errors if 'doc/' has no help files.
   local doc_dir = vim.fs.joinpath(p.path, 'doc')
-  vim.fn.delete(vim.fs.joinpath(doc_dir, 'tags'))
-  if vim.fn.isdirectory(doc_dir) == 1 then
+  os.remove(vim.fs.joinpath(doc_dir, 'tags'))
+  if (uv.fs_stat(doc_dir) or {}).type == 'directory' then
     pcall(vim.cmd.helptags, { doc_dir, magic = { file = false } })
   end
 end

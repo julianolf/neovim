@@ -11,7 +11,7 @@ local generate_id = (function()
   ---@return integer
   return function()
     if nvim_pid == 0 then
-      local pid = vim.fn.getpid()
+      local pid = vim.uv.os_getpid() --[[@as integer]]
       nvim_pid = bit.band(bit.bxor(pid, bit.rshift(pid, 5), bit.rshift(pid, NVIM_PID_BITS)), 0x3FF)
     end
     cnt = cnt + 1

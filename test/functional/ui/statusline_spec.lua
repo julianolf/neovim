@@ -1319,7 +1319,7 @@ describe('default statusline', function()
   it('shows the hostname in an SSH session', function()
     local function set_hostname(name)
       exec_lua(function()
-        vim.fn.hostname = function()
+        vim.uv.os_gethostname = function()
           return name
         end
       end)

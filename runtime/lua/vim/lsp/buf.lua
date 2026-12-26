@@ -1079,7 +1079,7 @@ function M.add_workspace_folder(workspace_folder)
   if not (workspace_folder and #workspace_folder > 0) then
     return
   end
-  if vim.fn.isdirectory(workspace_folder) == 0 then
+  if (vim.uv.fs_stat(workspace_folder) or {}).type ~= 'directory' then
     vim.notify(workspace_folder .. ' is not a valid directory')
     return
   end

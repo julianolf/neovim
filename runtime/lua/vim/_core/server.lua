@@ -91,7 +91,7 @@ function M.serverlist(opts, addrs)
 
   local peers ---@type string[]|vim.ServerInfo[]
   if want_info then
-    local self_pid = vim.fn.getpid()
+    local self_pid = vim.uv.os_getpid() --[[@as integer]]
     local self_active = vim.v.useractive
     peers = vim.tbl_map(function(addr)
       return {

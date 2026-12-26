@@ -6,15 +6,15 @@ function M.check_log_file()
     return
   end
 
-  local wanted = vim.fn.getenv('__NVIM_LOG_FILE_WANT')
-  if not wanted or wanted == vim.NIL then
+  local wanted = vim.env.__NVIM_LOG_FILE_WANT
+  if not wanted then
     return
   end
 
-  local actual = vim.fn.getenv('NVIM_LOG_FILE')
+  local actual = vim.env.NVIM_LOG_FILE
 
   local msg --[[@type string]]
-  if not actual or actual == vim.NIL or actual == '' then
+  if not actual or actual == '' then
     msg = ('log: %q not accessible, logging disabled (stderr)'):format(wanted)
   elseif actual ~= wanted then
     msg = ('log: %q not accessible, logging to: %q'):format(wanted, actual)

@@ -88,7 +88,7 @@ end
 ---@param dir string
 ---@return boolean
 local function can_use_dir(dir)
-  return not not (vim.fn.isdirectory(dir) == 1 and vim.uv.fs_access(dir, 'W'))
+  return not not ((vim.uv.fs_stat(dir) or {}).type == 'directory' and vim.uv.fs_access(dir, 'W'))
 end
 
 ---@return string[]
@@ -106,7 +106,7 @@ end
 ---@return string
 local function ensure_target_dir()
   local dir = vim.fs.abspath(vim.fs.joinpath(vim.fn.stdpath('data'), 'site/spell'))
-  if vim.fn.isdirectory(dir) == 0 and pcall(vim.fn.mkdir, dir, 'p') then
+  if (vim.uv.fs_stat(dir) or {}).type ~= 'directory' and pcall(vim.fn.mkdir, dir, 'p') then
     notify('Created ' .. dir)
   end
   if can_use_dir(dir) then

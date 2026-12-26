@@ -177,7 +177,7 @@ function M.remote_host()
   local win = vim.fn.winnr()
   -- No window below or left of it (floats always have one).
   local bottom_left = vim.fn.winnr('j') == win and vim.fn.winnr('h') == win
-  return (vim.o.laststatus == 3 or bottom_left) and vim.fn.hostname() or ''
+  return (vim.o.laststatus == 3 or bottom_left) and vim.uv.os_gethostname() or ''
 end
 
 --- Context passed to `v:lua` statusline items.

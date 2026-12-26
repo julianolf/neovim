@@ -503,7 +503,7 @@ function M.gen_tags(dir, include_index_tag)
   local dirs = dir and { vim.fs.normalize(dir) } or vim.api.nvim_get_runtime_file('doc', true)
   local vimruntime = vim.fs.normalize(vim.fs.joinpath(assert(vim.env.VIMRUNTIME), 'doc'))
 
-  if dir and vim.fn.isdirectory(assert(dirs[1])) == 0 then
+  if dir and (vim.uv.fs_stat(assert(dirs[1])) or {}).type ~= 'directory' then
     echo_err(('E150: Not a directory: %s'):format(dir))
     return
   end

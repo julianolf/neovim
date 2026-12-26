@@ -40,7 +40,7 @@ local function navigate(path, select)
   edit(path)
   local buf = api.nvim_get_current_buf()
   local dir = M.normalize(api.nvim_buf_get_name(buf))
-  if vim.fn.isdirectory(dir) == 0 then
+  if (vim.uv.fs_stat(dir) or {}).type ~= 'directory' then
     return
   end
 
@@ -54,7 +54,10 @@ function M.open_parent_path(path)
     return
   end
   path = M.normalize(path)
-  navigate(fs.dirname(path), { name = fs.basename(path), dir = vim.fn.isdirectory(path) == 1 })
+  navigate(
+    fs.dirname(path),
+    { name = fs.basename(path), dir = (vim.uv.fs_stat(path) or {}).type == 'directory' }
+  )
 end
 
 ---@param _ integer
@@ -67,7 +70,7 @@ function M.list(_, path, cb)
       cb(err)
       return
     end
-    if type == 'link' and vim.fn.isdirectory(fs.joinpath(path, name)) == 1 then
+    if type == 'link' and (vim.uv.fs_stat(fs.joinpath(path, name)) or {}).type == 'directory' then
       type = 'directory'
     end
     entries[#entries + 1] = {

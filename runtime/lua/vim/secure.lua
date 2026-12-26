@@ -40,7 +40,7 @@ end
 local function compute_hash(fullpath, bufnr)
   local contents ---@type string|boolean?
   local hash ---@type string
-  if vim.fn.isdirectory(fullpath) == 1 then
+  if (vim.uv.fs_stat(fullpath) or {}).type == 'directory' then
     return true, 'directory'
   end
 

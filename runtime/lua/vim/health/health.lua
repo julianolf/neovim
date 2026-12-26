@@ -6,6 +6,14 @@ M._skip_update_check = false
 local async = require('vim.async') --- @type vim.async._core
 local health = require('vim.health')
 
+--- Whether "path" is a readable file (not a directory).
+--- @param path string
+--- @return boolean
+local function readable(path)
+  local stat = vim.uv.fs_stat(path)
+  return stat ~= nil and stat.type ~= 'directory' and vim.uv.fs_access(path, 'R') == true
+end
+
 ---@async
 ---@param cmd string[]
 ---@param opts? vim.SystemOpts
@@ -94,12 +102,12 @@ local function check_config()
   local init_vim = vim.fn.stdpath('config') .. '/init.vim'
   local vimrc = vim.env.MYVIMRC and vim.fs.normalize(vim.env.MYVIMRC) or init_lua
 
-  if vim.fn.filereadable(vimrc) == 0 and vim.fn.filereadable(init_vim) == 0 then
+  if not readable(vimrc) and not readable(init_vim) then
     ok = false
-    local has_vim = vim.fn.filereadable(vim.fs.normalize('~/.vimrc')) == 1
+    local has_vim = readable(vim.fs.normalize('~/.vimrc'))
     health.warn(
       ('%s user config file: %s'):format(
-        -1 == vim.fn.getfsize(vimrc) and 'Missing' or 'Unreadable',
+        not vim.uv.fs_stat(vimrc) and 'Missing' or 'Unreadable',
         vimrc
       ),
       { has_vim and ':help nvim-from-vim' or ':help config' }
@@ -107,7 +115,7 @@ local function check_config()
   end
 
   -- If $VIM is empty we don't care. Else make sure it is valid.
-  if vim.env.VIM and vim.fn.filereadable(vim.env.VIM .. '/runtime/doc/nvim.txt') == 0 then
+  if vim.env.VIM and not readable(vim.env.VIM .. '/runtime/doc/nvim.txt') then
     ok = false
     health.error('$VIM is invalid: ' .. vim.env.VIM)
   end
@@ -169,15 +177,12 @@ local function check_config()
   end
   if
     not writeable
-    or (
-      shadafile ~= ''
-      and (vim.fn.filereadable(shadafile) == 0 or vim.fn.filewritable(shadafile) ~= 1)
-    )
+    or (shadafile ~= '' and (not readable(shadafile) or not vim.uv.fs_access(shadafile, 'W')))
   then
     ok = false
     health.error(
       'shada file is not '
-        .. ((not writeable or vim.fn.filereadable(shadafile) == 1) and 'writeable' or 'readable')
+        .. ((not writeable or readable(shadafile)) and 'writeable' or 'readable')
         .. ':\n'
         .. shadafile
     )

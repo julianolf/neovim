@@ -394,7 +394,7 @@ end
 
 --- @return table<string,string>
 local function base_env()
-  local env = vim.fn.environ() --- @type table<string,string>
+  local env = assert(uv.os_environ())
   env['NVIM'] = vim.v.servername
   env['NVIM_LISTEN_ADDRESS'] = nil
   return env

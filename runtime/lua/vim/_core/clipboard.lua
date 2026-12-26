@@ -139,7 +139,7 @@ local tools = {
   end,
   win32yank = function()
     local exe = 'win32yank.exe'
-    if vim.fn.has('wsl') == 1 and vim.fn.getftype(vim.fn.exepath(exe)) == 'link' then
+    if vim.fn.has('wsl') == 1 and (vim.uv.fs_lstat(vim.fn.exepath(exe)) or {}).type == 'link' then
       exe = vim.fn.resolve(vim.fn.exepath(exe))
     end
     both({ exe, '-i', '--crlf' }, { exe, '-o', '--lf' })

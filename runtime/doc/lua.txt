@@ -2663,10 +2663,10 @@ Lua module: vim.fs                                                    *vim.fs*
 
                                                                *vim.fs.copy()*
 
-Use |filecopy()| or |uv.fs_copyfile()| to performantly copy an existing file.
+Use |uv.fs_copyfile()| to performantly copy an existing file.
 
 Example: >lua
-    vim.fn.filecopy('foo.txt', 'bar.txt')
+    vim.uv.fs_copyfile('foo.txt', 'bar.txt', { excl = true })
 <
 
                                                              *vim.fs.exists()*
@@ -2951,7 +2951,7 @@ vim.fs.parents({start})                                     *vim.fs.parents()*
     Example: >lua
         local root_dir
         for dir in vim.fs.parents(vim.api.nvim_buf_get_name(0)) do
-          if vim.fn.isdirectory(dir .. '/.git') == 1 then
+          if (vim.uv.fs_stat(dir .. '/.git') or {}).type == 'directory' then
             root_dir = dir
             break
           end
