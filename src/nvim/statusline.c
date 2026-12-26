@@ -28,6 +28,7 @@
 #include "nvim/highlight.h"
 #include "nvim/highlight_defs.h"
 #include "nvim/highlight_group.h"
+#include "nvim/lua/executor.h"
 #include "nvim/macros_defs.h"
 #include "nvim/mbyte.h"
 #include "nvim/memline.h"
@@ -986,6 +987,74 @@ static void stl_expand(int *width, int target_width, StlPadding padding, int rem
   }
 }
 
+/// If "expr" is a `v:lua.<callable>()` item, returns the callable (the text after "v:lua.",
+/// without the parentheses) and sets "*len"; else NULL (the item is evaluated as Vimscript).
+static const char *stl_lua_callable(const char *expr, size_t *len)
+{
+  expr = skipwhite(expr);
+  if (strncmp(expr, "v:lua.", 6) != 0) {
+    return NULL;
+  }
+  const char *const callable = expr + 6;
+  const char *end = callable + strlen(callable);
+  while (end > callable && ascii_iswhite(end[-1])) {
+    end--;
+  }
+  if (end - callable < 3 || end[-2] != '(' || end[-1] != ')') {
+    return NULL;
+  }
+  *len = (size_t)(end - 2 - callable);
+  return callable;
+}
+
+/// Calls the Lua function of a `v:lua.` item with a context table: the window and buffer being
+/// drawn, the current ones ("actual_winid", "actual_bufnr"), and for 'statuscolumn' the line
+/// numbers ("lnum", "relnum", "virtnum").
+///
+/// @return  The allocated result (a String, or a Number as text; "" for other results), NULL on
+///          error.
+static char *stl_call_lua(const char *callable, size_t len, win_T *wp, win_T *actual_win,
+                          bool statuscol, bool use_sandbox)
+{
+  MAXSIZE_TEMP_DICT(ctx, 7);
+  PUT_C(ctx, "winid", INTEGER_OBJ(wp->handle));
+  PUT_C(ctx, "bufnr", INTEGER_OBJ(wp->w_buffer->handle));
+  PUT_C(ctx, "actual_winid", INTEGER_OBJ(actual_win->handle));
+  PUT_C(ctx, "actual_bufnr", INTEGER_OBJ(actual_win->w_buffer->handle));
+  if (statuscol) {
+    PUT_C(ctx, "lnum", INTEGER_OBJ(corenum_get(kCoreNumLnum)));
+    PUT_C(ctx, "relnum", INTEGER_OBJ(corenum_get(kCoreNumRelnum)));
+    PUT_C(ctx, "virtnum", INTEGER_OBJ(corenum_get(kCoreNumVirtnum)));
+  }
+  MAXSIZE_TEMP_ARRAY(args, 1);
+  ADD_C(args, DICT_OBJ(ctx));
+
+  if (use_sandbox) {
+    sandbox++;
+  }
+  textlock++;
+  Arena arena = ARENA_EMPTY;
+  Object ret;
+  char *str = NULL;
+  if (nlua_call_named(callable, len, args, &arena, &ret)) {
+    if (ret.type == kObjectTypeString) {
+      str = xmemdupz(ret.data.string.data, ret.data.string.size);
+    } else if (ret.type == kObjectTypeInteger) {
+      char buf[NUMBUFLEN];
+      snprintf(buf, sizeof(buf), "%" PRId64, ret.data.integer);
+      str = xstrdup(buf);
+    } else {
+      str = xstrdup("");
+    }
+  }
+  arena_mem_free(arena_finish(&arena));
+  textlock--;
+  if (use_sandbox) {
+    sandbox--;
+  }
+  return str;
+}
+
 /// Build a string from the status line items in "fmt".
 /// Return length of string in screen cells.
 ///
@@ -1064,7 +1133,11 @@ int build_stl_str_hl(win_T *wp, CharBuf out, char *fmt, OptIndex opt_idx, int op
     };
     set_var(S_LEN("g:statusline_winid"), &tv, false);
 
-    usefmt = eval_to_string_safe(fmt + 2, use_sandbox, false);
+    size_t len;
+    const char *callable = stl_lua_callable(fmt + 2, &len);
+    usefmt = callable != NULL
+             ? stl_call_lua(callable, len, wp, curwin, stcp != NULL, use_sandbox)
+             : eval_to_string_safe(fmt + 2, use_sandbox, false);
     if (usefmt == NULL) {
       usefmt = fmt;
     }
@@ -1564,7 +1637,11 @@ int build_stl_str_hl(win_T *wp, CharBuf out, char *fmt, OptIndex opt_idx, int op
       }
 
       // Note: The result stored in `t` is unused.
-      str = eval_to_string_safe(out_p, use_sandbox, false);
+      size_t len;
+      const char *callable = stl_lua_callable(out_p, &len);
+      str = callable != NULL
+            ? stl_call_lua(callable, len, wp, save_curwin, stcp != NULL, use_sandbox)
+            : eval_to_string_safe(out_p, use_sandbox, false);
 
       curwin = save_curwin;
       curbuf = save_curbuf;

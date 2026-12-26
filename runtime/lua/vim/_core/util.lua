@@ -180,6 +180,45 @@ function M.remote_host()
   return (vim.o.laststatus == 3 or bottom_left) and vim.fn.hostname() or ''
 end
 
+--- Context passed to `v:lua` statusline items.
+--- @class vim._core.util.StlCtx
+--- @field winid integer Window being drawn.
+--- @field bufnr integer Buffer being drawn.
+--- @field actual_winid integer Current window.
+--- @field actual_bufnr integer Current buffer.
+
+--- Default 'statusline': a spinner while the buffer is 'busy'.
+--- @param ctx vim._core.util.StlCtx
+--- @return string
+function M.busy(ctx)
+  -- use non-breaking space to avoid fillchar
+  return vim.bo[ctx.bufnr].busy > 0 and '◐\226\128\175' or ''
+end
+
+--- Default 'statusline': progress messages, in the current window only.
+--- @param ctx vim._core.util.StlCtx
+--- @return string
+function M.progress_status(ctx)
+  return package.loaded['vim.ui'] and ctx.winid == ctx.actual_winid and vim.ui.progress_status()
+    or ''
+end
+
+--- Default 'statusline': diagnostic counts of the buffer.
+--- @param ctx vim._core.util.StlCtx
+--- @return string
+function M.diagnostic_status(ctx)
+  return package.loaded['vim.diagnostic']
+      and next(vim.diagnostic.count(ctx.bufnr))
+      and vim.diagnostic.status(ctx.bufnr) .. ' '
+    or ''
+end
+
+--- Default 'statusline': 'rulerformat' (evaluated as part of the statusline) when 'ruler' is set.
+--- @return string
+function M.ruler()
+  return vim.o.ruler and vim.o.rulerformat or ''
+end
+
 --- Compute a link to a target on a forge host
 --- @param repo string URL of repo, usually "https://<domain>/<user>/<name>"
 --- @param target string Identifier of a target, like commit hash or tag name

@@ -43,6 +43,25 @@ for _, model in ipairs(mousemodels) do
       ]=])
     end)
 
+    it('calls a v:lua function', function()
+      exec_lua(function()
+        _G.clicks = {}
+        _G.M = {
+          click = function(minwid, clicks, button, mods)
+            table.insert(_G.clicks, { minwid, clicks, button, mods })
+          end,
+        }
+      end)
+      api.nvim_set_option_value(
+        'statusline',
+        'Not clicky stuff %3@v:lua.M.click@Clicky stuff%T',
+        {}
+      )
+      api.nvim_input_mouse('left', 'press', '', 0, 6, 17)
+      api.nvim_input_mouse('right', 'press', 'S', 0, 6, 17)
+      eq({ { 3, 1, 'l', '    ' }, { 3, 1, 'r', 's   ' } }, exec_lua('return _G.clicks'))
+    end)
+
     it('works', function()
       api.nvim_set_option_value('statusline', 'Not clicky stuff %0@MyClickFunc@Clicky stuff%T', {})
       api.nvim_input_mouse('left', 'press', '', 0, 6, 16)
@@ -1230,11 +1249,11 @@ describe('default statusline', function()
       "%( %h%w%m%r%{ v:lua.require('vim._core.util').term_exitcode() }%)",
       '%= ',
       '%(%-10S %)',
-      "%{ &busy > 0 ? '◐\226\128\175' : '' }",
-      "%(%{ luaeval('(package.loaded[''vim.ui''] and vim.api.nvim_get_current_win() == tonumber(vim.g.actual_curwin or -1) and vim.ui.progress_status()) or '''' ')} %)",
-      "%{% luaeval('(package.loaded[''vim.diagnostic''] and next(vim.diagnostic.count(0)) and vim.diagnostic.status() .. '' '') or '''' ') %}",
+      "%{ v:lua.require('vim._core.util').busy() }",
+      "%(%{ v:lua.require('vim._core.util').progress_status() } %)",
+      "%{% v:lua.require('vim._core.util').diagnostic_status() %}",
       '%(%k %)',
-      "%{% &ruler ? &rulerformat : '' %}",
+      "%{% v:lua.require('vim._core.util').ruler() %}",
     })
 
     exec_lua("vim.o.statusline = ''")
@@ -1667,5 +1686,52 @@ describe("'statusline' in floatwin", function()
       {2:split-local                   }|
                                     |
     ]])
+  end)
+end)
+
+describe('statusline v:lua items', function()
+  before_each(clear)
+
+  it('call Lua directly with a context table', function()
+    local cur = api.nvim_get_current_win()
+    local cur_buf = api.nvim_get_current_buf()
+    command('new')
+    local other = api.nvim_get_current_win()
+    local other_buf = api.nvim_get_current_buf()
+    api.nvim_set_current_win(cur)
+    exec_lua(function()
+      _G.Item = function(ctx)
+        return ('%d %d %d %d'):format(ctx.winid, ctx.bufnr, ctx.actual_winid, ctx.actual_bufnr)
+      end
+      _G.M = {
+        num = function()
+          return 42
+        end,
+        lnum = function(ctx)
+          return ('%d/%d/%d'):format(ctx.lnum, ctx.relnum, ctx.virtnum)
+        end,
+      }
+    end)
+    local expected = ('%d %d %d %d'):format(other, other_buf, cur, cur_buf)
+    local function eval_stl(str, opts)
+      return api.nvim_eval_statusline(str, opts or { winid = other }).str
+    end
+    eq(expected, eval_stl('%{ v:lua.Item() }'))
+    eq(expected, eval_stl('%{%v:lua.Item()%}'))
+    eq(expected, eval_stl('%!v:lua.Item()'))
+    eq('42', eval_stl('%{v:lua.M.num()}'))
+    eq('', eval_stl("%{v:lua.require('vim._core.util').ruler()}"))
+    api.nvim_buf_set_lines(0, 0, -1, false, { 'a', 'b', 'c' })
+    eq('2/1/0', eval_stl('%{v:lua.M.lnum()}', { winid = cur, use_statuscol_lnum = 2 }))
+  end)
+
+  it('report Lua errors', function()
+    Screen.new(40, 6)
+    command('set laststatus=2')
+    exec_lua(function()
+      vim.o.statusline = '%{v:lua.NoSuchFunction()}'
+    end)
+    n.poke_eventloop()
+    t.matches('E5108: Lua: attempt to call a nil value', n.exec_capture('messages'))
   end)
 end)

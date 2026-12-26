@@ -1712,6 +1712,72 @@ Object nlua_call_module(const char *module, const char *func, Array args, LuaRet
   return nlua_call_pop_retval(lstate, mode, arena, top, NULL);
 }
 
+/// Calls the Lua function that expression "callable" evaluates to, such as `f`, `M.f` or
+/// `require('m').f` (the part of a `v:lua.` item after "v:lua."), with "args". The compiled
+/// expression is cached per string.
+///
+/// Errors are shown like for `:lua` (E5108).
+///
+/// @param arena  Allocates "*ret".
+/// @param[out] ret  The return value, NIL if the function returned nothing.
+/// @return false on error (also in the sandbox).
+bool nlua_call_named(const char *callable, size_t len, Array args, Arena *arena, Object *ret)
+{
+  *ret = NIL;
+  if (check_secure()) {
+    return false;
+  }
+
+  lua_State *const lstate = global_lstate;
+  int top = lua_gettop(lstate);
+
+  // registry["nvim.named_callables"][callable] = compiled "return <callable>"
+  lua_getfield(lstate, LUA_REGISTRYINDEX, "nvim.named_callables");
+  if (lua_isnil(lstate, -1)) {
+    lua_pop(lstate, 1);
+    lua_newtable(lstate);
+    lua_pushvalue(lstate, -1);
+    lua_setfield(lstate, LUA_REGISTRYINDEX, "nvim.named_callables");
+  }
+  lua_pushlstring(lstate, callable, len);
+  lua_rawget(lstate, -2);
+  if (lua_isnil(lstate, -1)) {
+    lua_pop(lstate, 1);
+    char *chunk = xmalloc(len + 8);
+    memcpy(chunk, "return ", 7);
+    memcpy(chunk + 7, callable, len);
+    chunk[len + 7] = NUL;
+    int failed = luaL_loadbuffer(lstate, chunk, len + 7, chunk);
+    xfree(chunk);
+    if (failed) {
+      nlua_error(lstate, _("E5107: Lua: %.*s"));
+      lua_settop(lstate, top);
+      return false;
+    }
+    lua_pushlstring(lstate, callable, len);
+    lua_pushvalue(lstate, -2);
+    lua_rawset(lstate, -4);
+  }
+  lua_remove(lstate, -2);  // the cache table
+
+  // Evaluate the expression, then call its value.
+  if (nlua_pcall(lstate, 0, 1)) {
+    nlua_error(lstate, _("E5108: Lua: %.*s"));
+    lua_settop(lstate, top);
+    return false;
+  }
+  for (size_t i = 0; i < args.size; i++) {
+    nlua_push_Object(lstate, &args.items[i], 0);
+  }
+  if (nlua_pcall(lstate, (int)args.size, 1)) {
+    nlua_error(lstate, _("E5108: Lua: %.*s"));
+    lua_settop(lstate, top);
+    return false;
+  }
+  *ret = nlua_call_pop_retval(lstate, kRetObject, arena, top, NULL);
+  return true;
+}
+
 /// Calls Lua to implement an excmd. Passes `eap` + `cmdmod` to Lua as a dict arg, which is arranged
 /// to match the Lua type `vim.api.keyset.create_user_command.command_args`.
 ///

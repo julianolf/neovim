@@ -7004,6 +7004,23 @@ vim.wo.stc = vim.wo.statuscolumn
 --- real current buffer and "g:actual_curwin" to the `window-ID` of the
 --- real current window.  These values are strings.
 ---
+--- 							*stl-v:lua*
+--- An item that is a Lua function call without arguments, `v:lua.{f}()`
+--- where {f} is a Lua expression such as `M.f` or `require('m').f`, calls
+--- the Lua function directly (in %{}, %{%...%} and %!).  The function
+--- gets a table with the window and buffer being drawn ("winid", "bufnr")
+--- and the real current ones ("actual_winid", "actual_bufnr"); for
+--- 'statuscolumn' also "lnum", "relnum" and "virtnum".  A number result
+--- is used as text.  Example:
+---
+--- ```lua
+--- 	function _G.MyMode(ctx)
+--- 	  return ctx.winid == ctx.actual_winid and vim.api.nvim_get_mode().mode or ''
+--- 	end
+--- 	vim.o.statusline = '%f %{v:lua.MyMode()}'
+--- ```
+--- A `%@v:lua.{f}@` click label calls the Lua function directly as well.
+---
 --- The 'statusline' option will be evaluated in the `sandbox` if set from
 --- a modeline, see `sandbox-option`.
 --- This option cannot be set in a modeline when 'modelineexpr' is off.
@@ -7084,7 +7101,7 @@ vim.wo.stc = vim.wo.statuscolumn
 ---
 ---
 --- @type string
-vim.o.statusline = "%(%#(%#StatusLineRemote# @%.30(%{ v:lua.require('vim._core.util').remote_host() }%<%) %#) %)%<%f%( %h%w%m%r%{ v:lua.require('vim._core.util').term_exitcode() }%)%= %(%-10S %)%{ &busy > 0 ? '◐ ' : '' }%(%{ luaeval('(package.loaded[''vim.ui''] and vim.api.nvim_get_current_win() == tonumber(vim.g.actual_curwin or -1) and vim.ui.progress_status()) or '''' ')} %)%{% luaeval('(package.loaded[''vim.diagnostic''] and next(vim.diagnostic.count(0)) and vim.diagnostic.status() .. '' '') or '''' ') %}%(%k %)%{% &ruler ? &rulerformat : '' %}"
+vim.o.statusline = "%(%#(%#StatusLineRemote# @%.30(%{ v:lua.require('vim._core.util').remote_host() }%<%) %#) %)%<%f%( %h%w%m%r%{ v:lua.require('vim._core.util').term_exitcode() }%)%= %(%-10S %)%{ v:lua.require('vim._core.util').busy() }%(%{ v:lua.require('vim._core.util').progress_status() } %)%{% v:lua.require('vim._core.util').diagnostic_status() %}%(%k %)%{% v:lua.require('vim._core.util').ruler() %}"
 vim.o.stl = vim.o.statusline
 vim.wo.statusline = vim.o.statusline
 vim.wo.stl = vim.wo.statusline

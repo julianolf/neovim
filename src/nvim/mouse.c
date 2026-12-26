@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "nvim/api/private/converter.h"
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
@@ -26,6 +29,7 @@
 #include "nvim/input_cmdatom.h"
 #include "nvim/insert.h"
 #include "nvim/keycodes.h"
+#include "nvim/lua/executor.h"
 #include "nvim/macros_defs.h"
 #include "nvim/mark_defs.h"
 #include "nvim/mbyte.h"
@@ -167,61 +171,52 @@ static bool got_click = false;  // got a click some time back
 /// "which_button".
 static void call_click_def_func(StlClickDefinition *click_defs, int col, int which_button)
 {
-  typval_T argv[] = {
-    {
-      .v_lock = VAR_FIXED,
-      .v_type = VAR_NUMBER,
-      .vval = {
-        .v_number = (varnumber_T)click_defs[col].tabnr
-      },
-    },
-    {
-      .v_lock = VAR_FIXED,
-      .v_type = VAR_NUMBER,
-      .vval = {
-        .v_number = ((mod_mask & MOD_MASK_MULTI_CLICK) == MOD_MASK_4CLICK
-                     ? 4
-                     : ((mod_mask & MOD_MASK_MULTI_CLICK) == MOD_MASK_3CLICK
-                        ? 3
-                        : ((mod_mask & MOD_MASK_MULTI_CLICK) == MOD_MASK_2CLICK
-                           ? 2
-                           : 1)))
-      },
-    },
-    {
-      .v_lock = VAR_FIXED,
-      .v_type = VAR_STRING,
-      .vval = {
-        .v_string = (which_button == MOUSE_LEFT
-                     ? "l"
-                     : (which_button == MOUSE_RIGHT
-                        ? "r"
-                        : (which_button == MOUSE_MIDDLE
-                           ? "m"
-                           : (which_button == MOUSE_X1
-                              ? "x1"
-                              : (which_button == MOUSE_X2
-                                 ? "x2"
-                                 : "?")))))
-      },
-    },
-    {
-      .v_lock = VAR_FIXED,
-      .v_type = VAR_STRING,
-      .vval = {
-        .v_string = (char[]) {
-          (char)(mod_mask & MOD_MASK_SHIFT ? 's' : ' '),
-          (char)(mod_mask & MOD_MASK_CTRL ? 'c' : ' '),
-          (char)(mod_mask & MOD_MASK_ALT ? 'a' : ' '),
-          (char)(mod_mask & MOD_MASK_META ? 'm' : ' '),
-          NUL
-        }
-      },
-    }
+  int clicks = (mod_mask & MOD_MASK_MULTI_CLICK) == MOD_MASK_4CLICK
+               ? 4
+               : ((mod_mask & MOD_MASK_MULTI_CLICK) == MOD_MASK_3CLICK
+                  ? 3
+                  : ((mod_mask & MOD_MASK_MULTI_CLICK) == MOD_MASK_2CLICK ? 2 : 1));
+  const char *button = which_button == MOUSE_LEFT
+                       ? "l"
+                       : (which_button == MOUSE_RIGHT
+                          ? "r"
+                          : (which_button == MOUSE_MIDDLE
+                             ? "m"
+                             : (which_button == MOUSE_X1
+                                ? "x1"
+                                : (which_button == MOUSE_X2 ? "x2" : "?"))));
+  char mods[] = {
+    (char)(mod_mask & MOD_MASK_SHIFT ? 's' : ' '),
+    (char)(mod_mask & MOD_MASK_CTRL ? 'c' : ' '),
+    (char)(mod_mask & MOD_MASK_ALT ? 'a' : ' '),
+    (char)(mod_mask & MOD_MASK_META ? 'm' : ' '),
+    NUL
   };
-  typval_T rettv;
-  call_vim_function(click_defs[col].func, ARRAY_SIZE(argv), argv, &rettv);
-  tv_clear(&rettv);
+  MAXSIZE_TEMP_ARRAY(args, 4);
+  ADD_C(args, INTEGER_OBJ(click_defs[col].tabnr));
+  ADD_C(args, INTEGER_OBJ(clicks));
+  ADD_C(args, CSTR_AS_OBJ(button));
+  ADD_C(args, CSTR_AS_OBJ(mods));
+
+  const char *func = click_defs[col].func;
+  if (strncmp(func, "v:lua.", 6) == 0) {
+    // A Lua function: call it directly.
+    Arena arena = ARENA_EMPTY;
+    Object ret;
+    nlua_call_named(func + 6, strlen(func + 6), args, &arena, &ret);
+    arena_mem_free(arena_finish(&arena));
+  } else {
+    typval_T argv[4];
+    for (size_t i = 0; i < args.size; i++) {
+      object_to_vim(args.items[i], &argv[i], NULL);
+    }
+    typval_T rettv;
+    call_vim_function(func, (int)args.size, argv, &rettv);
+    tv_clear(&rettv);
+    for (size_t i = 0; i < args.size; i++) {
+      tv_clear(&argv[i]);
+    }
+  }
   // Make sure next click does not register as drag when callback absorbs the release event.
   got_click = false;
 }
