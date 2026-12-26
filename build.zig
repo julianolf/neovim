@@ -304,51 +304,17 @@ pub fn build(b: *std.Build) !void {
         "version-string",
         "Override Neovim version string. Default is to find out with git.",
     );
-    const version_medium = if (opt_version_string) |version_string| version_string else v: {
-        var code: u8 = undefined;
-        const version_string = b.fmt("v{d}.{d}.{d}", .{
-            version.major,
-            version.minor,
-            version.patch,
-        });
-        const git_describe_untrimmed = b.runAllowFail(&[_][]const u8{
-            "git",
-            "-C", try b.root.toString(b.graph.arena), // affects the --git-dir argument
-            "--git-dir", ".git", // affected by the -C argument
-            "describe", "--dirty", "--match", "v*.*.*", //
-        }, &code, .ignore) catch {
-            break :v version_string;
-        };
-        const git_describe = std.mem.trim(u8, git_describe_untrimmed, " \n\r");
-
-        const num_parts = std.mem.count(u8, git_describe, "-") + 1;
-        if (num_parts < 3) {
-            break :v version_string; // achtung: unrecognized format
-        }
-
-        var it = std.mem.splitScalar(u8, git_describe, '-');
-        const tagged_ancestor = it.first();
-        _ = tagged_ancestor;
-        const commit_height = it.next().?;
-        const commit_id = it.next().?;
-        const maybe_dirty = it.next();
-
-        // Check that the commit hash is prefixed with a 'g' (a Git convention).
-        if (commit_id.len < 1 or commit_id[0] != 'g') {
-            std.debug.print("Unexpected `git describe` output: {s}\n", .{git_describe});
-            break :v version_string;
-        }
-
-        const dirty_tag = if (maybe_dirty) |dirty| b.fmt("-{s}", .{dirty}) else "";
-
-        break :v b.fmt("{s}-dev-{s}+{s}{s}", .{ version_string, commit_height, commit_id, dirty_tag });
+    // Generated on every build (not when configuring), so the version follows commits.
+    const versiondef_git = versiondef: {
+        const gen_step = b.addRunArtifact(nlua0);
+        gen_step.has_side_effects = true;
+        gen_step.addFileArg(b.path("src/gen/gen_versiondef.lua"));
+        const header = gen_step.addOutputFileArg("versiondef_git.h");
+        gen_step.addArg(try b.root.toString(b.graph.arena));
+        gen_step.addArg(b.fmt("v{d}.{d}.{d}", .{ version.major, version.minor, version.patch }));
+        gen_step.addArg(opt_version_string orelse "");
+        break :versiondef gen_config.addCopyFile(header, "auto/versiondef_git.h");
     };
-
-    const versiondef_git = gen_config.add("auto/versiondef_git.h", b.fmt(
-        \\#define NVIM_VERSION_MEDIUM "{s}"
-        \\#define NVIM_VERSION_BUILD "zig"
-        \\
-    , .{version_medium}));
 
     // TODO(zig): using getEmittedIncludeTree() is ugly af. we want unittests
     // to reuse the std.build.Module include_path thing
@@ -567,8 +533,13 @@ pub fn build(b: *std.Build) !void {
     nvim_dev.dependOn(&test_runtime_install.step);
 
     // run from dev environment
-    const run_cmd = b.addRunArtifact(nvim_exe);
-    run_cmd.setEnvironmentVariable("VIMRUNTIME", try (try b.root.join(b.graph.arena, "runtime")).toString(b.graph.arena));
+    // `env` rather than setEnvironmentVariable(), which freezes the environment at configure
+    // time: variables like NVIM_APPNAME given to `zig build run_dev` would not reach nvim.
+    const run_cmd = b.addSystemCommand(&.{
+        "env",
+        b.fmt("VIMRUNTIME={s}", .{try (try b.root.join(b.graph.arena, "runtime")).toString(b.graph.arena)}),
+    });
+    run_cmd.addArtifactArg(nvim_exe);
     run_cmd.step.dependOn(nvim_dev);
 
     // a little hacky. something like "nvim --rtp {foo}" would be useful..
