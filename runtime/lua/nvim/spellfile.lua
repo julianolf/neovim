@@ -121,8 +121,7 @@ local function ensure_target_dir()
     return dirs[1]
   end
 
-  -- vim.fs.relpath does not prepend '~/' while fnamemodify does
-  dir = vim.fn.fnamemodify(dir, ':~')
+  dir = vim.fs._tilde(dir)
   error(('cannot find a writable spell/ dir in runtimepath, and %s is not usable'):format(dir))
 end
 

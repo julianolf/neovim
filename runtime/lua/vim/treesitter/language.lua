@@ -179,7 +179,7 @@ function M._complete()
   local parsers = api.nvim_get_runtime_file('parser/*', true)
   local parser_names_set = {} ---@type table<string, boolean>
   for _, parser in ipairs(parsers) do
-    local parser_name = vim.fn.fnamemodify(parser, ':t:r')
+    local parser_name = (vim.fs.basename(parser):gsub('(.)%.[^.]*$', '%1'))
     parser_names_set[parser_name] = true
   end
   return vim.tbl_keys(parser_names_set)

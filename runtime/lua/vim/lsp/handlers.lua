@@ -315,7 +315,9 @@ RCS['textDocument/documentSymbol'] = response_to_list(
   util.symbols_to_items,
   'document symbols',
   function(ctx)
-    local fname = vim.fn.fnamemodify(vim.uri.to_fname(ctx.params.textDocument.uri), ':.')
+    local fname = vim.uri.to_fname(ctx.params.textDocument.uri)
+    local rel = vim.fs.relpath(assert(vim.uv.cwd()), fname)
+    fname = rel ~= nil and rel ~= '.' and rel or fname
     return string.format('Symbols in %s', fname)
   end
 )

@@ -764,7 +764,7 @@ function M.connect(uri_str, chan)
   if config then
     local copy = ('- Overwrites ~/.config/%s/ with your local %s/'):format(
       autoinstall.appname,
-      vim.fn.fnamemodify(config, ':~')
+      vim.fs._tilde(config)
     )
     table.insert(lines, copy)
   end

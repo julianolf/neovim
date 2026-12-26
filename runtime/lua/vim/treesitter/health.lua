@@ -25,7 +25,7 @@ function M.check()
   local sorted_parsers = {} ---@type ParserEntry[]
 
   for i, parser in ipairs(parsers) do
-    local parsername = vim.fn.fnamemodify(parser, ':t:r')
+    local parsername = (vim.fs.basename(parser):gsub('(.)%.[^.]*$', '%1'))
     table.insert(sorted_parsers, { name = parsername, path = parser, index = i })
   end
 

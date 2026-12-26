@@ -340,7 +340,7 @@ local path2name = function(path)
     return path
   else
     -- Vim: transform "../autoload/health/provider.vim" into "provider"
-    return vim.fn.fnamemodify(path, ':t:r')
+    return (vim.fs.basename(path):gsub('(.)%.[^.]*$', '%1'))
   end
 end
 

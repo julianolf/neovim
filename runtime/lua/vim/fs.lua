@@ -92,7 +92,18 @@ function M.dirname(file)
   end
   vim.validate('file', file, 'string')
   --- @cast file string
-  return vim.fn.fnamemodify(file, ':h')
+  if file == '' then
+    return '.'
+  end
+  local head = file:sub(1, #file - #M.basename(file))
+  local dir = head:gsub('/+$', '')
+  if dir ~= '' then
+    return dir
+  elseif head == '' then
+    return '.'
+  end
+  -- The root: POSIX keeps a leading "//" (implementation-defined), more slashes are "/".
+  return #head == 2 and '//' or '/'
 end
 
 --- Gets the basename of the given path (not expanded/resolved).
@@ -107,7 +118,7 @@ function M.basename(file)
   end
   vim.validate('file', file, 'string')
   --- @cast file string
-  return vim.fn.fnamemodify(file, ':t')
+  return (file:match('[^/]*$'))
 end
 
 --- Concatenates partial paths (one absolute or relative path followed by zero or more relative
@@ -187,9 +198,7 @@ function M.slug(path, opts)
     -- Replace scheme prefix with "=uri-{scheme}-"
     s = '=uri-' .. uri_scheme .. '-' .. s:sub(#uri_scheme + 3) -- `+ 3` skips`:/`
   elseif vim.startswith(s, '/') then
-    -- Replace $HOME with `~`
-    -- `fnamemodify` resolves relative paths against CWD, so only call it on absolute paths
-    s = vim.fn.fnamemodify(s, ':~')
+    s = M._tilde(s)
   end
 
   -- Sanitize unsafe chars and trim trailing "-" and "."
@@ -1112,8 +1121,7 @@ end
 
 --- Return the file's last extension, if any.
 ---
---- Similar to |fnamemodify()| with the |::e| modifier. The extension does not include a leading
---- period.
+--- The extension does not include a leading period.
 ---
 --- Examples:
 ---
@@ -1130,7 +1138,22 @@ end
 function M.ext(file, opts)
   vim.validate('file', file, 'string')
   vim.validate('opts', opts, 'table', true)
-  return vim.fn.fnamemodify(file, ':e')
+  return M.basename(file):match('.%.([^.]*)$') or ''
+end
+
+--- Replaces the home directory at the start of an absolute path with "~".
+--- @param path string
+--- @return string
+function M._tilde(path)
+  local home = uv.os_homedir()
+  if not home or home == '' then
+    return path
+  elseif path == home then
+    return '~'
+  elseif vim.startswith(path, home .. '/') then
+    return '~' .. path:sub(#home + 1)
+  end
+  return path
 end
 
 return M

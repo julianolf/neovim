@@ -2781,8 +2781,7 @@ vim.fs.dirname({file})                                      *vim.fs.dirname()*
 vim.fs.ext({file}, {opts})                                      *vim.fs.ext()*
     Return the file's last extension, if any.
 
-    Similar to |fnamemodify()| with the |::e| modifier. The extension does not
-    include a leading period.
+    The extension does not include a leading period.
 
     Examples: >lua
         vim.fs.ext('archive.tar.gz') -- 'gz'
