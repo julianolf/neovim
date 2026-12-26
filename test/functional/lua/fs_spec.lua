@@ -5,6 +5,8 @@ local describe, it, before_each, after_each, setup, finally =
   t.describe, t.it, t.before_each, t.after_each, t.setup, t.finally
 local clear = n.clear
 local exec_lua = n.exec_lua
+local matches = t.matches
+local pcall_err = t.pcall_err
 local eq = t.eq
 local eq_paths = t.eq_paths
 local mkdir_p = n.mkdir_p
@@ -1013,6 +1015,66 @@ describe('vim.fs', function()
       assert_rm_symlinked_dir({ force = true })
       assert_rm_symlinked_dir({ recursive = true })
       assert_rm_symlinked_dir({ recursive = true, force = true })
+    end)
+  end)
+
+  describe('mkdir()', function()
+    after_each(function()
+      n.rmdir('Xtest_fs-mkdir')
+    end)
+
+    it('creates a directory, with parents when asked', function()
+      exec_lua(function()
+        vim.fs.mkdir('Xtest_fs-mkdir')
+        vim.fs.mkdir('Xtest_fs-mkdir/a/b/c/', { parents = true })
+        -- Existing directories are fine with parents.
+        vim.fs.mkdir('Xtest_fs-mkdir/a', { parents = true })
+      end)
+      eq('directory', vim.uv.fs_stat('Xtest_fs-mkdir/a/b/c').type)
+    end)
+
+    it('fails for an existing directory, or a missing parent', function()
+      exec_lua(function()
+        vim.fs.mkdir('Xtest_fs-mkdir')
+      end)
+      matches('vim.fs.mkdir: EEXIST', pcall_err(exec_lua, "vim.fs.mkdir('Xtest_fs-mkdir')"))
+      matches('vim.fs.mkdir: ENOENT', pcall_err(exec_lua, "vim.fs.mkdir('Xtest_fs-mkdir/x/y')"))
+    end)
+
+    it('uses the mode', function()
+      exec_lua(function()
+        vim.fs.mkdir('Xtest_fs-mkdir', { mode = tonumber('700', 8) })
+      end)
+      eq(tonumber('700', 8), bit.band(vim.uv.fs_stat('Xtest_fs-mkdir').mode, tonumber('777', 8)))
+    end)
+  end)
+
+  describe('read()', function()
+    after_each(function()
+      os.remove('Xtest_fs-read')
+    end)
+
+    it('reads the whole file, as bytes', function()
+      t.write_file('Xtest_fs-read', 'a\0b\r\nc\n')
+      eq('a\0b\r\nc\n', exec_lua("return vim.fs.read('Xtest_fs-read')"))
+    end)
+
+    it('fails for a directory', function()
+      t.mkdir('Xtest_fs-read')
+      finally(function()
+        vim.uv.fs_rmdir('Xtest_fs-read')
+      end)
+      matches(
+        'vim.fs.read: Xtest_fs%-read: .*',
+        pcall_err(exec_lua, "return vim.fs.read('Xtest_fs-read')")
+      )
+    end)
+
+    it('fails for a missing file', function()
+      matches(
+        'vim.fs.read: .*No such file',
+        pcall_err(exec_lua, "return vim.fs.read('Xtest_fs-read')")
+      )
     end)
   end)
 

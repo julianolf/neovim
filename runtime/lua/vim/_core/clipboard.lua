@@ -146,7 +146,7 @@ local tools = {
     return 'win32yank'
   end,
   tmux = function()
-    local v = vim.version.parse(vim.fn.system({ 'tmux', '-V' }))
+    local v = vim.version.parse(vim.system({ 'tmux', '-V' }, { text = true }):wait().stdout or '')
     if v and not vim.version.lt(v, { 3, 2, 0 }) then
       copy['+'] = { 'tmux', 'load-buffer', '-w', '-' }
     else

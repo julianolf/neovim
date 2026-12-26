@@ -106,7 +106,9 @@ end
 ---@return string
 local function ensure_target_dir()
   local dir = vim.fs.abspath(vim.fs.joinpath(vim.fn.stdpath('data'), 'site/spell'))
-  if (vim.uv.fs_stat(dir) or {}).type ~= 'directory' and pcall(vim.fn.mkdir, dir, 'p') then
+  if
+    (vim.uv.fs_stat(dir) or {}).type ~= 'directory' and pcall(vim.fs.mkdir, dir, { parents = true })
+  then
     notify('Created ' .. dir)
   end
   if can_use_dir(dir) then

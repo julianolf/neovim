@@ -183,7 +183,7 @@ local function check_lockfile()
   health.start('vim.pack: lockfile')
 
   local path = get_lockfile_path()
-  local can_read, text = pcall(vim.fn.readblob, path)
+  local can_read, text = pcall(vim.fs.read, path)
   if not can_read then
     health.error('Could not read lockfile. Delete it and restart Nvim.')
     return

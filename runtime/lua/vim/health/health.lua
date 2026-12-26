@@ -157,7 +157,7 @@ local function check_config()
   end
 
   local writeable = true
-  local shadaopt = vim.fn.split(vim.o.shada, ',')
+  local shadaopt = vim.split(vim.o.shada, ',', { trimempty = true })
   local shadafile = (
     vim.o.shada == '' and vim.o.shada
     or vim.fn.substitute(vim.fn.matchstr(shadaopt[#shadaopt], '^n.\\+'), '^n', '', '')
@@ -232,9 +232,8 @@ end
 ---@param path string
 ---@return integer?
 local function read_int(path)
-  local ok, lines = pcall(vim.fn.readfile, path, '', 1)
-  local v = ok and lines[1] and tonumber(lines[1])
-  return v or nil
+  local ok, data = pcall(vim.fs.read, path)
+  return ok and tonumber(data:match('^[^\n]*')) --[[@as integer?]] or nil
 end
 
 -- Note: this is part of check_performance().
@@ -308,7 +307,7 @@ local function check_performance()
   local elapsed_time = vim.uv.hrtime() - start_time
   if elapsed_time > slow_cmd_time then
     health.warn(
-      'Slow shell invocation (took ' .. vim.fn.printf('%.2f', elapsed_time / 1e9) .. ' seconds).'
+      'Slow shell invocation (took ' .. ('%.2f'):format(elapsed_time / 1e9) .. ' seconds).'
     )
   end
 
@@ -327,14 +326,14 @@ local function check_tmux()
   local get_tmux_option = function(option)
     local cmd = { 'tmux', 'show-option', '-qvg', option } -- try global scope
     local ok, out = system(cmd)
-    local val = vim.fn.substitute(out, [[\v(\s|\r|\n)]], '', 'g')
+    local val = out:gsub('%s', '')
     if not ok then
       health.error(('command failed: %s\n%s'):format(vim.inspect(cmd), out))
       return 'error'
     elseif val == '' then
       cmd = { 'tmux', 'show-option', '-qvgs', option } -- try session scope
       ok, out = system(cmd)
-      val = vim.fn.substitute(out, [[\v(\s|\r|\n)]], '', 'g')
+      val = out:gsub('%s', '')
       if not ok then
         health.error(('command failed: %s\n%s'):format(vim.inspect(cmd), out))
         return 'error'
@@ -383,11 +382,11 @@ local function check_tmux()
   health.info('$TERM: ' .. vim.env.TERM)
   local cmd = { 'tmux', 'show-option', '-qvg', 'default-terminal' }
   local ok, out = system(cmd)
-  local tmux_default_term = vim.fn.substitute(out, [[\v(\s|\r|\n)]], '', 'g')
+  local tmux_default_term = out:gsub('%s', '')
   if tmux_default_term == '' then
     cmd = { 'tmux', 'show-option', '-qvgs', 'default-terminal' }
     ok, out = system(cmd)
-    tmux_default_term = vim.fn.substitute(out, [[\v(\s|\r|\n)]], '', 'g')
+    tmux_default_term = out:gsub('%s', '')
   end
 
   if not ok then
@@ -412,8 +411,8 @@ local function check_tmux()
 
   -- check for RGB capabilities
   local _, info = system({ 'tmux', 'show-messages', '-T' })
-  local has_setrgbb = vim.fn.stridx(info, ' setrgbb: (string)') ~= -1
-  local has_setrgbf = vim.fn.stridx(info, ' setrgbf: (string)') ~= -1
+  local has_setrgbb = info:find(' setrgbb: (string)', 1, true) ~= nil
+  local has_setrgbf = info:find(' setrgbf: (string)', 1, true) ~= nil
   if not has_setrgbb or not has_setrgbf then
     health.warn(
       "True color support could not be detected. |'termguicolors'| won't work properly.",
@@ -456,16 +455,14 @@ local function check_infocmp()
     health.error(('command failed: %s\n%s'):format(vim.inspect(cmd), out))
   else
     health.info(
-      vim.fn.printf(
-        'key_backspace (kbs) terminfo entry: `%s`',
-        (kbs_entry == '' and '? (not found)' or kbs_entry)
+      ('key_backspace (kbs) terminfo entry: `%s`'):format(
+        kbs_entry == '' and '? (not found)' or kbs_entry
       )
     )
 
     health.info(
-      vim.fn.printf(
-        'key_dc (kdch1) terminfo entry: `%s`',
-        (kdch1_entry == '' and '? (not found)' or kdch1_entry)
+      ('key_dc (kdch1) terminfo entry: `%s`'):format(
+        kdch1_entry == '' and '? (not found)' or kdch1_entry
       )
     )
   end

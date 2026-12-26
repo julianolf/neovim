@@ -202,7 +202,7 @@ function vim._os_proc_info(pid)
   if r.code == 1 and vim.trim(name) == '' then
     return {} -- Process not found.
   elseif r.code ~= 0 then
-    error('command failed: ' .. vim.fn.string(cmd))
+    error('command failed: ' .. vim.inspect(cmd))
   end
   local ppid_string = assert(vim.system({ 'ps', '-p', tostring(pid), '-o', 'ppid=' }):wait().stdout)
   -- Remove trailing whitespace.
@@ -228,7 +228,7 @@ function vim._os_proc_children(ppid)
   if r.code == 1 and vim.trim(stdout) == '' then
     return {} -- Process not found.
   elseif r.code ~= 0 then
-    error('command failed: ' .. vim.fn.string(cmd))
+    error('command failed: ' .. vim.inspect(cmd))
   end
   local children = {} --- @type integer[]
   for s in stdout:gmatch('%S+') do

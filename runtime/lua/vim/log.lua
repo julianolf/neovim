@@ -153,7 +153,7 @@ function M.new(opts)
     -- TODO: Ideally, directory creation should be delayed until open_file(), right before
     -- opening the log file, but open() can be called from libuv callbacks,
     -- where using fn.mkdir() is not allowed.
-    vim.fn.mkdir(log_dir, 'p')
+    vim.fs.mkdir(log_dir, { parents = true })
   end
 
   local log = setmetatable({

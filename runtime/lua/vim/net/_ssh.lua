@@ -307,7 +307,7 @@ end
 ---@param state? table See parse_ssh_config().
 ---@return vim.net.SshHost[] The host configurations in the file.
 function M.parse_config(filename, state)
-  local text = vim.fn.readblob(filename)
+  local text = vim.fs.read(filename)
   return M.parse_ssh_config(text, state)
 end
 
@@ -369,7 +369,7 @@ end
 local function get_ssh_cmd(ssh_uri, opts)
   opts = opts or {}
   local mux_dir = vim.fs.joinpath(vim.fn.stdpath('cache') --[[@as string]], 'ssh')
-  vim.fn.mkdir(mux_dir, 'p')
+  vim.fs.mkdir(mux_dir, { parents = true })
   -- `%C` is SSH's hash of (local hostname, remote host, port, user): 40 chars, unlike `%h_%p_%r`.
   -- The ssh master listens at it plus a 17-char temp suffix, which must fit `sock_maxlen`. Else
   -- (e.g. a long stdpath("cache")) no multiplexing: slower, but works.
@@ -443,7 +443,7 @@ local function run_script(uri, args, opts, on_exit)
     assert(arg:match('^[%w%-%._/:]+$'), ('not a plain word: %s'):format(arg))
   end
   local script =
-    vim.fn.readblob(vim.fs.joinpath(assert(vim.env.VIMRUNTIME), 'scripts', 'remote_ssh.sh'))
+    vim.fs.read(vim.fs.joinpath(assert(vim.env.VIMRUNTIME), 'scripts', 'remote_ssh.sh'))
   local remote_cmd = vim.list_extend({ 'sh', '-s', '--' }, args)
   local ssh_cmd = get_ssh_cmd(uri, { ssh_args = opts.ssh_args, remote_cmd = remote_cmd })
   log().debug('run_script: running', ssh_cmd)

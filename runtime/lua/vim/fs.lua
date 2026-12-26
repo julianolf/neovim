@@ -21,16 +21,6 @@
 --- end
 --- ```
 ---
---- [vim.fs.read()]()
----
---- You can use |readblob()| to get a file's contents without explicitly opening/closing it.
---- Or use |io.lines()| to iterate lines in a text file.
----
---- Example:
---- ```lua
---- vim.print(vim.fn.readblob('.git/config'))
---- ```
----
 --- [vim.fs.write()]()
 ---
 --- You can use |writefile()| to write a file without explicitly opening/closing it.
@@ -919,6 +909,36 @@ end
 --- (default: `493`)
 --- @field mode? integer
 
+--- Reads the whole contents of a file. Use |io.lines()| to iterate the lines of a text file.
+---
+--- Example:
+--- ```lua
+--- vim.print(vim.fs.read('.git/config'))
+--- ```
+---
+---@since 15
+---@param path string Path to read (not expanded/resolved).
+---@return string contents
+function M.read(path)
+  vim.validate('path', path, 'string')
+  local f, err = io.open(path, 'rb')
+  if not f then
+    error(('vim.fs.read: %s'):format(err), 2)
+  end
+  local data, read_err = f:read('*a')
+  f:close()
+  if not data then
+    error(('vim.fs.read: %s: %s'):format(path, read_err), 2)
+  end
+  return data
+end
+
+--- @param path string
+--- @return boolean
+function M._isdir(path)
+  return (uv.fs_stat(path) or {}).type == 'directory'
+end
+
 --- Creates a directory.
 ---
 ---@since 15
@@ -931,7 +951,24 @@ function M.mkdir(path, opts)
   vim.validate('parents', opts.parents, 'boolean', true)
   vim.validate('mode', opts.mode, 'number', true)
 
-  vim.fn.mkdir(path, opts.parents and 'p' or '', tostring(opts.mode or 493))
+  local mode = opts.mode or 493
+  -- Without trailing slashes, so dirname() gives the parent.
+  path = path:gsub('(.)/+$', '%1')
+
+  if opts.parents then
+    if M._isdir(path) then
+      return
+    end
+    local parent = M.dirname(path)
+    if parent ~= path and parent ~= '.' then
+      M.mkdir(parent, { parents = true, mode = mode })
+    end
+  end
+
+  local ok, err, name = uv.fs_mkdir(path, mode)
+  if not ok and not (opts.parents and name == 'EEXIST' and M._isdir(path)) then
+    error(('vim.fs.mkdir: %s'):format(err), 2)
+  end
 end
 
 --- @param path string Path to remove

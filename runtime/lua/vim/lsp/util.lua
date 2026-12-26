@@ -529,14 +529,14 @@ function M.rename(old_fname, new_fname, opts)
   end
 
   local newdir = vim.fs.dirname(new_fname)
-  vim.fn.mkdir(newdir, 'p')
+  vim.fs.mkdir(newdir, { parents = true })
 
   assert(os.rename(old_fname_full, new_fname))
 
   local old_undofile = vim.fn.undofile(old_fname_full)
   if uv.fs_stat(old_undofile) ~= nil then
     local new_undofile = vim.fn.undofile(new_fname)
-    vim.fn.mkdir(vim.fs.dirname(new_undofile), 'p')
+    vim.fs.mkdir(vim.fs.dirname(new_undofile), { parents = true })
     os.rename(old_undofile, new_undofile)
   end
 
@@ -559,7 +559,7 @@ local function create_file(change)
   -- from spec: Overwrite wins over `ignoreIfExists`
   local fname = vim.uri.to_fname(change.uri)
   if not opts.ignoreIfExists or opts.overwrite then
-    vim.fn.mkdir(vim.fs.dirname(fname), 'p')
+    vim.fs.mkdir(vim.fs.dirname(fname), { parents = true })
     local file = io.open(fname, 'w')
     if file then
       file:close()

@@ -2679,15 +2679,6 @@ Example: >lua
     end
 <
 
-                                                               *vim.fs.read()*
-
-You can use |readblob()| to get a file's contents without explicitly
-opening/closing it. Or use |io.lines()| to iterate lines in a text file.
-
-Example: >lua
-    vim.print(vim.fn.readblob('.git/config'))
-<
-
                                                               *vim.fs.write()*
 
 You can use |writefile()| to write a file without explicitly opening/closing
@@ -2972,6 +2963,23 @@ vim.fs.parents({start})                                     *vim.fs.parents()*
         (`fun(_, dir: string): string?`) Iterator
         (`nil`)
         (`string?`)
+
+vim.fs.read({path})                                            *vim.fs.read()*
+    Reads the whole contents of a file. Use |io.lines()| to iterate the lines
+    of a text file.
+
+    Example: >lua
+        vim.print(vim.fs.read('.git/config'))
+<
+
+    Attributes: ~
+        Since: 0.13.0
+
+    Parameters: ~
+      • {path}  (`string`) Path to read (not expanded/resolved).
+
+    Return: ~
+        (`string`) contents
 
 vim.fs.relpath({base}, {target}, {opts})                    *vim.fs.relpath()*
     Gets `target` path relative to `base`, or `nil` if `base` is not an
@@ -5866,7 +5874,7 @@ supports PNG images via the Kitty graphics protocol.
 Examples: >lua
     -- Load image bytes from disk and display at row 5, column 10
     local id = vim.ui.img.set(
-     vim.fn.readblob('/path/to/img.png'),
+     vim.fs.read('/path/to/img.png'),
      { row = 5, col = 10, width = 40, height = 20, zindex = 50 }
     )
 

@@ -456,7 +456,7 @@ end
 
 --- @return string
 local function get_timestamp()
-  return vim.fn.strftime('%Y-%m-%d %H:%M:%S')
+  return os.date('%Y-%m-%d %H:%M:%S') --[[@as string]]
 end
 
 --- @class vim.pack.Spec
@@ -1034,7 +1034,7 @@ local function lock_write()
     end
   end
 
-  vim.fn.mkdir(vim.fs.dirname(M._plugin_lock_path), 'p')
+  vim.fs.mkdir(vim.fs.dirname(M._plugin_lock_path), { parents = true })
   local fd = assert(uv.fs_open(M._plugin_lock_path, 'w', 438))
 
   local data = vim.json.encode(lock, { indent = '  ', sort_keys = true })
@@ -1043,7 +1043,7 @@ local function lock_write()
 
   -- Ensure lockfile and plugin directory are both present
   if uv.fs_stat(get_plug_dir()) == nil then
-    vim.fn.mkdir(get_plug_dir(), 'p')
+    vim.fs.mkdir(get_plug_dir(), { parents = true })
   end
 end
 
@@ -1366,7 +1366,7 @@ local function feedback_log(plug_list)
   lines[#lines + 1] = ''
 
   local log_path = vim.fn.stdpath('log') .. '/nvim-pack.log'
-  vim.fn.mkdir(vim.fs.dirname(log_path), 'p')
+  vim.fs.mkdir(vim.fs.dirname(log_path), { parents = true })
   vim.fn.writefile(lines, log_path, 'a')
 end
 

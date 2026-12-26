@@ -16,7 +16,7 @@ local M = {}
 --- @return string
 local function format_swap(path)
   local info = vim.fn.swapinfo(path)
-  local mtime = info.mtime and vim.fn.strftime('%a %b %d %H:%M:%S %Y', info.mtime) or '?'
+  local mtime = info.mtime and os.date('%a %b %d %H:%M:%S %Y', info.mtime) or '?'
   local lines = {
     vim.fs.basename(path),
     ('             dated: %s'):format(mtime),

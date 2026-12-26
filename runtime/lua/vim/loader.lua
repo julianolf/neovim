@@ -438,7 +438,7 @@ function M.enable(enable)
   M.enabled = enable
 
   if enable then
-    vim.fn.mkdir(fs.abspath(M.path), 'p')
+    fs.mkdir(fs.abspath(M.path), { parents = true })
     ---@diagnostic disable-next-line: global-in-non-module
     _G.loadfile = loadfile_cached
     -- add Lua loader

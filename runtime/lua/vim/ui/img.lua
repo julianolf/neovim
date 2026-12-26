@@ -14,7 +14,7 @@ local M = {}
 ---```lua
 ----- Load image bytes from disk and display at row 5, column 10
 ---local id = vim.ui.img.set(
----  vim.fn.readblob('/path/to/img.png'),
+---  vim.fs.read('/path/to/img.png'),
 ---  { row = 5, col = 10, width = 40, height = 20, zindex = 50 }
 ---)
 ---

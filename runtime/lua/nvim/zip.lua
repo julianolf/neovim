@@ -424,7 +424,7 @@ function M.read(buf, name)
   if err == ENCRYPTED then
     os.remove(temp)
     dir = vim.fn.tempname()
-    vim.fn.mkdir(dir, 'p')
+    vim.fs.mkdir(dir, { parents = true })
     err = extract_with_password(command, source, path, dir)
     -- `-j` discards the archive path, so the directory holds exactly the extracted entry.
     local entry = not err and vim.iter(vim.fs.dir(dir)):next() or nil

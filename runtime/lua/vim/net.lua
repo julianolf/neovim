@@ -263,7 +263,7 @@ function M.request(method, url, opts, on_response)
 
       if not err and outbuf and vim.api.nvim_buf_is_loaded(outbuf) then
         local ok, write_err = pcall(function()
-          local text = outpath and vim.fn.readblob(outpath) or body
+          local text = outpath and vim.fs.read(outpath) or body
           vim.api.nvim_buf_set_lines(outbuf, 0, -1, true, text)
         end)
         if not ok then
