@@ -407,7 +407,9 @@ function M._check(eap)
   local smods = eap.smods
   local healthchecks = plugin_names == '' and get_healthcheck('*') or get_healthcheck(plugin_names)
 
-  local emptybuf = vim.fn.bufnr('$') == 1 and vim.fn.getline(1) == '' and 1 == vim.fn.line('$')
+  local emptybuf = vim.fn.bufnr('$') == 1
+    and vim.fn.getline(1) == ''
+    and 1 == vim.api.nvim_buf_line_count(0)
 
   local bufnr ---@type integer
   if vim.tbl_get(vim.g, 'health', 'style') == 'float' then

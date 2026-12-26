@@ -245,8 +245,8 @@ end
 
 --- Select contiguous commented lines at cursor
 local function textobject()
-  local lnum_cur = vim.fn.line('.')
-  local parts = get_comment_parts({ lnum_cur, vim.fn.col('.') })
+  local lnum_cur = vim.api.nvim_win_get_cursor(0)[1]
+  local parts = get_comment_parts({ lnum_cur, vim.api.nvim_win_get_cursor(0)[2] + 1 })
   local comment_check = make_comment_check(parts)
 
   if not comment_check(vim.api.nvim_buf_get_lines(0, lnum_cur - 1, lnum_cur, false)[1] or '') then

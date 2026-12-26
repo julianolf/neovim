@@ -118,7 +118,7 @@ function M.jump(opts)
   end
 
   local winid = api.nvim_get_current_win()
-  local curpos = vim.fn.getcurpos(winid)[2] --[[@as integer]]
+  local curpos = api.nvim_win_get_cursor(winid)[1]
   local maxlevel = opts.level or 6
 
   if opts.count > 0 then

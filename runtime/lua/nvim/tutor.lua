@@ -102,7 +102,7 @@ end
 
 function M.apply_marks_on_changed()
   if vim.b.tutor_metadata and vim.b.tutor_metadata.expect and vim.b.tutor_extmarks then
-    local lnum = vim.fn.line('.')
+    local lnum = vim.api.nvim_win_get_cursor(0)[1]
     check_line(lnum)
   end
 end

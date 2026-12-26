@@ -241,7 +241,7 @@ function M.resolve_tag()
 
   -- Compute cursor offset within <cWORD>.
   local line = vim.api.nvim_get_current_line()
-  local col = vim.fn.col('.') -- 1-indexed
+  local col = vim.api.nvim_win_get_cursor(0)[2] + 1 -- 1-indexed
   local offset = #line:sub(1, col - 1):match('%S*$') -- 0-indexed offset within <cWORD>
 
   -- Try the original tag first.

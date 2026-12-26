@@ -50,9 +50,9 @@ local function resolve_variable(var, default)
   elseif var == 'TM_CURRENT_WORD' then
     return expand_or_default('<cword>')
   elseif var == 'TM_LINE_INDEX' then
-    return tostring(vim.fn.line('.') - 1)
+    return tostring(vim.api.nvim_win_get_cursor(0)[1] - 1)
   elseif var == 'TM_LINE_NUMBER' then
-    return tostring(vim.fn.line('.'))
+    return tostring(vim.api.nvim_win_get_cursor(0)[1])
   elseif var == 'TM_FILENAME' then
     return expand_or_default('%:t')
   elseif var == 'TM_FILENAME_BASE' then
@@ -363,7 +363,7 @@ local function select_tabstop(tabstop)
 
   if vim.fn.pumvisible() ~= 0 then
     -- Close the choice completion menu if open.
-    vim.fn.complete(vim.fn.col('.'), {})
+    vim.fn.complete(vim.api.nvim_win_get_cursor(0)[2] + 1, {})
   end
 
   -- Move the cursor to the start of the tabstop.
@@ -452,7 +452,7 @@ local function setup_autocmds(bufnr)
     local snippet_range = get_extmark_range(M._session.bufnr, M._session.extmark_id)
     if
       (snippet_range[1] == snippet_range[3] and snippet_range[2] == snippet_range[4])
-      or snippet_range[3] + 1 > vim.fn.line('$')
+      or snippet_range[3] + 1 > vim.api.nvim_buf_line_count(0)
     then
       M.stop()
     end

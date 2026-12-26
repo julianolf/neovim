@@ -544,7 +544,7 @@ do
       vim.cmd([[anoremenu enable PopUp.Go\ to\ definition]])
     end
 
-    local lnum = vim.fn.getcurpos()[2] - 1 ---@type integer
+    local lnum = vim.api.nvim_win_get_cursor(0)[1] - 1
     local diagnostic = false
     if next(vim.diagnostic.get(0, { lnum = lnum })) ~= nil then
       diagnostic = true

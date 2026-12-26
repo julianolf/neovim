@@ -941,7 +941,8 @@ function M._show_document(uri, range, position_encoding, opts)
     vim.cmd("normal! m'")
 
     -- Push a new item into tagstack
-    local from = { vim.fn.bufnr('%'), vim.fn.line('.'), vim.fn.col('.'), 0 }
+    local cursor = api.nvim_win_get_cursor(0)
+    local from = { api.nvim_get_current_buf(), cursor[1], cursor[2] + 1, 0 }
     local items = { { tagname = vim.fn.expand('<cword>'), from = from } }
     vim.fn.settagstack(api.nvim_get_current_win(), { items = items }, 't')
   end
