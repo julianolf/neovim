@@ -1185,6 +1185,30 @@ describe('startup', function()
     eq('\tbrrrr', exec_lua [[ return _G.async_res ]])
   end)
 
+  it(':packadd loads ftdetect scripts once filetype detection is on', function()
+    local dir = t.tmpname(false)
+    for _, name in ipairs({ 'ft', 'ft2' }) do
+      mkdir_p(('%s/pack/p/opt/%s/ftdetect'):format(dir, name))
+      t.write_file(
+        ('%s/pack/p/opt/%s/ftdetect/%s.lua'):format(dir, name, name),
+        'vim.g.ftdetect_runs = (vim.g.ftdetect_runs or 0) + 1'
+      )
+    end
+    finally(function()
+      n.rmdir(dir)
+    end)
+    clear()
+    command('set packpath^=' .. dir)
+    -- Before filetype detection is on, the scripts are left for filetype.lua to load.
+    eq(0, fn.exists('g:did_load_filetypes'))
+    command('packadd ft')
+    eq(0, fn.exists('g:ftdetect_runs'))
+    command('filetype on')
+    eq(1, api.nvim_get_var('ftdetect_runs'))
+    command('packadd ft2')
+    eq(2, api.nvim_get_var('ftdetect_runs'))
+  end)
+
   it('handles :packadd during startup', function()
     -- control group: opt/bonus is not available by default
     pack_clear [[

@@ -13,7 +13,6 @@
 #include "nvim/digraph.h"
 #include "nvim/drawscreen.h"
 #include "nvim/errors.h"
-#include "nvim/eval.h"
 #include "nvim/eval/typval.h"
 #include "nvim/ex_cmds_defs.h"
 #include "nvim/ex_docmd.h"
@@ -2192,23 +2191,13 @@ static void keymap_unload(void)
 /// @param len  length of buffer
 int get_keymap_str(win_T *wp, char *fmt, char *buf, int len)
 {
-  char *p;
-
   if (wp->w_buffer->b_p_iminsert != B_IMODE_LMAP) {
     return 0;
   }
 
-  buf_T *old_curbuf = curbuf;
-  win_T *old_curwin = curwin;
-  char to_evaluate[] = "b:keymap_name";
-
-  curbuf = wp->w_buffer;
-  curwin = wp;
   emsg_skip++;
-  char *s = p = eval_to_string(to_evaluate, false, false);
+  const char *p = tv_dict_get_string(wp->w_buffer->b_vars, "keymap_name", false);
   emsg_skip--;
-  curbuf = old_curbuf;
-  curwin = old_curwin;
   if (p == NULL || *p == NUL) {
     if (wp->w_buffer->b_kmap_state & KEYMAP_LOADED) {
       p = wp->w_buffer->b_p_keymap;
@@ -2217,7 +2206,6 @@ int get_keymap_str(win_T *wp, char *fmt, char *buf, int len)
     }
   }
   int plen = vim_snprintf(buf, (size_t)len, fmt, p);
-  xfree(s);
   if (plen < 0 || plen > len - 1) {
     buf[0] = NUL;
     plen = 0;

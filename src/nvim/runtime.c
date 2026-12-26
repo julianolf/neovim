@@ -1240,17 +1240,15 @@ static int load_pack_plugin(bool opt, char *fname)
   vim_snprintf(pat, len, plugpat, ffname);
   gen_expand_wildcards_and_cb(1, &pat, EW_FILE, true, source_callback_vim_lua, NULL);
 
-  char *cmd = xstrdup("g:did_load_filetypes");
-
   // If runtime/filetype.lua wasn't loaded yet, the scripts will be
   // found when it loads.
-  if (opt && eval_to_number(cmd, false) > 0) {
+  const char *loaded = get_var_value("g:did_load_filetypes");
+  if (opt && loaded != NULL && atoi(loaded) > 0) {
     do_cmdline_cmd("augroup filetypedetect");
     vim_snprintf(pat, len, ftpat, ffname);
     gen_expand_wildcards_and_cb(1, &pat, EW_FILE, true, source_callback_vim_lua, NULL);
     do_cmdline_cmd("augroup END");
   }
-  xfree(cmd);
   xfree(pat);
   xfree(ffname);
 

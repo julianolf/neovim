@@ -112,6 +112,17 @@ describe("'keymap' / :lmap", function()
       )
     end)
   end)
+  it("shows b:keymap_name in the 'statusline'", function()
+    local function stl()
+      return n.api.nvim_eval_statusline('%k', {}).str
+    end
+    eq('<lang>', stl())
+    command('let b:keymap_name = "mine"')
+    eq('<mine>', stl())
+    command('set iminsert=0')
+    eq('', stl())
+  end)
+
   describe("'iminsert' option", function()
     it('Uses :lmap in insert mode when ON', function()
       feed('il<esc>')

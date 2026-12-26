@@ -4678,17 +4678,13 @@ char *get_command_name(expand_T *xp, int idx)
 static void ex_colorscheme(exarg_T *eap)
 {
   if (*eap->arg == NUL) {
-    char *expr = xstrdup("g:colors_name");
-
     emsg_off++;
-    char *p = eval_to_string(expr, false, false);
+    const char *p = get_var_value("g:colors_name");
     emsg_off--;
-    xfree(expr);
 
     msg_ext_set_kind("list_cmd");
     if (p != NULL) {
       msg(p, 0);
-      xfree(p);
     } else {
       msg("default", 0);
     }

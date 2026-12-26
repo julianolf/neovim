@@ -22,6 +22,12 @@ describe('colorscheme compatibility', function()
     eq(1, fn.exists('+t_Co'))
     eq('256', eval('&t_Co'))
   end)
+
+  it(':colorscheme without argument shows g:colors_name', function()
+    eq('default', n.exec_capture('colorscheme'))
+    api.nvim_set_var('colors_name', 'mine')
+    eq('mine', n.exec_capture('colorscheme'))
+  end)
 end)
 
 describe('highlight: `:syntax manual`', function()
