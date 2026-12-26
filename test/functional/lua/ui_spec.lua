@@ -121,7 +121,7 @@ describe('vim.ui', function()
 
       exec_lua [[
         vim.fn.has = function() return 0 end
-        vim.fn.executable = function() return 0 end
+        vim.api.nvim_exepath = function() return '' end
       ]]
       eq(
         'vim.ui.open: no handler found (tried: wslview, explorer.exe, xdg-open, lemonade)',

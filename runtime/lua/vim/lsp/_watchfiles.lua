@@ -8,7 +8,7 @@ local M = {}
 
 if vim.fn.has('mac') == 1 then
   M._watchfunc = watch.watch
-elseif vim.fn.executable('inotifywait') == 1 then
+elseif vim.api.nvim_exepath('inotifywait') ~= '' then
   M._watchfunc = watch.inotify
 else
   M._watchfunc = watch.watchdirs

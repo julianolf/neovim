@@ -7,7 +7,7 @@ local M = {}
 
 ---@return string?, string?
 local function unzip()
-  local command = vim.fn.exepath('unzip')
+  local command = api.nvim_exepath('unzip')
   if command == '' then
     return nil, 'unzip executable not found'
   end
@@ -418,12 +418,12 @@ function M.read(buf, name)
     notify('zip', command_err or 'unzip executable not found')
     return
   end
-  local temp = vim.fn.tempname()
+  local temp = api.nvim_tempname()
   local dir ---@type string?
   local err = extract_path(command, source, path, temp)
   if err == ENCRYPTED then
     os.remove(temp)
-    dir = vim.fn.tempname()
+    dir = api.nvim_tempname()
     vim.fs.mkdir(dir, { parents = true })
     err = extract_with_password(command, source, path, dir)
     -- `-j` discards the archive path, so the directory holds exactly the extracted entry.
@@ -547,7 +547,7 @@ function M._extract()
     return
   end
   local path = (state.prefix or '') .. line
-  local directory = vim.fn.getcwd()
+  local directory = assert(uv.cwd())
   local target = vim.fs.joinpath(directory, vim.fs.basename(path))
   if uv.fs_stat(target) then
     notify('zip', ('%s already exists, not overwriting'):format(target))

@@ -109,7 +109,7 @@ function M.serverlist(opts, addrs)
   --
   -- TODO: track TCP servers, somehow.
   -- TODO: support Windows named pipes.
-  local run_dir = vim.fs.normalize(vim.fn.stdpath('run'))
+  local run_dir = vim.fs.normalize(vim.api.nvim_stdpath('run'))
   local run_dev = (vim.uv.fs_stat(run_dir) or {}).dev -- Device id.
   local root = vim.fs.dirname(run_dir)
   if vim.fs.dirname(root) == root then -- Don't search "/", e.g. if run_dir="/tmp".
@@ -288,7 +288,7 @@ function M.ex_session_restart(eap, extra)
   assert(not this_session:find(']==]'))
 
   -- Nvim temp "root dir": "/tmp/…/nvim.<user>/"
-  local tmproot = vim.fs.abspath(vim.fs.dirname(vim.fs.dirname(vim.fn.tempname())))
+  local tmproot = vim.fs.abspath(vim.fs.dirname(vim.fs.dirname(vim.api.nvim_tempname())))
   assert(not tmproot:find(']==]'))
   local fd, session = vim.uv.fs_mkstemp(vim.fs.joinpath(tmproot, 'restart_session_XXXXXX'))
   if not fd then

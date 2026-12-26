@@ -67,7 +67,8 @@ The following new features were added.
 
 API
 
-• todo
+• |nvim_exepath()|, |nvim_stdpath()| and |nvim_tempname()| find executables, the standard
+  directories and temporary file names.
 
 BUILD
 

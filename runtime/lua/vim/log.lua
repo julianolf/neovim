@@ -147,7 +147,7 @@ function M.new(opts)
   vim.validate('opts.level', opts.level, 'number', true)
   vim.validate('opts.format_func', opts.format_func, 'function', true)
 
-  local filename = vim.fs.joinpath(vim.fn.stdpath('log'), opts.name:lower() .. '.log')
+  local filename = vim.fs.joinpath(vim.api.nvim_stdpath('log'), opts.name:lower() .. '.log')
   local log_dir = vim.fs.dirname(filename)
   if log_dir then
     -- TODO: Ideally, directory creation should be delayed until open_file(), right before

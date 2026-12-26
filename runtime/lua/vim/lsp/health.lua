@@ -259,7 +259,7 @@ local function check_enabled_configs()
           v_str = vim.inspect(v, { newline = '\n  ' })
         end
 
-        if k == 'cmd' and type(v) == 'table' and vim.fn.executable(v[1]) == 0 then
+        if k == 'cmd' and type(v) == 'table' and vim.api.nvim_exepath(v[1]) == '' then
           report_warn(("'%s' is not executable. Configuration will not be used."):format(v[1]))
         end
 

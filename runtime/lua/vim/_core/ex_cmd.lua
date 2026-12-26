@@ -199,7 +199,7 @@ end
 
 --- @type string
 --- @diagnostic disable-next-line: assign-type-mismatch
-local log_dir = vim.fn.stdpath('log')
+local log_dir = api.nvim_stdpath('log')
 
 --- Implements command: `:log {file}`.
 --- @param eap vim._core.ExCmdArgs
@@ -249,7 +249,7 @@ function M.ex_terminal(eap, shell_argv)
     or smods.vertical
 
   -- Use the invocation-time CWD, before creating a new buffer.
-  local opts = { term = true, cwd = vim.fn.getcwd() }
+  local opts = { term = true, cwd = assert(uv.cwd()) }
 
   if has_mods then
     vim.cmd.new { mods = smods }

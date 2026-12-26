@@ -5,7 +5,7 @@ local health = vim.health
 local function check_backend()
   health.start('nvim.zip: backend')
 
-  local exe = vim.fn.exepath('unzip')
+  local exe = vim.api.nvim_exepath('unzip')
   if exe == '' then
     health.error('`unzip` executable not found', {
       'Install Info-ZIP `unzip` to browse and read archives.',

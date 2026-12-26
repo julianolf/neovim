@@ -11,7 +11,7 @@ local fileformat_newlines = {
 ---@return table<string, string> Contents of trust database, if it exists. Empty table otherwise.
 local function read_trust()
   local trust = {} ---@type table<string, string>
-  local f = io.open(vim.fn.stdpath('state') .. '/trust', 'r')
+  local f = io.open(vim.api.nvim_stdpath('state') .. '/trust', 'r')
   if f then
     local contents = f:read('*a')
     if contents then
@@ -100,7 +100,7 @@ end
 ---@param trust table<string, string> Trust table to write
 local function write_trust(trust)
   vim.validate('trust', trust, 'table')
-  local f = assert(io.open(vim.fn.stdpath('state') .. '/trust', 'w'))
+  local f = assert(io.open(vim.api.nvim_stdpath('state') .. '/trust', 'w'))
 
   local t = {} ---@type string[]
   for p, h in pairs(trust) do

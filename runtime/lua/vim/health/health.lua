@@ -98,8 +98,8 @@ local function check_config()
   health.start('Configuration')
   local ok = true
 
-  local init_lua = vim.fn.stdpath('config') .. '/init.lua'
-  local init_vim = vim.fn.stdpath('config') .. '/init.vim'
+  local init_lua = vim.api.nvim_stdpath('config') .. '/init.lua'
+  local init_vim = vim.api.nvim_stdpath('config') .. '/init.vim'
   local vimrc = vim.env.MYVIMRC and vim.fs.normalize(vim.env.MYVIMRC) or init_lua
 
   if not readable(vimrc) and not readable(init_vim) then
@@ -164,7 +164,7 @@ local function check_config()
   )
   shadafile = (
     vim.o.shadafile == ''
-      and (shadafile == '' and vim.fn.stdpath('state') .. '/shada/main.shada' or vim.fs.normalize(
+      and (shadafile == '' and vim.api.nvim_stdpath('state') .. '/shada/main.shada' or vim.fs.normalize(
         shadafile
       ))
     or (vim.o.shadafile == 'NONE' and '' or vim.o.shadafile)
@@ -317,7 +317,7 @@ end
 
 ---@async
 local function check_tmux()
-  if not vim.env.TMUX or vim.fn.executable('tmux') == 0 then
+  if not vim.env.TMUX or vim.api.nvim_exepath('tmux') == '' then
     return
   end
 
@@ -442,7 +442,7 @@ end
 -- Note: this is part of check_terminal().
 ---@async
 local function check_infocmp()
-  if vim.fn.executable('infocmp') == 0 then
+  if vim.api.nvim_exepath('infocmp') == '' then
     return
   end
 
@@ -493,8 +493,8 @@ end
 local function check_external_tools()
   health.start('External Tools')
 
-  if vim.fn.executable('rg') == 1 then
-    local rg_path = vim.fn.exepath('rg')
+  if vim.api.nvim_exepath('rg') ~= '' then
+    local rg_path = vim.api.nvim_exepath('rg')
     local rg_job = run_system({ rg_path, '-V' })
     if rg_job.code == 0 then
       health.ok(('%s (%s)'):format(vim.trim(assert(rg_job.stdout)), rg_path))
@@ -514,16 +514,16 @@ local function check_external_tools()
   end
 
   -- `vim.pack` prefers git 2.36 but tries to work with 2.x.
-  if vim.fn.executable('git') == 1 then
-    local git = vim.fn.exepath('git')
+  if vim.api.nvim_exepath('git') ~= '' then
+    local git = vim.api.nvim_exepath('git')
     local version = run_system({ 'git', 'version' }).stdout or ''
     health.ok(('%s (%s)'):format(vim.trim(version), git))
   else
     health.warn('git not available (required by `vim.pack`)')
   end
 
-  if vim.fn.executable('curl') == 1 then
-    local curl_path = vim.fn.exepath('curl')
+  if vim.api.nvim_exepath('curl') ~= '' then
+    local curl_path = vim.api.nvim_exepath('curl')
     local curl_job = run_system({ curl_path, '--version' })
 
     if curl_job.code == 0 then
@@ -592,8 +592,8 @@ local function check_external_tools()
     })
   end
 
-  if vim.fn.executable('ssh') == 1 then
-    local ssh_path = vim.fn.exepath('ssh')
+  if vim.api.nvim_exepath('ssh') ~= '' then
+    local ssh_path = vim.api.nvim_exepath('ssh')
     local ssh_job = vim.system({ ssh_path, '-V' }, { text = true }):wait()
     -- ssh -V prints version to stderr
     local ssh_out = vim.trim(ssh_job.stderr or '')
@@ -723,7 +723,7 @@ local function check_sysinfo()
 
   if M._skip_update_check then
     vim.health.info('Skipped update check.')
-  elseif vim.fn.executable('git') ~= 1 then
+  elseif vim.api.nvim_exepath('git') == '' then
     vim.health.warn('Cannot check for updates: git not found')
   elseif vim.trim(commit) ~= '' then
     check_head_hash(commit)

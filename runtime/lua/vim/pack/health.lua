@@ -16,7 +16,7 @@ local function get_lockfile_path()
 end
 
 local function get_plug_dir()
-  return vim.fs.joinpath(vim.fn.stdpath('data'), 'site', 'pack', 'core', 'opt')
+  return vim.fs.joinpath(vim.api.nvim_stdpath('data'), 'site', 'pack', 'core', 'opt')
 end
 
 ---@async
@@ -41,7 +41,7 @@ local function check_basics()
   health.start('vim.pack: basics')
 
   -- Requirements
-  if vim.fn.executable('git') == 0 then
+  if vim.api.nvim_exepath('git') == '' then
     health.warn('`git` executable is required. Install it using your package manager')
     return false, false
   end
@@ -57,7 +57,7 @@ local function check_basics()
   end
 
   -- General info
-  local git = vim.fn.exepath('git')
+  local git = vim.api.nvim_exepath('git')
   local _, version = git_cmd({ 'version' }, vim.uv.cwd())
   health.info(('Git: %s (%s)'):format(version:gsub('^git%s*', ''), git))
   health.info('Lockfile: ' .. lockfile_path)

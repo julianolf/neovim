@@ -1181,7 +1181,7 @@ enable({name}, {enable})                                    *vim.lsp.enable()*
         vim.lsp.config('emmylua_ls', {
           root_dir = function(bufnr, on_dir)
             if vim.fs.ext(vim.fn.bufname(bufnr)) ~= 'txt' then
-              on_dir(vim.fn.getcwd())
+              on_dir(assert(vim.uv.cwd()))
             end
           end
         })
@@ -1918,7 +1918,7 @@ vim.lsp.ClientConfig                                    *vim.lsp.ClientConfig*
 
                                Example (function): >lua
                                    cmd = function(dispatchers, config)
-                                     local cmd = vim.fn.executable('flow') == 1 and { 'flow', 'lsp' } or { 'npx', '--no-install', 'flow', 'lsp' }
+                                     local cmd = vim.api.nvim_exepath('flow') ~= '' and { 'flow', 'lsp' } or { 'npx', '--no-install', 'flow', 'lsp' }
                                      return vim.lsp.rpc.start(cmd, dispatchers)
                                    end
 <

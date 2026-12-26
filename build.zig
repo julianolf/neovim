@@ -17,9 +17,9 @@ const version = struct {
     const patch: i64 = @intCast(semver.patch);
     const prerelease = if (semver.pre) |pre| "-" ++ pre else "";
 
-    const api_level = 15; // Bump this after any API/stdlib change.
+    const api_level = 16; // Bump this after any API/stdlib change.
     const api_level_compat = 0; // Adjust this after a _breaking_ API change.
-    const api_prerelease = false;
+    const api_prerelease = true;
 };
 
 pub const SystemIntegrationOptions = packed struct {

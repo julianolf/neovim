@@ -471,7 +471,7 @@ local lsp_enable_autocmd_id --- @type integer?
 --- @param v any
 local function validate_cmd(v)
   if type(v) == 'table' then
-    if vim.fn.executable(v[1]) == 0 then
+    if api.nvim_exepath(v[1]) == '' then
       return false, v[1] .. ' is not executable'
     end
     return true
@@ -611,7 +611,7 @@ end
 --- vim.lsp.config('emmylua_ls', {
 ---   root_dir = function(bufnr, on_dir)
 ---     if vim.fs.ext(vim.fn.bufname(bufnr)) ~= 'txt' then
----       on_dir(vim.fn.getcwd())
+---       on_dir(assert(vim.uv.cwd()))
 ---     end
 ---   end
 --- })

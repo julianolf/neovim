@@ -66,7 +66,7 @@ describe('nvim.spellfile', function()
         local data_root = ...
         local s = require('nvim.spellfile')
 
-        vim.fn.stdpath = function(k)
+        vim.api.nvim_stdpath = function(k)
           assert(k == 'data')
           return data_root
         end
@@ -118,7 +118,7 @@ describe('nvim.spellfile', function()
       local data_root = ...
       local s = require('nvim.spellfile')
 
-      vim.fn.stdpath = function(k)
+      vim.api.nvim_stdpath = function(k)
         assert(k == 'data')
         return data_root
       end

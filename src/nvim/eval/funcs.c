@@ -6722,33 +6722,6 @@ theend:
   p_cpo = save_cpo;
 }
 
-/// "stdpath()" helper for list results
-static void get_xdg_var_list(const XDGVarType xdg, typval_T *rettv)
-  FUNC_ATTR_NONNULL_ALL
-{
-  list_T *const list = tv_list_alloc(kListLenShouldKnow);
-  rettv->v_type = VAR_LIST;
-  rettv->vval.v_list = list;
-  tv_list_ref(list);
-  char *const dirs = stdpaths_get_xdg_var(xdg);
-  if (dirs == NULL) {
-    return;
-  }
-  const void *iter = NULL;
-  const char *appname = get_appname(false);
-  do {
-    size_t dir_len;
-    const char *dir;
-    iter = vim_env_iter(ENV_SEPCHAR, dirs, iter, &dir, &dir_len);
-    if (dir != NULL && dir_len > 0) {
-      char *dir_with_nvim = xmemdupz(dir, dir_len);
-      dir_with_nvim = concat_fnames_realloc(dir_with_nvim, appname, true);
-      tv_list_append_allocated_string(list, dir_with_nvim);
-    }
-  } while (iter != NULL);
-  xfree(dirs);
-}
-
 /// "stdpath(type)" function
 static void f_stdpath(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
@@ -6760,25 +6733,16 @@ static void f_stdpath(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     return;  // Type error; errmsg already given.
   }
 
-  if (strequal(p, "config")) {
-    rettv->vval.v_string = get_xdg_home(kXDGConfigHome);
-  } else if (strequal(p, "data")) {
-    rettv->vval.v_string = get_xdg_home(kXDGDataHome);
-  } else if (strequal(p, "cache")) {
-    rettv->vval.v_string = get_xdg_home(kXDGCacheHome);
-  } else if (strequal(p, "state")) {
-    rettv->vval.v_string = get_xdg_home(kXDGStateHome);
-  } else if (strequal(p, "log")) {
-    rettv->vval.v_string = concat_fnames_realloc(get_xdg_home(kXDGStateHome), "logs", true);
-  } else if (strequal(p, "run")) {
-    rettv->vval.v_string = stdpaths_get_xdg_var(kXDGRuntimeDir);
-  } else if (strequal(p, "config_dirs")) {
-    get_xdg_var_list(kXDGConfigDirs, rettv);
-  } else if (strequal(p, "data_dirs")) {
-    get_xdg_var_list(kXDGDataDirs, rettv);
-  } else {
+  Arena arena = ARENA_EMPTY;
+  Error err = ERROR_INIT;
+  Object path = nvim_stdpath(cstr_as_string(p), &arena, &err);
+  if (ERROR_SET(&err)) {
     semsg(_("E6100: \"%s\" is not a valid stdpath"), p);
+    api_clear_error(&err);
+  } else {
+    object_to_vim(path, rettv, NULL);
   }
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "str2float()" function

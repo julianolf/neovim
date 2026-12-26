@@ -5,7 +5,7 @@ local M = {}
 function M.includeexpr(module)
   module = module:gsub('%.', '/')
 
-  local root = vim.fs.root(vim.api.nvim_buf_get_name(0), 'lua') or vim.fn.getcwd()
+  local root = vim.fs.root(vim.api.nvim_buf_get_name(0), 'lua') or assert(vim.uv.cwd())
   for _, fname in ipairs { module, vim.fs.joinpath(root, 'lua', module) } do
     for _, suf in ipairs { '.lua', '/init.lua' } do
       local path = fname .. suf

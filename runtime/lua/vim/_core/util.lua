@@ -80,7 +80,8 @@ M.edit_in = function(winnr, file)
     if not path or path == '' then
       return ''
     end
-    return vim.fn.resolve(vim.fs.abspath(path))
+    path = vim.fs.abspath(path)
+    return vim.uv.fs_realpath(path) or path
   end
 
   return vim.api.nvim_win_call(winnr, function()

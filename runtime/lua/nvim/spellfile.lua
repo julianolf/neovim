@@ -105,7 +105,7 @@ end
 
 ---@return string
 local function ensure_target_dir()
-  local dir = vim.fs.abspath(vim.fs.joinpath(vim.fn.stdpath('data'), 'site/spell'))
+  local dir = vim.fs.abspath(vim.fs.joinpath(vim.api.nvim_stdpath('data'), 'site/spell'))
   if
     (vim.uv.fs_stat(dir) or {}).type ~= 'directory' and pcall(vim.fs.mkdir, dir, { parents = true })
   then

@@ -447,7 +447,7 @@ local function spawn(cmd, opts, on_exit, on_error)
     on_error()
     if opts.cwd and not uv.fs_stat(opts.cwd) then
       error(("%s (cwd): '%s'"):format(pid_or_err, opts.cwd))
-    elseif vim.fn.executable(cmd) == 0 then
+    elseif vim.api.nvim_exepath(cmd) == '' then
       error(("%s (cmd): '%s'"):format(pid_or_err, cmd))
     else
       error(pid_or_err)

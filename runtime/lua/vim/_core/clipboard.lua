@@ -139,8 +139,10 @@ local tools = {
   end,
   win32yank = function()
     local exe = 'win32yank.exe'
-    if vim.fn.has('wsl') == 1 and (vim.uv.fs_lstat(vim.fn.exepath(exe)) or {}).type == 'link' then
-      exe = vim.fn.resolve(vim.fn.exepath(exe))
+    if
+      vim.fn.has('wsl') == 1 and (vim.uv.fs_lstat(vim.api.nvim_exepath(exe)) or {}).type == 'link'
+    then
+      exe = assert(vim.uv.fs_realpath(vim.api.nvim_exepath(exe)))
     end
     both({ exe, '-i', '--crlf' }, { exe, '-o', '--lf' })
     return 'win32yank'
@@ -159,7 +161,7 @@ local tools = {
 }
 
 local function executable(name)
-  return vim.fn.executable(name) == 1
+  return vim.api.nvim_exepath(name) ~= ''
 end
 
 --- Picks the clipboard tool: |g:clipboard|, else the first available |clipboard-tool|.

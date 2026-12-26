@@ -215,13 +215,13 @@ end
 function M._get_open_cmd()
   if vim.fn.has('mac') == 1 then
     return { 'open' }, nil
-  elseif vim.fn.executable('xdg-open') == 1 then
+  elseif vim.api.nvim_exepath('xdg-open') ~= '' then
     return { 'xdg-open' }, nil
-  elseif vim.fn.executable('wslview') == 1 then
+  elseif vim.api.nvim_exepath('wslview') ~= '' then
     return { 'wslview' }, nil
-  elseif vim.fn.executable('explorer.exe') == 1 then
+  elseif vim.api.nvim_exepath('explorer.exe') ~= '' then
     return { 'explorer.exe' }, nil
-  elseif vim.fn.executable('lemonade') == 1 then
+  elseif vim.api.nvim_exepath('lemonade') ~= '' then
     return { 'lemonade', 'open' }, nil
   else
     return nil, 'vim.ui.open: no handler found (tried: wslview, explorer.exe, xdg-open, lemonade)'

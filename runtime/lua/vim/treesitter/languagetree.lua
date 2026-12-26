@@ -181,7 +181,7 @@ function LanguageTree:_set_logger()
 
   local lang = self:lang()
 
-  local logdir = vim.fn.stdpath('log') --[[@as string]]
+  local logdir = vim.api.nvim_stdpath('log') --[[@as string]]
 
   vim.fs.mkdir(logdir, { parents = true })
   local logfilename = vim.fs.joinpath(logdir, 'treesitter.log')

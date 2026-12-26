@@ -1263,6 +1263,20 @@ function vim.api.nvim_exec2(src, opts) end
 --- - pattern (`string|array?`, default: current file name) `autocmd-pattern`. Not allowed with {buf}.
 function vim.api.nvim_exec_autocmds(event, opts) end
 
+--- Gets the full path of an executable, searched in $PATH like a shell does (a {name} with a
+--- slash is checked directly).
+---
+--- Example:
+--- ```lua
+--- if vim.api.nvim_exepath('rg') ~= '' then
+---   vim.o.grepprg = 'rg --vimgrep'
+--- end
+--- ```
+---
+--- @param name string Executable name
+--- @return string # Absolute path of the executable, or "" if it is not found.
+function vim.api.nvim_exepath(name) end
+
 --- Sends input-keys to Nvim, subject to various quirks controlled by `mode` flags. This is
 --- a blocking call, unlike `nvim_input()`.
 ---
@@ -2378,6 +2392,22 @@ function vim.api.nvim_set_var(name, value) end
 --- @param value any Variable value
 function vim.api.nvim_set_vvar(name, value) end
 
+--- Gets a standard directory used by Nvim. {name} is one of:
+--- - "cache": Cache directory: arbitrary temporary storage for plugins, etc.
+--- - "config": User configuration directory. `init.vim` is stored here.
+--- - "config_dirs": Other configuration directories.
+--- - "data": User data directory.
+--- - "data_dirs": Other data directories.
+--- - "log": Logs directory (for use by plugins too).
+--- - "run": Run directory: temporary, local storage for sockets, named pipes, etc.
+--- - "state": Session state directory: storage for file drafts, swap, undo, `shada`.
+---
+--- See `base-directories` for the locations.
+---
+--- @param name string Directory name
+--- @return any # The directory, or a list of directories for "config_dirs" and "data_dirs".
+function vim.api.nvim_stdpath(name) end
+
 --- Calculates the number of display cells occupied by `text`.
 ---
 --- The width of unprintable chars is the same as the replacement
@@ -2441,6 +2471,12 @@ function vim.api.nvim_tabpage_set_var(tabpage, name, value) end
 --- @param tabpage integer `tab-ID`, or 0 for current tabpage
 --- @param win integer `window-ID`, must already belong to {tabpage}
 function vim.api.nvim_tabpage_set_win(tabpage, win) end
+
+--- Gets a name for a temporary file, in a directory private to this Nvim. The file is not
+--- created; the directory is deleted when Nvim exits.
+---
+--- @return string # File name
+function vim.api.nvim_tempname() end
 
 --- Sends arbitrary data to a UI. Use this instead of `nvim_chan_send()` or `io.stdout:write()`, if
 --- you really want to write to the `TUI` host terminal.

@@ -925,7 +925,7 @@ end
 --- vim.print(vim.fs.read('.git/config'))
 --- ```
 ---
----@since 15
+---@since 16
 ---@param path string Path to read (not expanded/resolved).
 ---@return string contents
 function M.read(path)

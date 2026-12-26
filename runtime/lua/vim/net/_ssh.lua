@@ -368,7 +368,7 @@ end
 ---@return string[]
 local function get_ssh_cmd(ssh_uri, opts)
   opts = opts or {}
-  local mux_dir = vim.fs.joinpath(vim.fn.stdpath('cache') --[[@as string]], 'ssh')
+  local mux_dir = vim.fs.joinpath(vim.api.nvim_stdpath('cache') --[[@as string]], 'ssh')
   vim.fs.mkdir(mux_dir, { parents = true })
   -- `%C` is SSH's hash of (local hostname, remote host, port, user): 40 chars, unlike `%h_%p_%r`.
   -- The ssh master listens at it plus a 17-char temp suffix, which must fit `sock_maxlen`. Else
@@ -603,7 +603,7 @@ local function connect(uri_str, chan, report, update, config)
   local token = vim.text.hexencode(assert(vim.uv.random(4)))
   -- "nvim-ssh.<host>.<token>". Listed by :connect (serverlist()).
   -- Hostname is truncated to fit `sock_maxlen`.
-  local run = vim.fn.stdpath('run')
+  local run = vim.api.nvim_stdpath('run')
   local max_host = sock_maxlen - #('%s/nvim-ssh..%s'):format(run, token)
   local host = uri.host:gsub('[^%w.-]', '_'):sub(1, math.max(0, max_host))
   local local_sock = ('%s/nvim-ssh.%s.%s'):format(run, host, token)
@@ -751,7 +751,7 @@ end
 --- @return fun()? teardown Stops this session's tunnel. Other sessions sharing the SSH master are
 ---   unaffected.
 function M.connect(uri_str, chan)
-  if vim.fn.executable(M.ssh_cmd[1]) == 0 then
+  if vim.api.nvim_exepath(M.ssh_cmd[1]) == '' then
     echo_err(N_('E6101: SSH connection failed: Not found on $PATH: %s'):format(M.ssh_cmd[1]))
     return nil
   end
@@ -759,7 +759,7 @@ function M.connect(uri_str, chan)
     ('Connect to %s'):format(uri_str),
     ('- Installs Nvim (if needed) to ~/%s/'):format(autoinstall.data_dir),
   }
-  local config_dir = vim.fn.stdpath('config') --[[@as string]]
+  local config_dir = vim.api.nvim_stdpath('config') --[[@as string]]
   local config = (vim.uv.fs_stat(config_dir) or {}).type == 'directory' and config_dir or nil
   if config then
     local copy = ('- Overwrites ~/.config/%s/ with your local %s/'):format(
@@ -845,7 +845,7 @@ function M.serve(sock)
   assert(vim.uv.fs_mkdir(dir, 448))
   -- Address of the new server, where `serverlist()` finds it, also after the session: in
   -- stdpath("run"), or its parent if that is the tempdir of this Nvim (removed on exit).
-  local run = vim.fn.stdpath('run')
+  local run = vim.api.nvim_stdpath('run')
   local run_dir = vim.env.XDG_RUNTIME_DIR and run or vim.fs.dirname(run)
   local addr = ('%s/nvim-remote.%s'):format(run_dir, vim.text.hexencode(assert(vim.uv.random(8))))
   -- Not a peer (`serverlist()`) of the server.

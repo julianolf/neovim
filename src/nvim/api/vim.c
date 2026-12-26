@@ -37,6 +37,7 @@
 #include "nvim/eval/vars.h"
 #include "nvim/ex_docmd.h"
 #include "nvim/ex_eval.h"
+#include "nvim/fileio.h"
 #include "nvim/fold.h"
 #include "nvim/globals.h"
 #include "nvim/grid.h"
@@ -73,9 +74,13 @@
 #include "nvim/option_defs.h"
 #include "nvim/option_vars.h"
 #include "nvim/optionstr.h"
+#include "nvim/os/fs.h"
 #include "nvim/os/input.h"
+#include "nvim/os/os.h"
 #include "nvim/os/os_defs.h"
 #include "nvim/os/proc.h"
+#include "nvim/os/stdpaths_defs.h"
+#include "nvim/path.h"
 #include "nvim/popupmenu.h"
 #include "nvim/pos_defs.h"
 #include "nvim/register.h"
@@ -702,6 +707,116 @@ void nvim_set_current_dir(String dir, Error *err)
   TRY_WRAP(err, {
     do_chdir(dir.data, kCdScopeGlobal);
   });
+}
+
+/// Gets the full path of an executable, searched in $PATH like a shell does (a {name} with a
+/// slash is checked directly).
+///
+/// Example:
+/// ```lua
+/// if vim.api.nvim_exepath('rg') ~= '' then
+///   vim.o.grepprg = 'rg --vimgrep'
+/// end
+/// ```
+///
+/// @param name  Executable name
+/// @return Absolute path of the executable, or "" if it is not found.
+String nvim_exepath(String name, Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  char *path = NULL;
+  if (name.size == 0 || !os_can_exe(name.data, &path, true)) {
+    return (String)STRING_INIT;
+  }
+  String ret = arena_string(arena, cstr_as_string(path));
+  xfree(path);
+  return ret;
+}
+
+/// Gets a standard directory used by Nvim. {name} is one of:
+/// - "cache": Cache directory: arbitrary temporary storage for plugins, etc.
+/// - "config": User configuration directory. |init.vim| is stored here.
+/// - "config_dirs": Other configuration directories.
+/// - "data": User data directory.
+/// - "data_dirs": Other data directories.
+/// - "log": Logs directory (for use by plugins too).
+/// - "run": Run directory: temporary, local storage for sockets, named pipes, etc.
+/// - "state": Session state directory: storage for file drafts, swap, undo, |shada|.
+///
+/// See |base-directories| for the locations.
+///
+/// @param name  Directory name
+/// @param[out] err Error details, if any
+/// @return The directory, or a list of directories for "config_dirs" and "data_dirs".
+Object nvim_stdpath(String name, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  static const struct {
+    const char *name;
+    XDGVarType var;
+  } homes[] = {
+    { "config", kXDGConfigHome },
+    { "data", kXDGDataHome },
+    { "cache", kXDGCacheHome },
+    { "state", kXDGStateHome },
+  };
+  char *path = NULL;
+  for (size_t i = 0; i < ARRAY_SIZE(homes); i++) {
+    if (strequal(name.data, homes[i].name)) {
+      path = get_xdg_home(homes[i].var);
+    }
+  }
+  if (strequal(name.data, "log")) {
+    path = concat_fnames_realloc(get_xdg_home(kXDGStateHome), "logs", true);
+  } else if (strequal(name.data, "run")) {
+    path = stdpaths_get_xdg_var(kXDGRuntimeDir);
+  }
+  if (path != NULL) {
+    String ret = arena_string(arena, cstr_as_string(path));
+    xfree(path);
+    return STRING_OBJ(ret);
+  }
+
+  const bool config = strequal(name.data, "config_dirs");
+  VALIDATE_S(config || strequal(name.data, "data_dirs"), "name", name.data, {
+    return NIL;
+  });
+  char *const dirs = stdpaths_get_xdg_var(config ? kXDGConfigDirs : kXDGDataDirs);
+  ArrayBuilder list = KV_INITIAL_VALUE;
+  kvi_init(list);
+  if (dirs != NULL) {
+    const char *appname = get_appname(false);
+    const void *iter = NULL;
+    do {
+      size_t dir_len;
+      const char *dir;
+      iter = vim_env_iter(ENV_SEPCHAR, dirs, iter, &dir, &dir_len);
+      if (dir != NULL && dir_len > 0) {
+        char *full = concat_fnames_realloc(xmemdupz(dir, dir_len), appname, true);
+        kvi_push(list, STRING_OBJ(arena_string(arena, cstr_as_string(full))));
+        xfree(full);
+      }
+    } while (iter != NULL);
+    xfree(dirs);
+  }
+  return ARRAY_OBJ(arena_take_arraybuilder(arena, &list));
+}
+
+/// Gets a name for a temporary file, in a directory private to this Nvim. The file is not
+/// created; the directory is deleted when Nvim exits.
+///
+/// @param[out] err Error details, if any
+/// @return File name
+String nvim_tempname(Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  char *name = vim_tempname();
+  VALIDATE(name != NULL, "%s", "cannot create a temporary directory", {
+    return (String)STRING_INIT;
+  });
+  String ret = arena_string(arena, cstr_as_string(name));
+  xfree(name);
+  return ret;
 }
 
 /// Gets the current line.

@@ -68,7 +68,7 @@ end
 --- Example (function):
 --- ```lua
 --- cmd = function(dispatchers, config)
----   local cmd = vim.fn.executable('flow') == 1 and { 'flow', 'lsp' } or { 'npx', '--no-install', 'flow', 'lsp' }
+---   local cmd = vim.api.nvim_exepath('flow') ~= '' and { 'flow', 'lsp' } or { 'npx', '--no-install', 'flow', 'lsp' }
 ---   return vim.lsp.rpc.start(cmd, dispatchers)
 --- end
 --- ```

@@ -382,7 +382,7 @@ end
 --- function notify_readable(_err, readable)
 ---   vim.notify("readable? " .. tostring(readable))
 --- end
---- vim.uv.fs_access(vim.fn.stdpath("config"), "R", vim.schedule_wrap(notify_readable))
+--- vim.uv.fs_access(vim.api.nvim_stdpath("config"), "R", vim.schedule_wrap(notify_readable))
 --- ```
 ---
 ---@see |lua-loop-callbacks|

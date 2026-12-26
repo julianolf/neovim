@@ -308,7 +308,7 @@ local plugin_lock
 
 --- @return string
 local function get_plug_dir()
-  return vim.fs.joinpath(vim.fn.stdpath('data'), 'site', 'pack', 'core', 'opt')
+  return vim.fs.joinpath(api.nvim_stdpath('data'), 'site', 'pack', 'core', 'opt')
 end
 
 -- Git ------------------------------------------------------------------------
@@ -1365,7 +1365,7 @@ local function feedback_log(plug_list)
   vim.list_extend(lines, compute_feedback_lines(plug_list, true))
   lines[#lines + 1] = ''
 
-  local log_path = vim.fn.stdpath('log') .. '/nvim-pack.log'
+  local log_path = api.nvim_stdpath('log') .. '/nvim-pack.log'
   vim.fs.mkdir(vim.fs.dirname(log_path), { parents = true })
   vim.fn.writefile(lines, log_path, 'a')
 end

@@ -34,8 +34,8 @@ local function clipboard()
 
   if
     os.getenv('TMUX')
-    and vim.fn.executable('tmux') == 1
-    and vim.fn.executable('pbpaste') == 1
+    and vim.api.nvim_exepath('tmux') ~= ''
+    and vim.api.nvim_exepath('pbpaste') ~= ''
     and not cmd_ok({ 'pbpaste' })
   then
     local _, tmux_version = cli_version({ 'tmux', '-V' })

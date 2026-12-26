@@ -51,7 +51,7 @@ local M = {}
 --- @field find {total:number, time:number, not_found:number, stat?:number}
 
 --- @private
-M.path = vim.fn.stdpath('cache') .. '/luac'
+M.path = vim.api.nvim_stdpath('cache') .. '/luac'
 
 --- @private
 M.enabled = false
