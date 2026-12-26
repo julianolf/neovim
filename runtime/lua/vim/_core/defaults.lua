@@ -47,7 +47,7 @@ do
 
   vim.api.nvim_create_user_command('Open', function(cmd)
     if #cmd.fargs == 0 then
-      local current_file = vim.fn.expand('%')
+      local current_file = vim.api.nvim_buf_get_name(0)
       if current_file ~= '' then
         vim.ui.open(current_file)
       end

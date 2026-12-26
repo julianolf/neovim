@@ -241,7 +241,7 @@ local function get_locations(method, context, opts)
 
   local from = vim.fn.getpos('.')
   from[1] = buf
-  local tagname = vim.fn.expand('<cword>')
+  local tagname = api.nvim_get_cursor_text('word')
 
   lsp.buf_request_all(buf, method, function(client)
     ---@type lsp.TextDocumentPositionParams
@@ -800,7 +800,7 @@ function M.rename(new_name, opts)
   local win = api.nvim_get_current_win()
 
   -- Compute early to account for cursor movements after going async
-  local cword = vim.fn.expand('<cword>')
+  local cword = api.nvim_get_cursor_text('word')
 
   --- @param range lsp.Range
   --- @param position_encoding 'utf-8'|'utf-16'|'utf-32'
@@ -1067,6 +1067,13 @@ function M.list_workspace_folders()
   return workspace_folders
 end
 
+--- Directory of the current buffer's file, or the current directory for an unnamed buffer.
+--- @return string
+local function buf_dir()
+  local name = api.nvim_buf_get_name(0)
+  return name == '' and assert(vim.uv.cwd()) or vim.fs.dirname(name)
+end
+
 --- Add the folder at path to the workspace folders. If {path} is
 --- not provided, the user will be prompted for a path using |input()|.
 --- @param workspace_folder? string
@@ -1074,7 +1081,7 @@ function M.add_workspace_folder(workspace_folder)
   validate('workspace_folder', workspace_folder, 'string', true)
 
   workspace_folder = workspace_folder
-    or npcall(vim.fn.input, 'Workspace Folder: ', vim.fn.expand('%:p:h'), 'dir')
+    or npcall(vim.fn.input, 'Workspace Folder: ', buf_dir(), 'dir')
   api.nvim_command('redraw')
   if not (workspace_folder and #workspace_folder > 0) then
     return
@@ -1096,8 +1103,7 @@ end
 function M.remove_workspace_folder(workspace_folder)
   validate('workspace_folder', workspace_folder, 'string', true)
 
-  workspace_folder = workspace_folder
-    or npcall(vim.fn.input, 'Workspace Folder: ', vim.fn.expand('%:p:h'))
+  workspace_folder = workspace_folder or npcall(vim.fn.input, 'Workspace Folder: ', buf_dir())
   api.nvim_command('redraw')
   if not workspace_folder or #workspace_folder == 0 then
     return

@@ -115,6 +115,22 @@ describe('vim.snippet', function()
     )
   end)
 
+  it('inserts file name variables', function()
+    local dir = fn.getcwd()
+    api.nvim_buf_set_name(0, dir .. '/Xsnippet.tar.gz')
+    test_expand_success(
+      { '$TM_FILENAME $TM_FILENAME_BASE $TM_FILEPATH' },
+      { 'Xsnippet.tar.gz Xsnippet.tar ' .. dir .. '/Xsnippet.tar.gz' }
+    )
+  end)
+
+  it('uses defaults, or the current directory, in an unnamed buffer', function()
+    test_expand_success(
+      { '${TM_FILENAME:a} ${TM_FILENAME_BASE:b} ${TM_FILEPATH:c} $TM_DIRECTORY' },
+      { 'a b c ' .. fn.getcwd() }
+    )
+  end)
+
   it('uses default when variable is not set', function()
     test_expand_success({ 'print(${TM_CURRENT_WORD:foo})' }, { 'print(foo)' })
   end)

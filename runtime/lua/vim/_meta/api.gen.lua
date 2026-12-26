@@ -1447,6 +1447,21 @@ function vim.api.nvim_get_current_tabpage() end
 --- @return integer # |window-ID|
 function vim.api.nvim_get_current_win() end
 
+--- Gets the text under the cursor in the current window, like the `<cword>`, `<cWORD>` and
+--- `<cfile>` items of `expand()`.
+---
+--- Example:
+--- ```lua
+--- vim.print(vim.api.nvim_get_cursor_text('word'))
+--- ```
+---
+--- @param kind string What to get:
+--- - "WORD": The text up to whitespace under or after the cursor (`<cWORD>`).
+--- - "file": The file name or URL under the cursor, per 'isfname' (`<cfile>`).
+--- - "word": The keyword under or after the cursor, else the text (`<cword>`).
+--- @return string # The text, or "" if there is none.
+function vim.api.nvim_get_cursor_text(kind) end
+
 --- Gets all or specific highlight groups in a namespace.
 ---
 --- Note:

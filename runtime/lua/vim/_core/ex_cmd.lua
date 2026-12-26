@@ -290,7 +290,7 @@ function M.ex_oldfiles(eap)
       if idx then
         api.nvim_cmd({
           cmd = 'edit',
-          args = { vim.fn.expand(assert(files[idx])) },
+          args = { fs.normalize(assert(files[idx])) },
           magic = { file = false, bar = true }, -- May contain '%' (e.g. swapfiles), don't expand.
         }, {})
       end

@@ -37,6 +37,7 @@
 #include "nvim/eval/vars.h"
 #include "nvim/ex_docmd.h"
 #include "nvim/ex_eval.h"
+#include "nvim/file_search.h"
 #include "nvim/fileio.h"
 #include "nvim/fold.h"
 #include "nvim/globals.h"
@@ -816,6 +817,49 @@ String nvim_tempname(Arena *arena, Error *err)
   });
   String ret = arena_string(arena, cstr_as_string(name));
   xfree(name);
+  return ret;
+}
+
+/// Gets the text under the cursor in the current window, like the `<cword>`, `<cWORD>` and
+/// `<cfile>` items of |expand()|.
+///
+/// Example:
+/// ```lua
+/// vim.print(vim.api.nvim_get_cursor_text('word'))
+/// ```
+///
+/// @param kind  What to get:
+///              - "WORD": The text up to whitespace under or after the cursor (`<cWORD>`).
+///              - "file": The file name or URL under the cursor, per 'isfname' (`<cfile>`).
+///              - "word": The keyword under or after the cursor, else the text (`<cword>`).
+/// @param[out] err Error details, if any
+/// @return The text, or "" if there is none.
+String nvim_get_cursor_text(String kind, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  const bool file = strequal(kind.data, "file");
+  const bool word = strequal(kind.data, "word");
+  VALIDATE_S(file || word || strequal(kind.data, "WORD"), "kind", kind.data, {
+    return (String)STRING_INIT;
+  });
+
+  String ret = STRING_INIT;
+  emsg_off++;  // Nothing under the cursor is not an error here.
+  if (file) {
+    char *name = file_name_at_cursor(FNAME_HYP, 1, NULL);
+    if (name != NULL) {
+      ret = arena_string(arena, cstr_as_string(name));
+      xfree(name);
+    }
+  } else {
+    char *text;
+    size_t len = find_ident_under_cursor(&text, word ? (FIND_IDENT | FIND_STRING) : FIND_STRING,
+                                         NULL);
+    if (len > 0) {
+      ret = CBUF_TO_ARENA_STR(arena, text, len);
+    }
+  }
+  emsg_off--;
   return ret;
 }
 

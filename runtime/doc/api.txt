@@ -838,7 +838,7 @@ nvim_exepath({name})                                          *nvim_exepath()*
 <
 
     Attributes: ~
-        Since: 0.13.0
+        Since: 0.14.0
 
     Parameters: ~
       • {name}  (`string`) Executable name
@@ -1009,6 +1009,29 @@ nvim_get_current_win()                                *nvim_get_current_win()*
 
     Return: ~
         (`integer`) |window-ID|
+
+nvim_get_cursor_text({kind})                          *nvim_get_cursor_text()*
+    Gets the text under the cursor in the current window, like the `<cword>`,
+    `<cWORD>` and `<cfile>` items of |expand()|.
+
+    Example: >lua
+        vim.print(vim.api.nvim_get_cursor_text('word'))
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {kind}  (`string`) What to get:
+                • "WORD": The text up to whitespace under or after the cursor
+                  (`<cWORD>`).
+                • "file": The file name or URL under the cursor, per 'isfname'
+                  (`<cfile>`).
+                • "word": The keyword under or after the cursor, else the text
+                  (`<cword>`).
+
+    Return: ~
+        (`string`) The text, or "" if there is none.
 
 nvim_get_hl({ns_id}, {opts})                                   *nvim_get_hl()*
     Gets all or specific highlight groups in a namespace.
@@ -1770,7 +1793,7 @@ nvim_stdpath({name})                                          *nvim_stdpath()*
     See |base-directories| for the locations.
 
     Attributes: ~
-        Since: 0.13.0
+        Since: 0.14.0
 
     Parameters: ~
       • {name}  (`string`) Directory name
@@ -1804,7 +1827,7 @@ nvim_tempname()                                              *nvim_tempname()*
     file is not created; the directory is deleted when Nvim exits.
 
     Attributes: ~
-        Since: 0.13.0
+        Since: 0.14.0
 
     Return: ~
         (`string`) File name

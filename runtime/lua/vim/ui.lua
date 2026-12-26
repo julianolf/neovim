@@ -322,7 +322,7 @@ function M._get_urls()
     table.insert(
       urls,
       vim._with({ go = { isfname = vim.o.isfname .. ',@-@' } }, function()
-        return vim.fn.expand('<cfile>')
+        return vim.api.nvim_get_cursor_text('file')
       end)
     )
   end

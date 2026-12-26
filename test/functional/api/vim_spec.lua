@@ -863,6 +863,29 @@ describe('API', function()
     end)
   end)
 
+  describe('nvim_get_cursor_text', function()
+    it('gets the word, WORD or file name under the cursor', function()
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'foo.bar(baz)  see ~/x/y.txt', '' })
+      api.nvim_win_set_cursor(0, { 1, 4 })
+      eq('bar', api.nvim_get_cursor_text('word'))
+      eq('foo.bar(baz)', api.nvim_get_cursor_text('WORD'))
+      api.nvim_win_set_cursor(0, { 1, 20 })
+      eq('~/x/y.txt', api.nvim_get_cursor_text('file'))
+      -- After the cursor on the line.
+      api.nvim_win_set_cursor(0, { 1, 12 })
+      eq('see', api.nvim_get_cursor_text('word'))
+    end)
+
+    it('gives "" without a message when there is nothing', function()
+      api.nvim_win_set_cursor(0, { 1, 0 })
+      for _, kind in ipairs({ 'word', 'WORD', 'file' }) do
+        eq('', api.nvim_get_cursor_text(kind))
+      end
+      eq('', exec_capture('messages'))
+      eq("Invalid 'kind': 'nope'", pcall_err(api.nvim_get_cursor_text, 'nope'))
+    end)
+  end)
+
   describe('nvim_exec_lua', function()
     it('works', function()
       api.nvim_exec_lua('vim.api.nvim_set_var("test", 3)', {})

@@ -166,7 +166,7 @@ end
 --- ```lua
 --- vim.print(vim.fs.slug('/tmp/test/foo.md'))           --> "tmp-test-foo.md-{hash}"
 --- vim.print(vim.fs.slug('C:/src/project/main.c'))      --> "C--src-project-main.c-{hash}"
---- vim.print(vim.fs.slug(vim.fn.expand('~/file.txt')))  --> "~-file.txt-{hash}"
+--- vim.print(vim.fs.slug(vim.fs.normalize('~/file.txt')))  --> "~-file.txt-{hash}"
 --- vim.print(vim.fs.slug('---'))                        --> "=special-{hash}"
 --- vim.print(vim.fs.slug('term://foo/bar//123:bash'))   --> "=uri-term-foo-bar-123-bash-{hash}"
 --- vim.print(vim.fs.slug(('/a/very/long/path'):rep(10) .. '/file.txt', { maxlen = 60 }))

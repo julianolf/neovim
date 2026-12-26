@@ -851,7 +851,7 @@ local function is_empty_or_default(bufnr, option)
     return false
   end
 
-  return vim.startswith(scriptinfo[1].name, vim.fn.expand('$VIMRUNTIME'))
+  return vim.startswith(scriptinfo[1].name, assert(vim.env.VIMRUNTIME))
 end
 
 ---@param client vim.lsp.Client

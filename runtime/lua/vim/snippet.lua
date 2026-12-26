@@ -35,12 +35,12 @@ end
 --- @param default string
 --- @return string?
 local function resolve_variable(var, default)
-  --- @param str string
+  --- @param value string
   --- @return string
-  local function expand_or_default(str)
-    local expansion = vim.fn.expand(str) --[[@as string]]
-    return expansion == '' and default or expansion
+  local function or_default(value)
+    return value == '' and default or value
   end
+  local bufname = vim.api.nvim_buf_get_name(0)
 
   if var == 'TM_SELECTED_TEXT' then
     -- Snippets are expanded in insert mode only, so there's no selection.
@@ -48,19 +48,19 @@ local function resolve_variable(var, default)
   elseif var == 'TM_CURRENT_LINE' then
     return vim.api.nvim_get_current_line()
   elseif var == 'TM_CURRENT_WORD' then
-    return expand_or_default('<cword>')
+    return or_default(vim.api.nvim_get_cursor_text('word'))
   elseif var == 'TM_LINE_INDEX' then
     return tostring(vim.api.nvim_win_get_cursor(0)[1] - 1)
   elseif var == 'TM_LINE_NUMBER' then
     return tostring(vim.api.nvim_win_get_cursor(0)[1])
   elseif var == 'TM_FILENAME' then
-    return expand_or_default('%:t')
+    return or_default(vim.fs.basename(bufname))
   elseif var == 'TM_FILENAME_BASE' then
-    return expand_or_default('%:t:r')
+    return or_default((vim.fs.basename(bufname):gsub('(.)%.[^.]*$', '%1')))
   elseif var == 'TM_DIRECTORY' then
-    return expand_or_default('%:p:h')
+    return bufname == '' and assert(vim.uv.cwd()) or vim.fs.dirname(bufname)
   elseif var == 'TM_FILEPATH' then
-    return expand_or_default('%:p')
+    return or_default(bufname)
   end
 
   -- Unknown variable.

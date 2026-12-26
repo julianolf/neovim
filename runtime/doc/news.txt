@@ -69,6 +69,7 @@ API
 
 • |nvim_exepath()|, |nvim_stdpath()| and |nvim_tempname()| find executables, the standard
   directories and temporary file names.
+• |nvim_get_cursor_text()| gets the word, WORD or file name under the cursor.
 
 BUILD
 

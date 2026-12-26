@@ -569,7 +569,7 @@ local function update_editor_highlights(query_win, base_win, lang)
     return
   end
 
-  local cursor_word = vim.fn.expand('<cword>') --[[@as string]]
+  local cursor_word = api.nvim_get_cursor_text('word')
   -- Only highlight captures if the cursor is on a capture name
   if cursor_word:find('^@') == nil then
     return

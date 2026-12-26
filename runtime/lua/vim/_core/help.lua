@@ -228,7 +228,7 @@ end
 ---
 ---@return string? resolved The resolved help tag, or nil if no match found
 function M.resolve_tag()
-  local tag = vim.fn.expand('<cWORD>') --[[@as string]]
+  local tag = vim.api.nvim_get_cursor_text('WORD')
   if not tag or tag == '' then
     return nil
   end
