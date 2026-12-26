@@ -134,6 +134,8 @@ jobs:
           - build: { runner: macos-15-intel, os: macos, flavor: intel }
             test: unittest functionaltest
     runs-on: ${{ matrix.build.runner }}
+    # GitHub often has no Intel runner to give; don't fail the run for that.
+    continue-on-error: ${{ matrix.build.flavor == 'intel' }}
     timeout-minutes: 45
     env:
       # Tests need a compiled-in install path; nothing is installed there.
