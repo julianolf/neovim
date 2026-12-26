@@ -111,7 +111,7 @@ end
 local function foldupdate(bufnr)
   for _, winid in ipairs(vim.fn.win_findbuf(bufnr)) do
     local wininfo = vim.fn.getwininfo(winid)[1]
-    if wininfo and wininfo.tabnr == vim.fn.tabpagenr() then
+    if wininfo and wininfo.tabnr == api.nvim_tabpage_get_number(0) then
       if vim.wo[winid].foldmethod == 'expr' then
         vim._foldupdate(winid, 0, api.nvim_buf_line_count(bufnr))
       end
@@ -398,7 +398,7 @@ function M.foldtext(lnum)
   local row = lnum - 1
   local state = State.active[bufnr]
   local lang = state and state.lang
-  local line = vim.fn.getline(lnum)
+  local line = api.nvim_buf_get_lines(0, lnum - 1, lnum, false)[1] or ''
   if not lang then
     return line
   end ---@cast state -nil

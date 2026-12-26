@@ -36,7 +36,7 @@ function M.select_suggest(items, bad)
     end
     -- Queue ":normal! [idx]z=" as user input, so the recursive spell_suggest runs via the normal
     -- input-dispatch loop. Using vim.schedule + vim.cmd can hang bc of "Press ENTER".
-    vim.fn.feedkeys(vim.keycode(('<Cmd>normal! %dz=<CR>'):format(idx)), 'in')
+    vim.api.nvim_feedkeys(vim.keycode(('<Cmd>normal! %dz=<CR>'):format(idx)), 'in', true)
   end)
 end
 

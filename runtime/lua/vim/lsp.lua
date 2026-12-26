@@ -1406,7 +1406,7 @@ function lsp.formatexpr(opts)
   opts = opts or {}
   local timeout_ms = opts.timeout_ms or 500
 
-  if vim.list_contains({ 'i', 'R' }, vim.fn.mode()) then
+  if vim.list_contains({ 'i', 'R' }, api.nvim_get_mode().mode:sub(1, 1)) then
     -- `formatexpr` is also called when exceeding `textwidth` in insert mode
     -- fall back to internal formatting
     return 1
@@ -1424,7 +1424,7 @@ function lsp.formatexpr(opts)
     local params = util.make_formatting_params()
     local method ---@type vim.lsp.protocol.Method.ClientToServer.Request?
     if client:supports_method('textDocument/rangeFormatting') then
-      local end_line = vim.fn.getline(end_lnum)
+      local end_line = api.nvim_buf_get_lines(0, end_lnum - 1, end_lnum, false)[1] or ''
       local end_col = vim.str_utfindex(end_line, client.offset_encoding)
       --- @cast params +lsp.DocumentRangeFormattingParams
       params.range = {

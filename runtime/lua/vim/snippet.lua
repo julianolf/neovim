@@ -359,7 +359,7 @@ local function select_tabstop(tabstop)
   end
 
   local range = tabstop:get_range()
-  local mode = vim.fn.mode()
+  local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
 
   if vim.fn.pumvisible() ~= 0 then
     -- Close the choice completion menu if open.
@@ -407,7 +407,7 @@ local function setup_autocmds(bufnr)
     buf = bufnr,
   }, function()
     -- Just update the tabstop in insert and select modes.
-    if not vim.fn.mode():match('^[isS]') then
+    if not vim.api.nvim_get_mode().mode:match('^[isS]') then
       return
     end
 

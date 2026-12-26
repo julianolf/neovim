@@ -51,7 +51,11 @@ function M.select_tag(eap, extra)
     -- Queue ":[mods] [idx](s)tag {tagname}" as user input, so the recursive do_tag runs via the
     -- normal input-dispatch loop. Using vim.schedule + vim.cmd can hang bc of "Press ENTER".
     local cmd = stag and 'stag' or 'tag'
-    vim.fn.feedkeys(vim.keycode(('<Cmd>%s%d%s %s<CR>'):format(mods_str, idx, cmd, tagname)), 'in')
+    vim.api.nvim_feedkeys(
+      vim.keycode(('<Cmd>%s%d%s %s<CR>'):format(mods_str, idx, cmd, tagname)),
+      'in',
+      true
+    )
   end)
 end
 

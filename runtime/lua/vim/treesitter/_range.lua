@@ -185,14 +185,14 @@ function M.visual_select(range)
   -- If the selection ends at column 0, adjust the position to the end of the previous line.
   if end_col == 0 then
     end_row = end_row - 1
-    end_col = #vim.fn.getline(end_row + 1) + 1
+    end_col = #(api.nvim_buf_get_lines(0, end_row, end_row + 1, false)[1] or '') + 1
   end
 
   if vim.o.selection == 'exclusive' then
     end_col = end_col + 1
   end
 
-  if not vim.fn.mode():find('^[vV\22]') then
+  if not api.nvim_get_mode().mode:find('^[vV\22]') then
     -- Operator-pending: select directly, not via "gv", to keep the user's '< '> (|omap-info|).
     api.nvim_win_set_cursor(0, { start_row + 1, start_col })
     vim.cmd.normal({ 'v', bang = true })

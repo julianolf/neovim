@@ -448,7 +448,7 @@ function M._check(eap)
 
   -- This should only happen when doing `:checkhealth vim`
   if next(healthchecks) == nil then
-    vim.fn.setline(1, 'ERROR: No healthchecks found.')
+    vim.api.nvim_buf_set_lines(bufnr, 0, 1, false, { 'ERROR: No healthchecks found.' })
     return
   end
 
@@ -520,7 +520,7 @@ function M._check(eap)
       end
 
       local report = get_summary()
-      local replen = vim.fn.strwidth(report)
+      local replen = vim.api.nvim_strwidth(report)
       local header = {
         string.rep('=', 78),
         -- Example: `foo.health: [ …] 1 ⚠️  5 ❌`

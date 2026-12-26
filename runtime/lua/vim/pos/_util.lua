@@ -76,7 +76,7 @@ function M.get_lines(buf, rows)
   end
 
   -- Use loaded buffers if available.
-  if vim.fn.bufloaded(buf) == 1 then
+  if api.nvim_buf_is_loaded(buf) then
     return buf_lines()
   end
 

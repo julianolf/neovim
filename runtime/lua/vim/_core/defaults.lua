@@ -71,7 +71,7 @@ do
     local function _visual_search(forward)
       local pos = vim.fn.getpos('.')
       local vpos = vim.fn.getpos('v')
-      local mode = vim.fn.mode()
+      local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
       local chunks = vim.fn.getregion(pos, vpos, { type = mode })
       local esc_chunks = vim
         .iter(chunks)
@@ -182,8 +182,11 @@ do
       end
     end, { desc = gx_desc })
     vim.keymap.set({ 'x' }, 'gx', function()
-      local lines =
-        vim.fn.getregion(vim.fn.getpos('.'), vim.fn.getpos('v'), { type = vim.fn.mode() })
+      local lines = vim.fn.getregion(
+        vim.fn.getpos('.'),
+        vim.fn.getpos('v'),
+        { type = vim.api.nvim_get_mode().mode:sub(1, 1) }
+      )
       -- Trim whitespace on each line and concatenate.
       local err = do_open(table.concat(vim.iter(lines):map(vim.trim):totable()))
       if err then

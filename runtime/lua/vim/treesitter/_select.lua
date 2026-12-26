@@ -362,7 +362,7 @@ local function get_selection()
     pos2[3] = pos2[3] - 1
   end
 
-  if pos2[3] == #vim.fn.getline(pos2[2]) + 1 then
+  if pos2[3] == #(vim.api.nvim_buf_get_lines(0, pos2[2] - 1, pos2[2], false)[1] or '') + 1 then
     pos2[2] = pos2[2] + 1
     pos2[3] = 0
   else

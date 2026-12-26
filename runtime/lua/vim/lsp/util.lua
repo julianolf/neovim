@@ -816,10 +816,10 @@ function M.make_floating_popup_options(width, height, opts)
   validate('opts.offset_y', opts.offset_y, 'number', true)
 
   local lines_above = vim.fn.winline() - 1
-  local lines_below = vim.fn.winheight(0) - lines_above
+  local lines_below = api.nvim_win_get_height(0) - lines_above
   if opts.relative == 'mouse' then
     lines_above = vim.fn.getmousepos().line - 1
-    lines_below = vim.fn.winheight(0) - lines_above
+    lines_below = api.nvim_win_get_height(0) - lines_above
   elseif opts.relative == 'editor' then
     -- No cursor to anchor against; treat the whole editor as space below.
     lines_above = 0
@@ -943,7 +943,7 @@ function M._show_document(uri, range, position_encoding, opts)
     -- Push a new item into tagstack
     local from = { vim.fn.bufnr('%'), vim.fn.line('.'), vim.fn.col('.'), 0 }
     local items = { { tagname = vim.fn.expand('<cword>'), from = from } }
-    vim.fn.settagstack(vim.fn.win_getid(), { items = items }, 't')
+    vim.fn.settagstack(api.nvim_get_current_win(), { items = items }, 't')
   end
 
   local win = opts.reuse_win and vim.fn.win_findbuf(bufnr)[1]

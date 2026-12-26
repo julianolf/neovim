@@ -249,19 +249,25 @@ local function textobject()
   local parts = get_comment_parts({ lnum_cur, vim.fn.col('.') })
   local comment_check = make_comment_check(parts)
 
-  if not comment_check(vim.fn.getline(lnum_cur)) then
+  if not comment_check(vim.api.nvim_buf_get_lines(0, lnum_cur - 1, lnum_cur, false)[1] or '') then
     return
   end
 
   -- Compute commented range
   local lnum_from = lnum_cur
-  while (lnum_from >= 2) and comment_check(vim.fn.getline(lnum_from - 1)) do
+  while
+    (lnum_from >= 2)
+    and comment_check(vim.api.nvim_buf_get_lines(0, lnum_from - 2, lnum_from - 1, false)[1] or '')
+  do
     lnum_from = lnum_from - 1
   end
 
   local lnum_to = lnum_cur
   local n_lines = vim.api.nvim_buf_line_count(0)
-  while (lnum_to <= n_lines - 1) and comment_check(vim.fn.getline(lnum_to + 1)) do
+  while
+    (lnum_to <= n_lines - 1)
+    and comment_check(vim.api.nvim_buf_get_lines(0, lnum_to, lnum_to + 1, false)[1] or '')
+  do
     lnum_to = lnum_to + 1
   end
 

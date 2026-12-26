@@ -51,7 +51,11 @@ function M.open(type, init_line, init_col)
   type = type or ':'
   assert(cmdwin_types[type], 'cmdwin: unknown type: ' .. tostring(type))
   if state ~= nil then
-    if vim.list_contains(vim.fn.tabpagebuflist(), state.buf) then
+    if
+      vim.iter(vim.api.nvim_tabpage_list_wins(0)):any(function(w)
+        return vim.api.nvim_win_get_buf(w) == state.buf
+      end)
+    then
       vim.api.nvim_echo(
         { { 'E1292: Command-line window is already open', 'ErrorMsg' } },
         true,

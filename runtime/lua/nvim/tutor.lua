@@ -43,7 +43,7 @@ end
 ---@param line integer 1-based
 local function check_line(line)
   if vim.b.tutor_metadata and vim.b.tutor_metadata.expect and vim.b.tutor_extmarks then
-    local ctext = vim.fn.getline(line)
+    local ctext = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1] or ''
 
     ---@type vim.api.keyset.get_extmark_item[]
     local extmarks = vim

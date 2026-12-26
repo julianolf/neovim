@@ -2,7 +2,7 @@ local M = {}
 
 --- Checks that the logfile is accessible.
 function M.check_log_file()
-  if vim.fn.mode() == 'c' then -- Ex mode
+  if vim.api.nvim_get_mode().mode:sub(1, 1) == 'c' then -- Ex mode
     return
   end
 

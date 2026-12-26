@@ -61,9 +61,10 @@ function M.select_swap(items)
     end
     -- Queue ":recover! <swapfile>" as user input, so the recursive recovery runs via the normal
     -- input-dispatch loop. Using vim.schedule + vim.cmd can hang bc of "Press ENTER".
-    vim.fn.feedkeys(
+    api.nvim_feedkeys(
       vim.keycode(('<Cmd>recover! %s<CR>'):format(vim.fn.fnameescape(assert(items[idx])))),
-      'in'
+      'in',
+      true
     )
   end)
 end

@@ -230,7 +230,7 @@ local function extract_with_password(command, source, path, dir)
       reenter = true
     end
     buffered = ''
-    vim.fn.chansend(job, sent .. '\r')
+    api.nvim_chan_send(job, sent .. '\r')
   end
   --- @cast exited -?
 
