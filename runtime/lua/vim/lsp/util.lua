@@ -947,7 +947,7 @@ function M._show_document(uri, range, position_encoding, opts)
     vim.fn.settagstack(api.nvim_get_current_win(), { items = items }, 't')
   end
 
-  local win = opts.reuse_win and vim.fn.win_findbuf(bufnr)[1]
+  local win = opts.reuse_win and api.nvim_buf_get_wins(bufnr, {})[1]
     or focus and api.nvim_get_current_win()
     or create_window_without_focus()
 
@@ -1027,7 +1027,7 @@ end
 ---@param winnr integer
 ---@return boolean `true` if `winnr` is a valid floating window
 local function is_float(winnr)
-  return api.nvim_win_is_valid(winnr) and vim.fn.win_gettype(winnr) == 'popup'
+  return api.nvim_win_is_valid(winnr) and api.nvim_win_get_info(winnr).type == 'popup'
 end
 
 ---Returns true if the line is empty or only contains whitespace.

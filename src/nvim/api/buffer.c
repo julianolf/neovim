@@ -950,6 +950,47 @@ void nvim_buf_del_var(Buffer buf, String name, Error *err)
   dict_set_var(b->b_vars, name, NIL, true, false, NULL, err);
 }
 
+/// Gets the windows showing a buffer, like |win_findbuf()|.
+///
+/// Example:
+/// ```lua
+/// -- First window showing the buffer in the current tab page, like bufwinid().
+/// local win = vim.api.nvim_buf_get_wins(buf, { tabpage = 0 })[1]
+/// ```
+///
+/// @param buf  Buffer id, or 0 for current buffer
+/// @param opts  Optional parameters.
+///              - tabpage: Only get windows in this tab page (0 for the current one).
+/// @param[out] err Error details, if any
+/// @return List of |window-ID|s, in the order of |nvim_list_wins()|.
+ArrayOf(Window) nvim_buf_get_wins(Buffer buf, Dict(buf_get_wins) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *b = find_buffer_by_handle(buf, err);
+  if (b == NULL) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  tabpage_T *only = NULL;
+  if (HAS_KEY(opts, buf_get_wins, tabpage)) {
+    only = find_tab_by_handle(opts->tabpage, err);
+    if (only == NULL) {
+      return (Array)ARRAY_DICT_INIT;
+    }
+  }
+
+  size_t n = 0;
+  FOR_ALL_TAB_WINDOWS(tp, wp) {
+    n += (wp->w_buffer == b && (only == NULL || tp == only));
+  }
+  Array rv = arena_array(arena, n);
+  FOR_ALL_TAB_WINDOWS(tp, wp) {
+    if (wp->w_buffer == b && (only == NULL || tp == only)) {
+      ADD_C(rv, WINDOW_OBJ(wp->handle));
+    }
+  }
+  return rv;
+}
+
 /// Gets the full/absolute filepath of the buffer, or the buffer name for non-file buffers.
 ///
 /// If the buffer represents a directory, the name ends with a path separator,

@@ -10,6 +10,7 @@
 #include "nvim/api/private/validate.h"
 #include "nvim/api/window.h"
 #include "nvim/autocmd.h"
+#include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
 #include "nvim/context.h"
 #include "nvim/cursor.h"
@@ -612,4 +613,61 @@ void nvim_win_resize(Window win, Integer width, Integer height, Dict(win_resize)
   if (!ERROR_SET(err) && width >= 0) {
     TRY_WRAP(err, win_setwidth_win((int)width, w, from_left));
   }
+}
+
+/// Gets information about a window, like |getwininfo()|.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param[out] err Error details, if any
+/// @return Dict with these keys:
+///         - bufnr: Buffer shown in the window.
+///         - botline: Last complete displayed buffer line.
+///         - height: Height (excluding winbar and statusline).
+///         - leftcol: First column displayed; only used when 'wrap' is off.
+///         - loclist: true if showing a location list.
+///         - quickfix: true if showing a quickfix or location list.
+///         - status_height: Height of the statusline.
+///         - tabnr: Tab page number.
+///         - terminal: true if showing a terminal buffer.
+///         - textoff: Number of columns occupied by any 'foldcolumn', 'signcolumn' and line
+///           number in front of the text.
+///         - topline: First displayed buffer line.
+///         - type: Window type, like |win_gettype()|: "" for a normal window, "autocmd",
+///           "command", "loclist", "popup" (floating), "preview" or "quickfix".
+///         - width: Width (excluding 'foldcolumn', 'signcolumn' and line numbers).
+///         - winbar: 1 if the window has a toolbar, 0 otherwise.
+///         - wincol: Leftmost screen column of the window, starting at 1.
+///         - winnr: Window number.
+///         - winrow: Topmost screen line of the window, starting at 1.
+DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  validate_botline_win(wp);  // Make sure w_botline is valid.
+  int tabnr = 0;
+  int winnr = 0;
+  win_get_tabwin(wp->handle, &tabnr, &winnr);
+
+  Dict rv = arena_dict(arena, 17);
+  PUT_C(rv, "bufnr", INTEGER_OBJ(wp->w_buffer->handle));
+  PUT_C(rv, "botline", INTEGER_OBJ(wp->w_botline - 1));
+  PUT_C(rv, "height", INTEGER_OBJ(wp->w_view_height));
+  PUT_C(rv, "leftcol", INTEGER_OBJ(wp->w_leftcol));
+  PUT_C(rv, "loclist", BOOLEAN_OBJ(bt_quickfix(wp->w_buffer) && wp->w_llist_ref != NULL));
+  PUT_C(rv, "quickfix", BOOLEAN_OBJ(bt_quickfix(wp->w_buffer)));
+  PUT_C(rv, "status_height", INTEGER_OBJ(wp->w_status_height));
+  PUT_C(rv, "tabnr", INTEGER_OBJ(tabnr));
+  PUT_C(rv, "terminal", BOOLEAN_OBJ(bt_terminal(wp->w_buffer)));
+  PUT_C(rv, "textoff", INTEGER_OBJ(win_col_off(wp)));
+  PUT_C(rv, "topline", INTEGER_OBJ(wp->w_topline));
+  PUT_C(rv, "type", CSTR_AS_OBJ(win_type(wp)));
+  PUT_C(rv, "width", INTEGER_OBJ(wp->w_view_width));
+  PUT_C(rv, "winbar", INTEGER_OBJ(wp->w_winbar_height));
+  PUT_C(rv, "wincol", INTEGER_OBJ(wp->w_wincol + 1));
+  PUT_C(rv, "winnr", INTEGER_OBJ(winnr));
+  PUT_C(rv, "winrow", INTEGER_OBJ(wp->w_winrow + 1));
+  return rv;
 }

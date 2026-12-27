@@ -254,7 +254,7 @@ function FoldInfo:do_foldupdate(bufnr)
 
   local srow, erow = self.foldupdate_range[1], self.foldupdate_range[2]
   self.foldupdate_range = nil
-  for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+  for _, win in ipairs(api.nvim_buf_get_wins(bufnr, {})) do
     if vim.wo[win].foldmethod == 'expr' then
       vim._foldupdate(win, srow, erow)
     end

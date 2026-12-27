@@ -2297,6 +2297,32 @@ describe('api/buf', function()
     end)
   end)
 
+  describe('nvim_buf_get_wins', function()
+    it('lists the windows showing a buffer, optionally in one tab page', function()
+      local buf = api.nvim_get_current_buf()
+      local win1 = api.nvim_get_current_win()
+      command('split')
+      local win2 = api.nvim_get_current_win()
+      command('tabnew')
+      local tab2 = api.nvim_get_current_tabpage()
+      command('buffer ' .. buf)
+      local win3 = api.nvim_get_current_win()
+      local float = api.nvim_open_win(
+        buf,
+        false,
+        { relative = 'editor', row = 0, col = 0, width = 2, height = 2 }
+      )
+      eq(fn.win_findbuf(buf), api.nvim_buf_get_wins(buf, {}))
+      eq({ win3, float }, api.nvim_buf_get_wins(buf, { tabpage = 0 }))
+      command('tabnext 1')
+      eq({ win2, win1 }, api.nvim_buf_get_wins(0, { tabpage = 0 }))
+      eq({ win3, float }, api.nvim_buf_get_wins(buf, { tabpage = tab2 }))
+      eq({}, api.nvim_buf_get_wins(api.nvim_create_buf(false, true), {}))
+      eq('Invalid tabpage id: 999', pcall_err(api.nvim_buf_get_wins, buf, { tabpage = 999 }))
+      eq('Invalid buffer id: 999', pcall_err(api.nvim_buf_get_wins, 999, {}))
+    end)
+  end)
+
   describe('nvim_buf_get_offset', function()
     local get_offset = api.nvim_buf_get_offset
     it('works', function()

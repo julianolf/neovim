@@ -477,12 +477,12 @@ end
 --- @private
 --- @return lsp.Range
 function STHighlighter:get_overscan_range()
-  local wins = vim.fn.win_findbuf(self.bufnr)
+  local wins = api.nvim_buf_get_wins(self.bufnr, {})
   local num_lines = api.nvim_buf_line_count(self.bufnr)
   local min_start, max_end = nil, nil
 
   for _, win in ipairs(wins) do
-    local wininfo = vim.fn.getwininfo(win)[1]
+    local wininfo = api.nvim_win_get_info(win)
     if wininfo then
       -- Overscan the token request by the height of the window on each side
       -- to prevent flickering when navigating up and down.
@@ -598,7 +598,8 @@ function STHighlighter:process_response(response, client, request, range)
   }
 
   -- redraw all windows displaying buffer
-  if vim.fn.win_gettype(vim.fn.bufwinid(self.bufnr)) == '' then
+  local win = api.nvim_buf_get_wins(self.bufnr, { tabpage = 0 })[1]
+  if win and api.nvim_win_get_info(win).type == '' then
     api.nvim__redraw({ buf = self.bufnr, valid = true })
   end
 end
@@ -1014,7 +1015,7 @@ function M._refresh(err, _, ctx)
     if highlighter.client_state[ctx.client_id] then
       highlighter:mark_dirty(ctx.client_id)
 
-      if not vim.tbl_isempty(vim.fn.win_findbuf(bufnr)) then
+      if not vim.tbl_isempty(api.nvim_buf_get_wins(bufnr, {})) then
         -- some LSPs send rapid fire refresh notifications, so we'll debounce them with debounce_request()
         highlighter:debounce_request(ctx.client_id)
       end

@@ -296,7 +296,11 @@ local function get_locations(method, context, opts)
         and method ~= 'textDocument/references'
       then
         local tagstack = { { tagname = tagname, from = from } }
-        vim.fn.settagstack(vim.fn.bufwinid(buf), { items = tagstack }, 't')
+        vim.fn.settagstack(
+          api.nvim_buf_get_wins(buf, { tabpage = 0 })[1] or -1,
+          { items = tagstack },
+          't'
+        )
         if opts.loclist then
           vim.cmd('lfirst')
         else

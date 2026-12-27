@@ -704,17 +704,29 @@ void f_win_gettype(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       return;
     }
   }
-  if (is_ctx_win(wp)) {
-    rettv->vval.v_string = xstrdup("autocmd");
-  } else if (wp->w_p_pvw) {
-    rettv->vval.v_string = xstrdup("preview");
-  } else if (wp->w_floating) {
-    rettv->vval.v_string = xstrdup("popup");
-  } else if (bt_cmdwin(wp->w_buffer)) {
-    rettv->vval.v_string = xstrdup("command");
-  } else if (bt_quickfix(wp->w_buffer)) {
-    rettv->vval.v_string = xstrdup((wp->w_llist_ref != NULL ? "loclist" : "quickfix"));
+  const char *type = win_type(wp);
+  if (*type != NUL) {
+    rettv->vval.v_string = xstrdup(type);
   }
+}
+
+/// The type of window "wp", like win_gettype(): "autocmd", "preview", "popup" (floating),
+/// "command", "loclist", "quickfix", or "" for a normal window.
+const char *win_type(win_T *wp)
+  FUNC_ATTR_NONNULL_ALL FUNC_ATTR_PURE
+{
+  if (is_ctx_win(wp)) {
+    return "autocmd";
+  } else if (wp->w_p_pvw) {
+    return "preview";
+  } else if (wp->w_floating) {
+    return "popup";
+  } else if (bt_cmdwin(wp->w_buffer)) {
+    return "command";
+  } else if (bt_quickfix(wp->w_buffer)) {
+    return wp->w_llist_ref != NULL ? "loclist" : "quickfix";
+  }
+  return "";
 }
 
 /// "getcmdwintype()" function

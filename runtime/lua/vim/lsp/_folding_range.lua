@@ -109,8 +109,8 @@ end
 --- Force `foldexpr()` to be re-evaluated, without opening folds.
 ---@param bufnr integer
 local function foldupdate(bufnr)
-  for _, winid in ipairs(vim.fn.win_findbuf(bufnr)) do
-    local wininfo = vim.fn.getwininfo(winid)[1]
+  for _, winid in ipairs(api.nvim_buf_get_wins(bufnr, {})) do
+    local wininfo = api.nvim_win_get_info(winid)
     if wininfo and wininfo.tabnr == api.nvim_tabpage_get_number(0) then
       if vim.wo[winid].foldmethod == 'expr' then
         vim._foldupdate(winid, 0, api.nvim_buf_line_count(bufnr))

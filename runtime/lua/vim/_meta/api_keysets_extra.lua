@@ -244,6 +244,25 @@ error('Cannot require a meta file')
 --- @field bar boolean
 --- @field file boolean
 
+--- @class vim.api.keyset.win_info
+--- @field bufnr integer
+--- @field botline integer
+--- @field height integer
+--- @field leftcol integer
+--- @field loclist boolean
+--- @field quickfix boolean
+--- @field status_height integer
+--- @field tabnr integer
+--- @field terminal boolean
+--- @field textoff integer
+--- @field topline integer
+--- @field type ''|'autocmd'|'command'|'loclist'|'popup'|'preview'|'quickfix'
+--- @field width integer
+--- @field winbar integer
+--- @field wincol integer
+--- @field winnr integer
+--- @field winrow integer
+
 --- @class vim.api.keyset.eval_statusline_ret.highlight
 --- @field start integer
 --- @field group string

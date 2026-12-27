@@ -199,7 +199,8 @@ function M.on_inlayhint(err, result, ctx)
     namespace_cleared = false,
   }
 
-  if vim.fn.win_gettype(vim.fn.bufwinid(bufnr)) == '' then
+  local win = api.nvim_buf_get_wins(bufnr, { tabpage = 0 })[1]
+  if win and api.nvim_win_get_info(win).type == '' then
     api.nvim__redraw({ buf = bufnr, valid = true, flush = false })
   end
 end
@@ -233,7 +234,7 @@ function M.on_refresh(err, _, ctx)
       provider:cancel_active_request(ctx.client_id)
       state.current_result.version = nil
 
-      if not vim.tbl_isempty(vim.fn.win_findbuf(bufnr)) then
+      if not vim.tbl_isempty(api.nvim_buf_get_wins(bufnr, {})) then
         provider:refresh(ctx.client_id)
       end
     end

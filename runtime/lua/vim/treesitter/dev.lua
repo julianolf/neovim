@@ -413,7 +413,7 @@ function M.inspect_tree(opts)
 
       -- update source window if original was closed
       if not api.nvim_win_is_valid(win) then
-        win = assert(vim.fn.win_findbuf(buf)[1])
+        win = assert(api.nvim_buf_get_wins(buf, {})[1])
       end
 
       api.nvim_set_current_win(win)
@@ -489,7 +489,7 @@ function M.inspect_tree(opts)
 
     -- update source window if original was closed
     if not api.nvim_win_is_valid(win) then
-      win = assert(vim.fn.win_findbuf(buf)[1])
+      win = assert(api.nvim_buf_get_wins(buf, {})[1])
     end
 
     local topline, botline = vim.fn.line('w0', win), vim.fn.line('w$', win)
@@ -538,12 +538,12 @@ function M.inspect_tree(opts)
   nvim_on({ 'BufHidden', 'BufUnload', 'QuitPre' }, group, { buf = buf }, function()
     -- don't close inpector window if source buffer
     -- has more than one open window
-    if #vim.fn.win_findbuf(buf) > 1 then
+    if #api.nvim_buf_get_wins(buf, {}) > 1 then
       return
     end
 
     -- close all tree windows
-    for _, window in pairs(vim.fn.win_findbuf(b)) do
+    for _, window in pairs(api.nvim_buf_get_wins(b, {})) do
       close_win(window)
     end
 

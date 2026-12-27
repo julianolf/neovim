@@ -17,6 +17,9 @@ error('Cannot require a meta file')
 --- @field force? boolean
 --- @field unload? boolean
 
+--- @class vim.api.keyset.buf_get_wins
+--- @field tabpage? integer
+
 --- @class vim.api.keyset.chan_set
 --- @field addr? string
 --- @field detach? boolean

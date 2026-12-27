@@ -777,7 +777,7 @@ local function check_sysinfo()
 
   nvim_on('FileType', nil, { pattern = 'checkhealth', once = true }, function(ev)
     local buf = ev.buf
-    local win = vim.fn.bufwinid(buf)
+    local win = vim.api.nvim_buf_get_wins(buf, { tabpage = 0 })[1] or -1
     if win == -1 then
       return
     end

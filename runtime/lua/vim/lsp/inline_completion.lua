@@ -222,8 +222,12 @@ function Completor:show(hint)
   if current.range then
     row, col = current.range:to_extmark()
   else
-    row, col =
-      vim.pos.cursor(self.bufnr, api.nvim_win_get_cursor(vim.fn.bufwinid(self.bufnr))):to_extmark()
+    row, col = vim.pos
+      .cursor(
+        self.bufnr,
+        api.nvim_win_get_cursor(assert(api.nvim_buf_get_wins(self.bufnr, { tabpage = 0 })[1]))
+      )
+      :to_extmark()
   end
 
   -- To ensure that virtual text remains visible continuously (without flickering)
@@ -366,7 +370,8 @@ function Completor:accept(item)
       local lines = vim.split(insert_text, '\n')
       api.nvim_buf_set_text(self.bufnr, start_row, start_col, end_row, end_col, lines)
       local win = api.nvim_get_current_win()
-      win = api.nvim_win_get_buf(win) == self.bufnr and win or vim.fn.bufwinid(self.bufnr)
+      win = api.nvim_win_get_buf(win) == self.bufnr and win
+        or assert(api.nvim_buf_get_wins(self.bufnr, { tabpage = 0 })[1])
       local row, col = item.range:to_mark()
       api.nvim_win_set_cursor(win, {
         row + #lines - 1,

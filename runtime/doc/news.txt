@@ -72,6 +72,8 @@ API
 • |nvim_get_cursor_text()| gets the word, WORD or file name under the cursor.
 • |nvim_get_env()|, |nvim_set_env()| and |nvim_sha256()| read and write environment variables
   and hash data.
+• |nvim_buf_get_wins()| lists the windows showing a buffer, |nvim_win_get_info()| describes a
+  window.
 
 BUILD
 

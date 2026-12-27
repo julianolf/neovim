@@ -1496,7 +1496,7 @@ end
 --- vim.api.nvim_create_autocmd('LspNotify', {
 ---   callback = function(ev)
 ---     if ev.data.method == 'textDocument/didOpen' then
----       vim.lsp.foldclose('imports', vim.fn.bufwinid(ev.buf))
+---       vim.lsp.foldclose('imports', vim.api.nvim_buf_get_wins(ev.buf, { tabpage = 0 })[1])
 ---     end
 ---   end,
 --- })

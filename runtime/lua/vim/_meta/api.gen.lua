@@ -594,6 +594,20 @@ function vim.api.nvim_buf_get_text(buf, start_row, start_col, end_row, end_col, 
 --- @return any # Variable value
 function vim.api.nvim_buf_get_var(buf, name) end
 
+--- Gets the windows showing a buffer, like `win_findbuf()`.
+---
+--- Example:
+--- ```lua
+--- -- First window showing the buffer in the current tab page, like bufwinid().
+--- local win = vim.api.nvim_buf_get_wins(buf, { tabpage = 0 })[1]
+--- ```
+---
+--- @param buf integer Buffer id, or 0 for current buffer
+--- @param opts vim.api.keyset.buf_get_wins? Optional parameters.
+--- - tabpage: Only get windows in this tab page (0 for the current one).
+--- @return integer[] # List of |window-ID|s, in the order of |nvim_list_wins()|.
+function vim.api.nvim_buf_get_wins(buf, opts) end
+
 --- Checks if a buffer is valid and loaded. See `api-buffer` for more info
 --- about unloaded buffers.
 ---
@@ -2583,6 +2597,31 @@ function vim.api.nvim_win_get_cursor(win) end
 --- @param win integer `window-ID`, or 0 for current window
 --- @return integer # Height as a count of rows
 function vim.api.nvim_win_get_height(win) end
+
+--- Gets information about a window, like `getwininfo()`.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @return vim.api.keyset.win_info # Dict with these keys:
+--- - bufnr: Buffer shown in the window.
+--- - botline: Last complete displayed buffer line.
+--- - height: Height (excluding winbar and statusline).
+--- - leftcol: First column displayed; only used when 'wrap' is off.
+--- - loclist: true if showing a location list.
+--- - quickfix: true if showing a quickfix or location list.
+--- - status_height: Height of the statusline.
+--- - tabnr: Tab page number.
+--- - terminal: true if showing a terminal buffer.
+--- - textoff: Number of columns occupied by any 'foldcolumn', 'signcolumn' and line
+---   number in front of the text.
+--- - topline: First displayed buffer line.
+--- - type: Window type, like |win_gettype()|: "" for a normal window, "autocmd",
+---   "command", "loclist", "popup" (floating), "preview" or "quickfix".
+--- - width: Width (excluding 'foldcolumn', 'signcolumn' and line numbers).
+--- - winbar: 1 if the window has a toolbar, 0 otherwise.
+--- - wincol: Leftmost screen column of the window, starting at 1.
+--- - winnr: Window number.
+--- - winrow: Topmost screen line of the window, starting at 1.
+function vim.api.nvim_win_get_info(win) end
 
 --- Gets the window number
 ---

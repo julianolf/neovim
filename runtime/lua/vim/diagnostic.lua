@@ -1146,7 +1146,8 @@ end
 nvim_on('DiagnosticChanged', api.nvim_create_augroup('nvim.diagnostic.status'), {
   desc = 'diagnostics component for the statusline',
 }, function(ev)
-  if vim.fn.win_gettype(vim.fn.bufwinid(ev.buf)) == '' then
+  local win = api.nvim_buf_get_wins(ev.buf, { tabpage = 0 })[1]
+  if win and api.nvim_win_get_info(win).type == '' then
     api.nvim__redraw({ buf = ev.buf, statusline = true })
   end
 end)

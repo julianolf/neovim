@@ -125,7 +125,7 @@ function M.open(type, init_line, init_col)
         return
       end
       local closing = tonumber(ev.match)
-      for _, w in ipairs(vim.fn.win_findbuf(buf)) do
+      for _, w in ipairs(vim.api.nvim_buf_get_wins(buf, {})) do
         if w ~= closing then
           return -- Still visible elsewhere; keep cmdwin (and this autocmd) active.
         end
@@ -178,7 +178,7 @@ end
 --- Windows showing the cmdwin buffer (also after `:split`), or empty if not open.
 --- @return integer[]
 function M.wins()
-  return state and vim.fn.win_findbuf(state.buf) or {}
+  return state and vim.api.nvim_buf_get_wins(state.buf, {}) or {}
 end
 
 --- Rows covered by cmdwin at bottom of `tab`. 0 if not at the bottom, nil if no cmdwin in `tab`.
@@ -188,7 +188,7 @@ function M.bottom_rows(tab)
   local rows = nil ---@type integer?
   for _, win in ipairs(M.wins()) do
     if vim.api.nvim_win_get_tabpage(win) == tab then
-      local info = assert(vim.fn.getwininfo(win)[1])
+      local info = vim.api.nvim_win_get_info(win)
       local bottom = vim.api.nvim__win_is_bottom(win)
       rows = bottom and info.winbar + info.height or rows or 0
     end

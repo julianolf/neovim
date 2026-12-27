@@ -155,7 +155,8 @@ function vim.inspect_pos(buf, row, col, opts)
   buf = buf or 0
   if row == nil or col == nil then
     -- get the row/col from the first window displaying the buffer
-    local win = buf == 0 and vim.api.nvim_get_current_win() or vim.fn.bufwinid(buf)
+    local win = buf == 0 and vim.api.nvim_get_current_win()
+      or (vim.api.nvim_buf_get_wins(buf, { tabpage = 0 })[1] or -1)
     if win == -1 then
       error('row/col is required for buffers not visible in a window')
     end

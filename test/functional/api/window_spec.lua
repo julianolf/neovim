@@ -521,6 +521,41 @@ describe('API/win', function()
     end)
   end)
 
+  describe('get_info', function()
+    it('gets window information, like getwininfo() and win_gettype()', function()
+      command('split | copen | wincmd p')
+      local float = api.nvim_open_win(
+        0,
+        false,
+        { relative = 'editor', row = 1, col = 2, width = 5, height = 3 }
+      )
+      for _, win in ipairs(api.nvim_list_wins()) do
+        local info = api.nvim_win_get_info(win)
+        local old = fn.getwininfo(win)[1]
+        for _, key in ipairs({ 'bufnr', 'botline', 'height', 'leftcol', 'status_height', 'tabnr' }) do
+          eq(old[key], info[key])
+        end
+        for _, key in ipairs({
+          'textoff',
+          'topline',
+          'width',
+          'winbar',
+          'wincol',
+          'winnr',
+          'winrow',
+        }) do
+          eq(old[key], info[key])
+        end
+        eq(old.quickfix == 1, info.quickfix)
+        eq(old.terminal == 1, info.terminal)
+        eq(fn.win_gettype(win), info.type)
+      end
+      eq('popup', api.nvim_win_get_info(float).type)
+      eq({ 2, 3 }, { api.nvim_win_get_info(float).winrow, api.nvim_win_get_info(float).wincol })
+      eq('Invalid window id: 999', pcall_err(api.nvim_win_get_info, 999))
+    end)
+  end)
+
   describe('{get,set,del}_var', function()
     it('works', function()
       api.nvim_win_set_var(0, 'lua', { 1, 2, { ['3'] = 1 } })
