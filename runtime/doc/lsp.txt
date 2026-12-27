@@ -1465,7 +1465,7 @@ vim.lsp.ListOpts                                            *vim.lsp.ListOpts*
                     to the result. For example, when `loclist == false` (the
                     default), the handler is equivalent to: >lua
                         local function on_list(what)
-                          vim.fn.setqflist({}, ' ', what)
+                          vim.api.nvim_set_qflist(what, {})
                           if
                             #what.items == 1
                             and what.context.method ~= 'textDocument/implementation'
@@ -1496,7 +1496,7 @@ vim.lsp.ListOpts                                            *vim.lsp.ListOpts*
                               item.end_col or 0
                             )
                           end)
-                          vim.fn.setqflist({}, ' ', what)
+                          vim.api.nvim_set_qflist(what, {})
                           vim.cmd('botright copen')
                         end
 

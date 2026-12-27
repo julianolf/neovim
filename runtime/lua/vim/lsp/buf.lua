@@ -285,9 +285,9 @@ local function get_locations(method, context, opts)
       opts.on_list(what)
     else
       if opts.loclist then
-        vim.fn.setloclist(0, {}, ' ', what)
+        api.nvim_set_qflist(what, { win = 0 })
       else
-        vim.fn.setqflist({}, ' ', what)
+        api.nvim_set_qflist(what, {})
       end
 
       if
@@ -327,7 +327,7 @@ end
 --- For example, when `loclist == false` (the default), the handler is equivalent to:
 --- ```lua
 --- local function on_list(what)
----   vim.fn.setqflist({}, ' ', what)
+---   vim.api.nvim_set_qflist(what, {})
 ---   if
 ---     #what.items == 1
 ---     and what.context.method ~= 'textDocument/implementation'
@@ -357,7 +357,7 @@ end
 ---       item.end_col or 0
 ---     )
 ---   end)
----   vim.fn.setqflist({}, ' ', what)
+---   vim.api.nvim_set_qflist(what, {})
 ---   vim.cmd('botright copen')
 --- end
 ---

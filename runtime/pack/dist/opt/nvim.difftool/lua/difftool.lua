@@ -46,7 +46,7 @@ local function cleanup_layout(with_qf)
   layout.right_win = nil
 
   if with_qf then
-    vim.fn.setqflist({})
+    vim.api.nvim_set_qflist({}, {})
     vim.cmd.cclose()
   end
 end
@@ -367,13 +367,13 @@ local function diff_dirs(left_dir, right_dir, opt)
     return a.user_data.rel < b.user_data.rel
   end)
 
-  vim.fn.setqflist({}, 'r', {
+  vim.api.nvim_set_qflist({
     nr = '$',
     title = 'DiffTool',
     items = qf_entries,
     ---@param info {id: integer, start_idx: integer, end_idx: integer}
     quickfixtextfunc = function(info)
-      local items = assert(vim.fn.getqflist({ id = info.id, items = 1 }).items)
+      local items = assert(vim.api.nvim_get_qflist({ id = info.id, items = true }, {}).items)
       local out = {}
       for item = info.start_idx, info.end_idx do
         local entry = assert(items[item])
@@ -381,7 +381,7 @@ local function diff_dirs(left_dir, right_dir, opt)
       end
       return out
     end,
-  })
+  }, { action = 'r' })
 
   setup_layout(true)
   vim.cmd.cfirst()
@@ -432,7 +432,7 @@ function M.open(left, right, opt)
 
   --- @param bufnr? integer
   local function get_diff_entry(bufnr)
-    local qf_info = vim.fn.getqflist({ idx = 0, items = 1, size = 1 })
+    local qf_info = vim.api.nvim_get_qflist({ idx = 0, items = true, size = true }, {})
     if qf_info.size == 0 then
       return false
     end

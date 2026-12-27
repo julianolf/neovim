@@ -46,6 +46,7 @@
 #include "nvim/highlight_defs.h"
 #include "nvim/highlight_group.h"
 #include "nvim/insert.h"
+#include "nvim/lua/executor.h"
 #include "nvim/macros_defs.h"
 #include "nvim/mark.h"
 #include "nvim/mbyte.h"
@@ -6530,6 +6531,11 @@ static int qf_setprop_qftf(qf_list_T *qfl, Object *value)
   }
 
   callback_free(&qfl->qf_qftf_cb);
+  if (value->type == kObjectTypeLuaRef) {
+    qfl->qf_qftf_cb = (Callback){ .type = kCallbackLua,
+                                  .data.luaref = api_new_luaref(value->data.luaref) };
+    return OK;
+  }
   typval_T tv;
   object_to_vim(*value, &tv, NULL);
   if (callback_from_typval(&cb, &tv)) {
@@ -7585,6 +7591,45 @@ void free_quickfix(void)
 }
 #endif
 
+/// Gets the properties in "what" of the quickfix list, or of the location list of "wp" (see
+/// |getqflist()|). Values are allocated in "arena" or borrowed from the list.
+/// The 'quickfixtextfunc' is NIL with "*qftf" set to it: the caller converts it.
+Dict qf_get_list_props(win_T *wp, Dict what, Arena *arena, Callback **qftf)
+{
+  Dict info = arena_dict(arena, QF_GETLIST_MAXKEYS);
+  qf_get_properties(wp, what, &info, arena, qftf);
+  return info;
+}
+
+/// Sets the quickfix list, or the location list of "wp", from the entries in "list" or the
+/// properties in "what" (see |setqflist()|).
+///
+/// @param action  " " (new list), "a" (add), "r" (replace), "u" (update) or "f" (free the stack)
+/// @param title  Title of a new list; NULL for the default.
+/// @return OK, or FAIL (with an error message unless the list was not found or nothing was set).
+int qf_set_list(win_T *wp, Array list, const char *action, const char *title, Dict *what)
+{
+  static const char *e_invact = N_("E927: Invalid action: '%s'");
+  static int recursive = 0;
+
+  if (recursive != 0) {
+    emsg(_(e_au_recursive));
+    return FAIL;
+  }
+  if (vim_strchr("aru f", (uint8_t)action[0]) == NULL || action[0] == NUL || action[1] != NUL) {
+    semsg(_(e_invact), action);
+    return FAIL;
+  }
+  if (title == NULL) {
+    title = wp != NULL ? ":setloclist()" : ":setqflist()";
+  }
+
+  recursive++;
+  int retval = set_errorlist(wp, list, action[0], (char *)title, what);
+  recursive--;
+  return retval;
+}
+
 static void get_qf_loc_list(bool is_qf, win_T *wp, typval_T *what_arg, typval_T *rettv)
 {
   Arena arena = ARENA_EMPTY;
@@ -7601,9 +7646,8 @@ static void get_qf_loc_list(bool is_qf, win_T *wp, typval_T *what_arg, typval_T 
     emsg(_(e_dictreq));
   } else {
     Object what = vim_to_object(what_arg, NULL, false);
-    Dict info = arena_dict(&arena, QF_GETLIST_MAXKEYS);
     Callback *qftf = NULL;
-    qf_get_properties(wp, what.data.dict, &info, &arena, &qftf);
+    Dict info = qf_get_list_props(wp, what.data.dict, &arena, &qftf);
     object_to_vim(DICT_OBJ(info), rettv, NULL);
     if (qftf != NULL) {
       // A callback is converted here: it has no API value.
@@ -7647,19 +7691,14 @@ void f_getqflist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 static void set_qf_ll_list(win_T *wp, typval_T *args, typval_T *rettv)
   FUNC_ATTR_NONNULL_ARG(2, 3)
 {
-  static const char *e_invact = N_("E927: Invalid action: '%s'");
   const char *title = NULL;
-  char action = ' ';
-  static int recursive = 0;
+  const char *action = " ";
   rettv->vval.v_number = -1;
   typval_T *what = NULL;
 
   typval_T *list_arg = &args[0];
   if (list_arg->v_type != VAR_LIST) {
     emsg(_(e_listreq));
-    return;
-  } else if (recursive != 0) {
-    emsg(_(e_au_recursive));
     return;
   }
 
@@ -7671,14 +7710,7 @@ static void set_qf_ll_list(win_T *wp, typval_T *args, typval_T *rettv)
     emsg(_(e_string_required));
     return;
   }
-  const char *const act = tv_get_string_chk(action_arg);
-  if ((*act == 'a' || *act == 'r' || *act == 'u' || *act == ' ' || *act == 'f')
-      && act[1] == NUL) {
-    action = *act;
-  } else {
-    semsg(_(e_invact), act);
-    return;
-  }
+  action = tv_get_string_chk(action_arg);
 
   typval_T *const what_arg = &args[2];
   if (what_arg->v_type == VAR_UNKNOWN) {
@@ -7697,21 +7729,15 @@ static void set_qf_ll_list(win_T *wp, typval_T *args, typval_T *rettv)
     return;
   }
 
-skip_args:
-  if (!title) {
-    title = (wp ? ":setloclist()" : ":setqflist()");
-  }
-
-  recursive++;
+skip_args:;
   Object list = vim_to_object(list_arg, NULL, false);
   Object what_obj = what != NULL ? vim_to_object(what, NULL, false) : NIL;
-  if (set_errorlist(wp, list.data.array, action, (char *)title,
-                    what != NULL ? &what_obj.data.dict : NULL) == OK) {
+  if (qf_set_list(wp, list.data.array, action, title,
+                  what != NULL ? &what_obj.data.dict : NULL) == OK) {
     rettv->vval.v_number = 0;
   }
   api_free_object(what_obj);
   api_free_object(list);
-  recursive--;
 }
 
 /// "setloclist()" function

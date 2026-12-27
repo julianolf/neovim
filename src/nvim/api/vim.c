@@ -85,6 +85,7 @@
 #include "nvim/path.h"
 #include "nvim/popupmenu.h"
 #include "nvim/pos_defs.h"
+#include "nvim/quickfix.h"
 #include "nvim/register.h"
 #include "nvim/runtime.h"
 #include "nvim/sha256.h"
@@ -908,6 +909,92 @@ void nvim_set_env(String name, Object value, Error *err)
         vim_setenv_ext(name.data, value.data.string.data);
       }
     }
+  });
+}
+
+/// Gets properties of the quickfix list, or of a window's location list, like |getqflist()| and
+/// |getloclist()| with a {what} argument.
+///
+/// Example:
+/// ```lua
+/// -- Items and title of the current quickfix list.
+/// local qf = vim.api.nvim_get_qflist({ items = true, title = true }, {})
+/// -- Number of the last location list of the current window.
+/// local nr = vim.api.nvim_get_qflist({ nr = '$' }, { win = 0 }).nr
+/// ```
+///
+/// @param what  The properties to get, and which list: the keys of the {what} argument of
+///              |getqflist()|. Values are ignored, except for "efm", "id", "idx", "lines"
+///              and "nr". A 'quickfixtextfunc' set from Lua is returned as a function.
+/// @param opts  Optional parameters.
+///              - win: Get the location list of this window (0 for the current one) instead of
+///                the quickfix list.
+/// @param[out] err Error details, if any
+/// @return The properties asked for. Each of the "items" can be given back to |nvim_set_qflist()|.
+Dict nvim_get_qflist(DictOf(Object) what, Dict(get_qflist) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = NULL;
+  if (HAS_KEY(opts, get_qflist, win)) {
+    wp = find_window_by_handle(opts->win, err);
+    if (wp == NULL) {
+      return (Dict)ARRAY_DICT_INIT;
+    }
+  }
+
+  Callback *qftf = NULL;
+  Dict info = ARRAY_DICT_INIT;
+  TRY_WRAP(err, {
+    info = qf_get_list_props(wp, what, arena, &qftf);
+  });
+  if (qftf != NULL) {
+    Object *v = api_dict_find(info, "quickfixtextfunc");
+    if (qftf->type == kCallbackLua && nlua_ref_is_function(qftf->data.luaref)) {
+      *v = LUAREF_OBJ(api_new_luaref(qftf->data.luaref));
+    } else {
+      *v = CSTR_AS_OBJ(callback_to_string(qftf, arena));
+    }
+  }
+  return info;
+}
+
+/// Sets the quickfix list, or a window's location list, like |setqflist()| and |setloclist()|
+/// with a {what} argument.
+///
+/// Example:
+/// ```lua
+/// -- New quickfix list with a title.
+/// vim.api.nvim_set_qflist({
+///   title = 'TODO',
+///   items = { { filename = 'foo.lua', lnum = 3, text = 'fix me' } },
+/// }, {})
+/// -- Add an entry to the location list of the current window.
+/// vim.api.nvim_set_qflist({ items = { { bufnr = 1, lnum = 1 } } }, { action = 'a', win = 0 })
+/// ```
+///
+/// @param what  The list and its properties to set: the keys of the {what} argument of
+///              |setqflist()|, such as "items", "title", "context" or "id".
+/// @param opts  Optional parameters.
+///              - action: What to do, as the {action} argument of |setqflist()|: " " (default)
+///                makes a new list, "a" adds to the list, "r" replaces its items, "u" updates
+///                it and "f" frees all the lists.
+///              - win: Set the location list of this window (0 for the current one) instead of
+///                the quickfix list.
+/// @param[out] err Error details, if any
+void nvim_set_qflist(DictOf(Object) what, Dict(set_qflist) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = NULL;
+  if (HAS_KEY(opts, set_qflist, win)) {
+    wp = find_window_by_handle(opts->win, err);
+    if (wp == NULL) {
+      return;
+    }
+  }
+  const char *action = HAS_KEY(opts, set_qflist, action) ? opts->action.data : " ";
+
+  TRY_WRAP(err, {
+    qf_set_list(wp, (Array)ARRAY_DICT_INIT, action, NULL, &what);
   });
 }
 

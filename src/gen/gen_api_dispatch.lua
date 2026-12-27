@@ -822,7 +822,7 @@ local function process_function(fn)
     if param_type == 'Object' then
       extra = 'true, '
       arg_free_code = '  api_luarefs_free_object(' .. cparam .. ');'
-    elseif param[1] == 'DictOf(LuaRef)' then
+    elseif param[1] == 'DictOf(LuaRef)' or param[1] == 'DictOf(Object)' then
       extra = 'true, '
       arg_free_code = '  api_luarefs_free_dict(' .. cparam .. ');'
     elseif param[1] == 'LuaRef' then

@@ -97,8 +97,7 @@ function M.show_toc(qf_height)
     -- Quickfix trims whitespace, so use non-breaking space instead
     heading.text = ('\194\160'):rep((heading.level - 1) * 2) .. heading.text
   end
-  vim.fn.setloclist(0, headings --[[@as vim.quickfix.entry[] ]], ' ')
-  vim.fn.setloclist(0, {}, 'a', { title = 'Table of contents' })
+  api.nvim_set_qflist({ items = headings, title = 'Table of contents' }, { win = 0 })
   vim.cmd.lopen(qf_height)
   vim.w.qf_toc = bufname
   -- reload syntax file after setting qf_toc variable

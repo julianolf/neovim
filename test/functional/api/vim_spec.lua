@@ -918,6 +918,73 @@ describe('API', function()
     end)
   end)
 
+  describe('nvim_get_qflist, nvim_set_qflist', function()
+    it('sets and gets the quickfix list', function()
+      api.nvim_set_qflist({
+        title = 'T',
+        items = { { filename = 'Xqf_a', lnum = 3, text = 'one' } },
+        context = { k = 1 },
+      }, {})
+      eq(
+        { title = 'T', size = 1, nr = 1, context = { k = 1 } },
+        api.nvim_get_qflist({ title = true, size = true, nr = '$', context = true }, {})
+      )
+      api.nvim_set_qflist({ items = { { filename = 'Xqf_b', lnum = 1 } } }, { action = 'a' })
+      local items = api.nvim_get_qflist({ items = true }, {}).items
+      eq(2, #items)
+      eq(3, items[1].lnum)
+      eq('one', items[1].text)
+      eq(fn.getqflist(), items)
+      -- A new list by default.
+      api.nvim_set_qflist({ title = 'U' }, {})
+      eq(2, api.nvim_get_qflist({ nr = '$' }, {}).nr)
+      eq({}, api.nvim_get_qflist({}, {}))
+      api.nvim_set_qflist({}, { action = 'f' })
+      eq({ nr = 0 }, api.nvim_get_qflist({ nr = '$' }, {}))
+    end)
+
+    it('sets and gets a location list', function()
+      local win = api.nvim_get_current_win()
+      api.nvim_set_qflist(
+        { title = 'L', items = { { filename = 'Xqf_c', lnum = 2 } } },
+        { win = 0 }
+      )
+      eq(
+        { title = 'L', size = 1 },
+        api.nvim_get_qflist({ title = true, size = true }, { win = win })
+      )
+      eq({ size = 0 }, api.nvim_get_qflist({ size = true }, {}))
+      eq('L', fn.getloclist(0, { title = 1 }).title)
+    end)
+
+    it('keeps Lua functions', function()
+      exec_lua(function()
+        vim.api.nvim_set_qflist({
+          items = { { filename = 'Xqf_d', lnum = 1, text = 'orig', user_data = { f = print } } },
+          quickfixtextfunc = function(info)
+            return { 'custom ' .. info.start_idx }
+          end,
+        }, {})
+      end)
+      command('copen')
+      eq({ 'custom 1' }, api.nvim_buf_get_lines(0, 0, -1, false))
+      eq(
+        { 'function', 'function' },
+        exec_lua(function()
+          local info = vim.api.nvim_get_qflist({ items = true, quickfixtextfunc = true }, {})
+          return { type(info.quickfixtextfunc), type(info.items[1].user_data.f) }
+        end)
+      )
+    end)
+
+    it('validates arguments', function()
+      eq("Vim:E927: Invalid action: 'x'", pcall_err(api.nvim_set_qflist, {}, { action = 'x' }))
+      eq("Vim:E927: Invalid action: ''", pcall_err(api.nvim_set_qflist, {}, { action = '' }))
+      eq('Invalid window id: 999', pcall_err(api.nvim_set_qflist, {}, { win = 999 }))
+      eq('Invalid window id: 999', pcall_err(api.nvim_get_qflist, {}, { win = 999 }))
+    end)
+  end)
+
   describe('nvim_exec_lua', function()
     it('works', function()
       api.nvim_exec_lua('vim.api.nvim_set_var("test", 3)', {})

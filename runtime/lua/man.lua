@@ -864,8 +864,8 @@ end
 function M.show_toc()
   local bufnr = api.nvim_get_current_buf()
   local bufname = api.nvim_buf_get_name(bufnr)
-  local info = fn.getloclist(0, { winid = 1 })
-  if info ~= '' and vim.w[info.winid].qf_toc == bufname then
+  local info = api.nvim_get_qflist({ winid = true }, { win = 0 })
+  if info.winid ~= 0 and vim.w[info.winid].qf_toc == bufname then
     vim.cmd.lopen()
     return
   end
@@ -887,8 +887,7 @@ function M.show_toc()
     lnum = fn.nextnonblank(lnum + 1)
   end
 
-  fn.setloclist(0, toc, ' ')
-  fn.setloclist(0, {}, 'a', { title = 'Table of contents' })
+  api.nvim_set_qflist({ items = toc, title = 'Table of contents' }, { win = 0 })
   vim.cmd.lopen()
   vim.w.qf_toc = bufname
   -- reload syntax file after setting qf_toc variable

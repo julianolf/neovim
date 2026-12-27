@@ -318,6 +318,9 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.get_ns
 --- @field winid? integer
 
+--- @class vim.api.keyset.get_qflist
+--- @field win? integer
+
 --- @class vim.api.keyset.highlight
 --- @field altfont? boolean
 --- @field background? integer|string
@@ -469,6 +472,10 @@ error('Cannot require a meta file')
 --- @field virt_text_win_col? integer
 --- @field _conceal_continuation? boolean
 --- @field _subpriority? integer
+
+--- @class vim.api.keyset.set_qflist
+--- @field action? string
+--- @field win? integer
 
 --- @class vim.api.keyset.tabpage_config
 --- @field after? integer

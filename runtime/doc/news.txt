@@ -75,6 +75,7 @@ API
 • |nvim_buf_get_wins()| lists the windows showing a buffer, |nvim_win_get_info()| describes a
   window.
 • |nvim_buf_find()| finds (or creates) the buffer with a name, |nvim_buf_load()| loads a buffer.
+• |nvim_get_qflist()| and |nvim_set_qflist()| get and set the quickfix and location lists.
 
 BUILD
 

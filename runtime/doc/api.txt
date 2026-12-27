@@ -1183,6 +1183,33 @@ nvim_get_proc_children({pid})                       *nvim_get_proc_children()*
     Return: ~
         (`any[]`) Array of child process ids, empty if process not found.
 
+nvim_get_qflist({what}, {opts})                            *nvim_get_qflist()*
+    Gets properties of the quickfix list, or of a window's location list, like
+    |getqflist()| and |getloclist()| with a {what} argument.
+
+    Example: >lua
+        -- Items and title of the current quickfix list.
+        local qf = vim.api.nvim_get_qflist({ items = true, title = true }, {})
+        -- Number of the last location list of the current window.
+        local nr = vim.api.nvim_get_qflist({ nr = '$' }, { win = 0 }).nr
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {what}  (`table<string,any>`) The properties to get, and which list:
+                the keys of the {what} argument of |getqflist()|. Values are
+                ignored, except for "efm", "id", "idx", "lines" and "nr". A
+                'quickfixtextfunc' set from Lua is returned as a function.
+      • {opts}  (`vim.api.keyset.get_qflist?`) Optional parameters.
+                • win: Get the location list of this window (0 for the current
+                  one) instead of the quickfix list.
+
+    Return: ~
+        (`table<string,any>`) The properties asked for. Each of the "items"
+        can be given back to |nvim_set_qflist()|.
+
 nvim_get_runtime_file({name}, {all})                 *nvim_get_runtime_file()*
     Finds files in runtime directories, in 'runtimepath' order.
 
@@ -1782,6 +1809,35 @@ nvim_set_keymap({mode}, {lhs}, {rhs}, {opts})              *nvim_set_keymap()*
                   keycodes in the resulting string (see
                   |nvim_replace_termcodes()|). Returning nil from the Lua
                   "callback" is equivalent to returning an empty string.
+
+nvim_set_qflist({what}, {opts})                            *nvim_set_qflist()*
+    Sets the quickfix list, or a window's location list, like |setqflist()|
+    and |setloclist()| with a {what} argument.
+
+    Example: >lua
+        -- New quickfix list with a title.
+        vim.api.nvim_set_qflist({
+          title = 'TODO',
+          items = { { filename = 'foo.lua', lnum = 3, text = 'fix me' } },
+        }, {})
+        -- Add an entry to the location list of the current window.
+        vim.api.nvim_set_qflist({ items = { { bufnr = 1, lnum = 1 } } }, { action = 'a', win = 0 })
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {what}  (`table<string,any>`) The list and its properties to set: the
+                keys of the {what} argument of |setqflist()|, such as "items",
+                "title", "context" or "id".
+      • {opts}  (`vim.api.keyset.set_qflist?`) Optional parameters.
+                • action: What to do, as the {action} argument of
+                  |setqflist()|: " " (default) makes a new list, "a" adds to
+                  the list, "r" replaces its items, "u" updates it and "f"
+                  frees all the lists.
+                • win: Set the location list of this window (0 for the current
+                  one) instead of the quickfix list.
 
 nvim_set_var({name}, {value})                                 *nvim_set_var()*
     Sets a global (g:) variable.

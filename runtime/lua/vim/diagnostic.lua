@@ -794,9 +794,9 @@ local errlist_type_map = {
 --- @param title string
 --- @return integer?
 local function get_qf_id_for_title(title)
-  local lastqflist = vim.fn.getqflist({ nr = '$' })
+  local lastqflist = api.nvim_get_qflist({ nr = '$' }, {})
   for i = 1, assert(lastqflist.nr) do
-    local qflist = vim.fn.getqflist({ nr = i, id = 0, title = 0 })
+    local qflist = api.nvim_get_qflist({ nr = i, id = 0, title = true }, {})
     if qflist.title == title then
       return qflist.id
     end
@@ -826,23 +826,23 @@ local function set_list(loclist, opts)
   local items = M.toqflist(diagnostics)
   local qf_id = nil
   if loclist then
-    vim.fn.setloclist(winnr, {}, 'u', { title = title, items = items })
+    api.nvim_set_qflist({ title = title, items = items }, { action = 'u', win = winnr })
   else
     qf_id = get_qf_id_for_title(title)
     -- If we already have a diagnostics quickfix, update it rather than creating a new one.
     -- This avoids polluting the finite set of quickfix lists, and preserves the currently selected
     -- entry.
-    vim.fn.setqflist({}, qf_id and 'u' or ' ', {
+    api.nvim_set_qflist({
       title = title,
       items = items,
       id = qf_id,
-    })
+    }, { action = qf_id and 'u' or ' ' })
   end
 
   if open then
     if not loclist then
       -- First navigate to the diagnostics quickfix list.
-      local qflist = vim.fn.getqflist({ id = qf_id, nr = 0 })
+      local qflist = api.nvim_get_qflist({ id = qf_id, nr = 0 }, {})
       local nr = assert(qflist.nr)
       api.nvim_command(('silent %dchistory'):format(nr))
       -- Now open the quickfix list.

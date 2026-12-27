@@ -299,10 +299,10 @@ local function response_to_list(map_result, entity, title_fn)
       assert(vim.is_callable(config.on_list), 'on_list is not a function')
       config.on_list(list)
     elseif config.loclist then
-      vim.fn.setloclist(0, {}, ' ', list)
+      api.nvim_set_qflist(list, { win = 0 })
       vim.cmd.lopen()
     else
-      vim.fn.setqflist({}, ' ', list)
+      api.nvim_set_qflist(list, {})
       vim.cmd('botright copen')
     end
   end
@@ -555,7 +555,7 @@ local function make_call_hierarchy_handler(direction)
         })
       end
     end
-    vim.fn.setqflist({}, ' ', { title = 'LSP call hierarchy', items = items })
+    api.nvim_set_qflist({ title = 'LSP call hierarchy', items = items }, {})
     vim.cmd('botright copen')
   end
 end
@@ -597,7 +597,7 @@ local function make_type_hierarchy_handler()
         col = pos.col + 1,
       })
     end
-    vim.fn.setqflist({}, ' ', { title = 'LSP type hierarchy', items = items })
+    api.nvim_set_qflist({ title = 'LSP type hierarchy', items = items }, {})
     vim.cmd('botright copen')
   end
 end

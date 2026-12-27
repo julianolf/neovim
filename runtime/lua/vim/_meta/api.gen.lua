@@ -1670,6 +1670,26 @@ function vim.api.nvim_get_proc(pid) end
 --- @return any[] # Array of child process ids, empty if process not found.
 function vim.api.nvim_get_proc_children(pid) end
 
+--- Gets properties of the quickfix list, or of a window's location list, like `getqflist()` and
+--- `getloclist()` with a {what} argument.
+---
+--- Example:
+--- ```lua
+--- -- Items and title of the current quickfix list.
+--- local qf = vim.api.nvim_get_qflist({ items = true, title = true }, {})
+--- -- Number of the last location list of the current window.
+--- local nr = vim.api.nvim_get_qflist({ nr = '$' }, { win = 0 }).nr
+--- ```
+---
+--- @param what table<string,any> The properties to get, and which list: the keys of the {what} argument of
+--- `getqflist()`. Values are ignored, except for "efm", "id", "idx", "lines"
+--- and "nr". A 'quickfixtextfunc' set from Lua is returned as a function.
+--- @param opts vim.api.keyset.get_qflist? Optional parameters.
+--- - win: Get the location list of this window (0 for the current one) instead of
+---   the quickfix list.
+--- @return table<string,any> # The properties asked for. Each of the "items" can be given back to |nvim_set_qflist()|.
+function vim.api.nvim_get_qflist(what, opts) end
+
 --- Finds files in runtime directories, in 'runtimepath' order.
 ---
 --- "name" can contain wildcards. For example
@@ -2447,6 +2467,30 @@ function vim.api.nvim_set_option(name, value) end
 --- - win: `window-ID`. Used for setting window local option.
 --- @return any # Option value
 function vim.api.nvim_set_option_value(name, value, opts) end
+
+--- Sets the quickfix list, or a window's location list, like `setqflist()` and `setloclist()`
+--- with a {what} argument.
+---
+--- Example:
+--- ```lua
+--- -- New quickfix list with a title.
+--- vim.api.nvim_set_qflist({
+---   title = 'TODO',
+---   items = { { filename = 'foo.lua', lnum = 3, text = 'fix me' } },
+--- }, {})
+--- -- Add an entry to the location list of the current window.
+--- vim.api.nvim_set_qflist({ items = { { bufnr = 1, lnum = 1 } } }, { action = 'a', win = 0 })
+--- ```
+---
+--- @param what table<string,any> The list and its properties to set: the keys of the {what} argument of
+--- `setqflist()`, such as "items", "title", "context" or "id".
+--- @param opts vim.api.keyset.set_qflist? Optional parameters.
+--- - action: What to do, as the {action} argument of `setqflist()`: " " (default)
+---   makes a new list, "a" adds to the list, "r" replaces its items, "u" updates
+---   it and "f" frees all the lists.
+--- - win: Set the location list of this window (0 for the current one) instead of
+---   the quickfix list.
+function vim.api.nvim_set_qflist(what, opts) end
 
 --- Sets a global (g:) variable.
 ---
