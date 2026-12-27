@@ -499,6 +499,11 @@ typedef struct {
 } Dict(win_text_height);
 
 typedef struct {
+  OptionalKeys is_set__buf_find_;
+  Boolean create;
+} Dict(buf_find);
+
+typedef struct {
   OptionalKeys is_set__buf_get_wins_;
   Tabpage tabpage;
 } Dict(buf_get_wins);

@@ -581,7 +581,7 @@ end
 ---@param uri string|vim.Uri
 ---@return integer buf
 function M.to_buf(uri)
-  return vim.fn.bufadd(M.to_fname(uri))
+  return vim.api.nvim_buf_find(M.to_fname(uri), { create = true })
 end
 
 return M

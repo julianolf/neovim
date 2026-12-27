@@ -247,11 +247,11 @@ end
 local function handle_diagnostics(uri, client_id, diagnostics, is_pull, pull_id)
   local fname = vim.uri.to_fname(uri)
 
-  if #diagnostics == 0 and vim.fn.bufexists(fname) == 0 then
+  if #diagnostics == 0 and api.nvim_buf_find(fname, {}) == 0 then
     return
   end
 
-  local bufnr = vim.fn.bufadd(fname)
+  local bufnr = api.nvim_buf_find(fname, { create = true })
   if not bufnr then
     return
   end

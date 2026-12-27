@@ -287,7 +287,7 @@ end
 
 --- Performs a healthcheck for LSP
 function M.check()
-  cur_bufnr = vim.fn.bufnr('#')
+  cur_bufnr = vim.api.nvim_win_get_info(0).alt_buf
 
   check_log()
   check_watcher()

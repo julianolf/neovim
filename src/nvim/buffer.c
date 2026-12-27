@@ -2377,6 +2377,26 @@ static void buflist_getfpos(void)
   }
 }
 
+/// Find the buffer with name "name": a file name matches the full path of a buffer, a URL or the
+/// name of a "nofile" buffer matches as is.
+///
+/// @return  NULL if there is none.
+buf_T *buflist_findname_exact(char *name)
+  FUNC_ATTR_NONNULL_ALL
+{
+  buf_T *buf = buflist_findname_exp(name);
+  if (buf != NULL) {
+    return buf;
+  }
+  FOR_ALL_BUFFERS(bp) {
+    if (bp->b_fname != NULL && (path_with_url(bp->b_fname) || bt_nofilename(bp))
+        && strcmp(bp->b_fname, name) == 0) {
+      return bp;
+    }
+  }
+  return NULL;
+}
+
 /// Find file in buffer list by name (it has to be for the current window).
 ///
 /// @return  buffer or NULL if not found

@@ -123,7 +123,7 @@ function M.ex_marks(args)
     elseif m.pos[1] == 0 then
       return m.file or '', nil
     end
-    return vim.fn.fnamemodify(vim.fn.bufname(m.pos[1]), ':~'), nil
+    return vim.fs._tilde(api.nvim_buf_get_name(m.pos[1])), nil
   end
 
   -- Fixed :marks order.

@@ -6,6 +6,7 @@ local describe, it, before_each, after_each, setup, teardown, finally =
   t.describe, t.it, t.before_each, t.after_each, t.setup, t.teardown, t.finally
 local clear = n.clear
 local eq = t.eq
+local neq = t.neq
 local ok = t.ok
 local describe_lua_and_rpc = n.describe_lua_and_rpc(describe)
 local api = n.api
@@ -2294,6 +2295,40 @@ describe('api/buf', function()
     it('errors when start is greater than end', function()
       eq("'start' is higher than 'end'", pcall_err(get_text, 0, 1, 0, 0, 0, {}))
       eq('start_col must be less than or equal to end_col', pcall_err(get_text, 0, 0, 1, 0, 0, {}))
+    end)
+  end)
+
+  describe('nvim_buf_find, nvim_buf_load', function()
+    it('finds buffers by exact name, and creates them unloaded', function()
+      local dir = t.tmpname(false)
+      n.mkdir_p(dir)
+      finally(function()
+        n.rmdir(dir)
+      end)
+      t.write_file(dir .. '/f.txt', 'hello\n')
+      command('cd ' .. dir .. ' | edit f.txt')
+      local buf = api.nvim_get_current_buf()
+      eq(buf, api.nvim_buf_find(dir .. '/f.txt', {}))
+      eq(buf, api.nvim_buf_find('f.txt', {}))
+      eq(0, api.nvim_buf_find('f', {}))
+      eq(0, api.nvim_buf_find('', {}))
+      local scratch = api.nvim_create_buf(false, true)
+      api.nvim_buf_set_name(scratch, 'scratch://x')
+      eq(scratch, api.nvim_buf_find('scratch://x', {}))
+
+      t.write_file(dir .. '/g.txt', 'gee\n')
+      local new = api.nvim_buf_find(dir .. '/g.txt', { create = true })
+      eq(
+        { false, false },
+        { api.nvim_get_option_value('buflisted', { buf = new }), api.nvim_buf_is_loaded(new) }
+      )
+      eq(new, api.nvim_buf_find('g.txt', { create = true }))
+      neq(api.nvim_buf_find('', { create = true }), api.nvim_buf_find('', { create = true }))
+
+      api.nvim_buf_load(new)
+      eq({ 'gee' }, api.nvim_buf_get_lines(new, 0, -1, true))
+      api.nvim_buf_load(new) -- Already loaded: nothing happens.
+      eq('Invalid buffer id: 999', pcall_err(api.nvim_buf_load, 999))
     end)
   end)
 

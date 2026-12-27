@@ -245,6 +245,7 @@ error('Cannot require a meta file')
 --- @field file boolean
 
 --- @class vim.api.keyset.win_info
+--- @field alt_buf integer
 --- @field bufnr integer
 --- @field botline integer
 --- @field height integer

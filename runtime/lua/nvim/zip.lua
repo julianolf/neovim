@@ -393,7 +393,7 @@ function M.browse(buf, source)
     return
   end
   set_state(buf, { source = source, paths = paths, prefix = '' })
-  local name = vim.fn.bufname(buf)
+  local name = api.nvim_buf_get_name(buf)
   require('nvim.dir').open(buf, name ~= '' and name or source, M)
 end
 
@@ -492,7 +492,7 @@ function M.open(buf, name, entry)
     return
   end
   local uri = ('zipfile://%s::%s'):format(state.source, path)
-  local entry_buf = vim.fn.bufadd(uri)
+  local entry_buf = api.nvim_buf_find(uri, { create = true })
   set_state(entry_buf, { source = state.source, path = path })
   api.nvim_cmd({
     cmd = 'edit',

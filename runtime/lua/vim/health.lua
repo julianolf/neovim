@@ -407,7 +407,8 @@ function M._check(eap)
   local smods = eap.smods
   local healthchecks = plugin_names == '' and get_healthcheck('*') or get_healthcheck(plugin_names)
 
-  local emptybuf = vim.fn.bufnr('$') == 1
+  local bufs = vim.api.nvim_list_bufs()
+  local emptybuf = bufs[#bufs] == 1
     and vim.fn.getline(1) == ''
     and 1 == vim.api.nvim_buf_line_count(0)
 
@@ -443,7 +444,7 @@ function M._check(eap)
   end
   vim.bo[bufnr].modifiable = true
 
-  if vim.fn.bufexists('health://') == 1 then
+  if vim.api.nvim_buf_find('health://', {}) ~= 0 then
     vim.cmd.bwipe('health://')
   end
   vim.cmd.file('health://')

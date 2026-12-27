@@ -520,7 +520,7 @@ function M.start(buf, lang)
     if api.nvim_buf_get_name(buf) ~= '' then
       pcall(api.nvim_buf_call, buf, vim.cmd.edit)
     else
-      vim.fn.bufload(buf)
+      api.nvim_buf_load(buf)
     end
   end
   local parser = assert(M.get_parser(buf, lang))

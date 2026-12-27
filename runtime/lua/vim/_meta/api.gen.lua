@@ -408,6 +408,23 @@ function vim.api.nvim_buf_del_var(buf, name) end
 --- - unload: Unloaded only (`:bunload`), do not delete.
 function vim.api.nvim_buf_delete(buf, opts) end
 
+--- Finds the buffer with a name, like `bufexists()`: a file name matches the buffer with the same
+--- full path; a URL, or the name of a buffer without a file ('buftype' "nofile" and others),
+--- matches as is.
+---
+--- Example:
+--- ```lua
+--- -- Get the buffer for a file, without loading it, like bufadd().
+--- local buf = vim.api.nvim_buf_find('/tmp/foo.txt', { create = true })
+--- ```
+---
+--- @param name string Buffer name
+--- @param opts vim.api.keyset.buf_find? Optional parameters.
+--- - create: If no buffer has the name, create an unlisted, unloaded one (like
+---   `bufadd()`). An empty {name} always creates a new buffer.
+--- @return integer # Buffer id, or 0 if there is none.
+function vim.api.nvim_buf_find(name, opts) end
+
 --- Gets a changed tick of a buffer
 ---
 --- @param buf integer Buffer id, or 0 for current buffer
@@ -631,6 +648,13 @@ function vim.api.nvim_buf_is_valid(buf) end
 --- @param buf integer Buffer id, or 0 for current buffer
 --- @return integer # Line count, or 0 for unloaded buffer. |api-buffer|
 function vim.api.nvim_buf_line_count(buf) end
+
+--- Loads a buffer, reading its file, like `bufload()`. Does nothing if it is already loaded.
+--- An existing swap file is ignored, unless 'shortmess' or a `SwapExists` autocommand says
+--- otherwise.
+---
+--- @param buf integer Buffer id, or 0 for current buffer
+function vim.api.nvim_buf_load(buf) end
 
 --- Creates or updates an `extmark`.
 ---
@@ -2602,6 +2626,7 @@ function vim.api.nvim_win_get_height(win) end
 ---
 --- @param win integer `window-ID`, or 0 for current window
 --- @return vim.api.keyset.win_info # Dict with these keys:
+--- - alt_buf: Alternate buffer (|alternate-file|), or 0 if there is none.
 --- - bufnr: Buffer shown in the window.
 --- - botline: Last complete displayed buffer line.
 --- - height: Height (excluding winbar and statusline).

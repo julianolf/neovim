@@ -551,6 +551,8 @@ describe('API/win', function()
         eq(fn.win_gettype(win), info.type)
       end
       eq('popup', api.nvim_win_get_info(float).type)
+      command('edit Xwin_alt_a | edit Xwin_alt_b')
+      eq(fn.bufnr('#'), api.nvim_win_get_info(0).alt_buf)
       eq({ 2, 3 }, { api.nvim_win_get_info(float).winrow, api.nvim_win_get_info(float).wincol })
       eq('Invalid window id: 999', pcall_err(api.nvim_win_get_info, 999))
     end)

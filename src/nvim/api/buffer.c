@@ -950,6 +950,55 @@ void nvim_buf_del_var(Buffer buf, String name, Error *err)
   dict_set_var(b->b_vars, name, NIL, true, false, NULL, err);
 }
 
+/// Finds the buffer with a name, like |bufexists()|: a file name matches the buffer with the same
+/// full path; a URL, or the name of a buffer without a file ('buftype' "nofile" and others),
+/// matches as is.
+///
+/// Example:
+/// ```lua
+/// -- Get the buffer for a file, without loading it, like bufadd().
+/// local buf = vim.api.nvim_buf_find('/tmp/foo.txt', { create = true })
+/// ```
+///
+/// @param name  Buffer name
+/// @param opts  Optional parameters.
+///              - create: If no buffer has the name, create an unlisted, unloaded one (like
+///                |bufadd()|). An empty {name} always creates a new buffer.
+/// @param[out] err Error details, if any
+/// @return Buffer id, or 0 if there is none.
+Buffer nvim_buf_find(String name, Dict(buf_find) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *b = name.size > 0 ? buflist_findname_exact(name.data) : NULL;
+  if (b == NULL && opts->create) {
+    TRY_WRAP(err, {
+      b = buflist_findnr(buflist_add(name.size > 0 ? name.data : NULL, 0));
+    });
+  }
+  return b != NULL ? b->handle : 0;
+}
+
+/// Loads a buffer, reading its file, like |bufload()|. Does nothing if it is already loaded.
+/// An existing swap file is ignored, unless 'shortmess' or a |SwapExists| autocommand says
+/// otherwise.
+///
+/// @param buf  Buffer id, or 0 for current buffer
+/// @param[out] err Error details, if any
+void nvim_buf_load(Buffer buf, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *b = find_buffer_by_handle(buf, err);
+  if (b == NULL) {
+    return;
+  }
+  TRY_WRAP(err, {
+    if (swap_exists_action != SEA_READONLY) {
+      swap_exists_action = SEA_NONE;
+    }
+    buf_ensure_loaded(b);
+  });
+}
+
 /// Gets the windows showing a buffer, like |win_findbuf()|.
 ///
 /// Example:

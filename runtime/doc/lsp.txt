@@ -1180,7 +1180,7 @@ enable({name}, {enable})                                    *vim.lsp.enable()*
     config to activate: >lua
         vim.lsp.config('emmylua_ls', {
           root_dir = function(bufnr, on_dir)
-            if vim.fs.ext(vim.fn.bufname(bufnr)) ~= 'txt' then
+            if vim.fs.ext(vim.api.nvim_buf_get_name(bufnr)) ~= 'txt' then
               on_dir(assert(vim.uv.cwd()))
             end
           end

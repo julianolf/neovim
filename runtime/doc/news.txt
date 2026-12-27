@@ -74,6 +74,7 @@ API
   and hash data.
 • |nvim_buf_get_wins()| lists the windows showing a buffer, |nvim_win_get_info()| describes a
   window.
+• |nvim_buf_find()| finds (or creates) the buffer with a name, |nvim_buf_load()| loads a buffer.
 
 BUILD
 

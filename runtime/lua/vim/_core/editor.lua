@@ -566,7 +566,7 @@ function vim.region(bufnr, pos1, pos2, regtype, inclusive)
   vim.deprecate('vim.region', 'vim.fn.getregionpos()', '0.13')
 
   if not vim.api.nvim_buf_is_loaded(bufnr) then
-    vim.fn.bufload(bufnr)
+    vim.api.nvim_buf_load(bufnr)
   end
 
   if type(pos1) == 'string' then

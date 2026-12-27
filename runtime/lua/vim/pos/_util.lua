@@ -84,7 +84,7 @@ function M.get_lines(buf, rows)
   -- Custom language server protocol extensions can result in servers sending
   -- URIs with custom schemes. Plugins are able to load these via `BufReadCmd` autocmds.
   if not vim.startswith(vim.uri.from_buf(buf), 'file://') then
-    vim.fn.bufload(buf)
+    api.nvim_buf_load(buf)
     return buf_lines()
   end
 

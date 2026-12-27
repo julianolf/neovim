@@ -2700,6 +2700,29 @@ nvim_buf_detach({buf})                                     *nvim_buf_detach()*
       • |nvim_buf_attach()|
       • |api-lua-detach| for detaching Lua callbacks
 
+nvim_buf_find({name}, {opts})                                *nvim_buf_find()*
+    Finds the buffer with a name, like |bufexists()|: a file name matches the
+    buffer with the same full path; a URL, or the name of a buffer without a
+    file ('buftype' "nofile" and others), matches as is.
+
+    Example: >lua
+        -- Get the buffer for a file, without loading it, like bufadd().
+        local buf = vim.api.nvim_buf_find('/tmp/foo.txt', { create = true })
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {name}  (`string`) Buffer name
+      • {opts}  (`vim.api.keyset.buf_find?`) Optional parameters.
+                • create: If no buffer has the name, create an unlisted,
+                  unloaded one (like |bufadd()|). An empty {name} always
+                  creates a new buffer.
+
+    Return: ~
+        (`integer`) Buffer id, or 0 if there is none.
+
 nvim_buf_get_changedtick({buf})                   *nvim_buf_get_changedtick()*
     Gets a changed tick of a buffer
 
@@ -2911,6 +2934,17 @@ nvim_buf_line_count({buf})                             *nvim_buf_line_count()*
 
     Return: ~
         (`integer`) Line count, or 0 for unloaded buffer. |api-buffer|
+
+nvim_buf_load({buf})                                         *nvim_buf_load()*
+    Loads a buffer, reading its file, like |bufload()|. Does nothing if it is
+    already loaded. An existing swap file is ignored, unless 'shortmess' or a
+    |SwapExists| autocommand says otherwise.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {buf}  (`integer`) Buffer id, or 0 for current buffer
 
 nvim_buf_set_keymap({buf}, {mode}, {lhs}, {rhs}, {opts})  *nvim_buf_set_keymap()*
     Sets a buffer-local |mapping| for the given mode.
@@ -4362,6 +4396,7 @@ nvim_win_get_info({win})                                 *nvim_win_get_info()*
 
     Return: ~
         (`vim.api.keyset.win_info`) Dict with these keys:
+        • alt_buf: Alternate buffer (|alternate-file|), or 0 if there is none.
         • bufnr: Buffer shown in the window.
         • botline: Last complete displayed buffer line.
         • height: Height (excluding winbar and statusline).

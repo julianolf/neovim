@@ -620,6 +620,7 @@ void nvim_win_resize(Window win, Integer width, Integer height, Dict(win_resize)
 /// @param win  |window-ID|, or 0 for current window
 /// @param[out] err Error details, if any
 /// @return Dict with these keys:
+///         - alt_buf: Alternate buffer (|alternate-file|), or 0 if there is none.
 ///         - bufnr: Buffer shown in the window.
 ///         - botline: Last complete displayed buffer line.
 ///         - height: Height (excluding winbar and statusline).
@@ -651,7 +652,9 @@ DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
   int winnr = 0;
   win_get_tabwin(wp->handle, &tabnr, &winnr);
 
-  Dict rv = arena_dict(arena, 17);
+  Dict rv = arena_dict(arena, 18);
+  buf_T *alt = buflist_findnr(wp->w_alt_fnum);
+  PUT_C(rv, "alt_buf", INTEGER_OBJ(alt != NULL ? alt->handle : 0));
   PUT_C(rv, "bufnr", INTEGER_OBJ(wp->w_buffer->handle));
   PUT_C(rv, "botline", INTEGER_OBJ(wp->w_botline - 1));
   PUT_C(rv, "height", INTEGER_OBJ(wp->w_view_height));

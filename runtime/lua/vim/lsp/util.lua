@@ -205,7 +205,7 @@ function M.apply_text_edits(text_edits, bufnr, position_encoding, change_annotat
   assert(bufnr ~= 0, 'Explicit buffer number is required')
 
   if not api.nvim_buf_is_loaded(bufnr) then
-    vim.fn.bufload(bufnr)
+    api.nvim_buf_load(bufnr)
   end
 
   local marks = {} --- @type table<string,[integer,integer]>
@@ -512,8 +512,8 @@ function M.rename(old_fname, new_fname, opts)
     -- Renaming should fail in such cases to avoid losing the contents of the conflicting buffer.
     local old_bname = api.nvim_buf_get_name(b)
     local new_bname = old_bname:gsub(old_fname_pat, escape_gsub_repl(new_fname))
-    if vim.fn.bufexists(new_bname) == 1 then
-      local existing_buf = vim.fn.bufnr(new_bname)
+    local existing_buf = api.nvim_buf_find(new_bname, {})
+    if existing_buf ~= 0 then
       if api.nvim_buf_is_loaded(existing_buf) and skip then
         vim.notify(
           new_bname .. ' already exists in the buffer list. Skipping rename.',
@@ -549,7 +549,7 @@ function M.rename(old_fname, new_fname, opts)
     end)
     -- Delete the new buffer with the old name created by :saveas. nvim_buf_delete and
     -- :bwipeout are futile because the buffer will be added again somewhere else.
-    vim.cmd('bdelete! ' .. vim.fn.bufnr(rename.from))
+    vim.cmd('bdelete! ' .. api.nvim_buf_find(rename.from, {}))
   end
 end
 
@@ -565,14 +565,14 @@ local function create_file(change)
       file:close()
     end
   end
-  vim.fn.bufadd(fname)
+  api.nvim_buf_find(fname, { create = true })
 end
 
 --- @param change lsp.DeleteFile
 local function delete_file(change)
   local opts = change.options or {}
   local fname = vim.uri.to_fname(change.uri)
-  local bufnr = vim.fn.bufadd(fname)
+  local bufnr = api.nvim_buf_find(fname, { create = true })
   vim.fs.rm(fname, {
     force = opts.ignoreIfNotExists,
     recursive = opts.recursive,
@@ -998,7 +998,7 @@ function M.preview_location(location, opts)
   end
   local bufnr = vim.uri.to_buf(uri)
   if not api.nvim_buf_is_loaded(bufnr) then
-    vim.fn.bufload(bufnr)
+    api.nvim_buf_load(bufnr)
   end
   local range = location.targetRange or location.range
   local contents = api.nvim_buf_get_lines(bufnr, range.start.line, range['end'].line + 1, false)
