@@ -35,6 +35,7 @@
 #include "nvim/eval/typval.h"
 #include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
+#include "nvim/ex_cmds.h"
 #include "nvim/ex_docmd.h"
 #include "nvim/ex_eval.h"
 #include "nvim/file_search.h"
@@ -86,6 +87,7 @@
 #include "nvim/pos_defs.h"
 #include "nvim/register.h"
 #include "nvim/runtime.h"
+#include "nvim/sha256.h"
 #include "nvim/sign_defs.h"
 #include "nvim/state.h"
 #include "nvim/statusline.h"
@@ -861,6 +863,63 @@ String nvim_get_cursor_text(String kind, Arena *arena, Error *err)
   }
   emsg_off--;
   return ret;
+}
+
+/// Gets an environment variable, like `$NAME` in an option or |expand()|: for `$VIM`,
+/// `$VIMRUNTIME` and `$HOME` it also gives the value Nvim computes when the variable is not set.
+/// Lua code can use |vim.env| instead.
+///
+/// @param name  Variable name
+/// @return The value, or nil if the variable is not set.
+Object nvim_get_env(String name, Arena *arena)
+  FUNC_API_SINCE(16) FUNC_API_FAST
+{
+  char *value = vim_getenv(name.data);
+  if (value == NULL) {
+    return NIL;
+  }
+  String ret = arena_string(arena, cstr_as_string(value));
+  xfree(value);
+  return STRING_OBJ(ret);
+}
+
+/// Sets or unsets an environment variable of Nvim and the processes it starts. Lua code can use
+/// |vim.env| instead.
+///
+/// @param name  Variable name
+/// @param value  The value, or nil to unset the variable.
+/// @param[out] err Error details, if any
+void nvim_set_env(String name, Object value, Error *err)
+  FUNC_API_SINCE(16)
+{
+  VALIDATE_S(name.size > 0, "name", "(empty)", {
+    return;
+  });
+  VALIDATE_EXP(value.type == kObjectTypeString || value.type == kObjectTypeNil,
+               "value", "String or nil", api_typename(value.type), {
+    return;
+  });
+  TRY_WRAP(err, {
+    // Setting variables like GCONV_PATH could make libraries run commands.
+    if (!check_secure()) {
+      if (value.type == kObjectTypeNil) {
+        vim_unsetenv_ext(name.data);
+      } else {
+        vim_setenv_ext(name.data, value.data.string.data);
+      }
+    }
+  });
+}
+
+/// Computes the SHA-256 hash of some data.
+///
+/// @param data  The data, which may contain NUL bytes.
+/// @return The hash, as 64 lowercase hex digits.
+String nvim_sha256(String data, Arena *arena)
+  FUNC_API_SINCE(16) FUNC_API_FAST
+{
+  const char *hash = sha256_bytes((const uint8_t *)data.data, data.size, NULL, 0);
+  return arena_string(arena, cstr_as_string(hash));
 }
 
 /// Gets the current line.

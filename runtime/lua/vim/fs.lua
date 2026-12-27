@@ -23,11 +23,13 @@
 ---
 --- [vim.fs.write()]()
 ---
---- You can use |writefile()| to write a file without explicitly opening/closing it.
+--- Use |io.open()| to write a file.
 ---
 --- Example:
 --- ```lua
---- vim.fn.writefile('foo\0bar', 'data.bin', 'b')
+--- local f = assert(io.open('data.bin', 'wb'))
+--- f:write('foo\0bar')
+--- f:close()
 --- ```
 
 local uv = vim.uv
@@ -208,7 +210,7 @@ function M.slug(path, opts)
   s = s:gsub('^-', '')
 
   -- Always compute the hash to prevent collisions
-  local hash8 = vim.fn.sha256(path):sub(1, 8)
+  local hash8 = vim.api.nvim_sha256(path):sub(1, 8)
 
   -- Fully scrubbed path uses the reserved prefix
   if s == '' then

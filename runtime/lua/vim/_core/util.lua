@@ -94,7 +94,7 @@ M.edit_in = function(winnr, file)
     end
 
     -- Read the file into the buffer
-    vim.cmd.edit(vim.fn.fnameescape(file))
+    vim.cmd.edit({ file, magic = { file = false } })
     return vim.api.nvim_get_current_buf()
   end)
 end
@@ -319,6 +319,18 @@ function M.nvim_on(events, group, opts_or_fn, fn)
   opts.group = group
   opts.callback = fn
   return vim.api.nvim_create_autocmd(events, opts)
+end
+
+--- Escapes a file name for use as an argument of an Ex command, like fnameescape(): the escaped
+--- bytes are ASCII, which never occur inside a multibyte character.
+--- @param name string
+--- @return string
+function M.fnameescape(name)
+  local s = name:gsub('[ \t\n*?[{`$\\%%#\'"|!<]', '\\%0')
+  if s == '-' or s:find('^[>+]') then
+    s = '\\' .. s
+  end
+  return s
 end
 
 return M

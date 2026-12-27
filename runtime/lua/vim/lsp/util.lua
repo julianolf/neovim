@@ -545,7 +545,7 @@ function M.rename(old_fname, new_fname, opts)
     -- * Unset BF_WRITE_MASK, so that users don't get E13 when they do :write.
     -- * Send didClose and didOpen via textDocument/didSave handler.
     vim._with({ buf = b }, function()
-      vim.cmd('keepalt saveas! ' .. vim.fn.fnameescape(rename.to))
+      vim.cmd.saveas({ rename.to, bang = true, mods = { keepalt = true }, magic = { file = false } })
     end)
     -- Delete the new buffer with the old name created by :saveas. nvim_buf_delete and
     -- :bwipeout are futile because the buffer will be added again somewhere else.

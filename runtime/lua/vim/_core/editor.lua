@@ -1384,13 +1384,9 @@ function vim._cs_remote(rcid, server_addr, connect_error, args)
       vim.notify(connection_failure_errmsg('Editing locally'), vim.log.levels.WARN)
     end
   else
-    local command = {}
-    if f_tab then
-      table.insert(command, 'tab')
-    end
-    table.insert(command, 'drop')
+    local command = { f_tab and 'tab drop' or 'drop' }
     for i = 2, #args do
-      table.insert(command, vim.fn.fnameescape(args[i]))
+      command[#command + 1] = require('vim._core.util').fnameescape(args[i])
     end
     vim.rpcrequest(rcid, 'nvim_command', table.concat(command, ' '))
   end

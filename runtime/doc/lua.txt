@@ -2681,11 +2681,12 @@ Example: >lua
 
                                                               *vim.fs.write()*
 
-You can use |writefile()| to write a file without explicitly opening/closing
-it.
+Use |io.open()| to write a file.
 
 Example: >lua
-    vim.fn.writefile('foo\0bar', 'data.bin', 'b')
+    local f = assert(io.open('data.bin', 'wb'))
+    f:write('foo\0bar')
+    f:close()
 <
 
 

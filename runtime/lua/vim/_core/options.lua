@@ -113,7 +113,7 @@ local api = vim.api
 --- @type table<string, string?>
 vim.env = setmetatable({}, {
   __index = function(_, k)
-    local v = vim.fn.getenv(k)
+    local v = api.nvim_get_env(k)
     if v == vim.NIL then
       return nil
     end
@@ -121,7 +121,8 @@ vim.env = setmetatable({}, {
   end,
 
   __newindex = function(_, k, v)
-    vim.fn.setenv(k, v)
+    -- nil or vim.NIL unsets; other values are stored as text, like setenv().
+    api.nvim_set_env(k, (v == nil or v == vim.NIL) and vim.NIL or tostring(v))
   end,
 })
 

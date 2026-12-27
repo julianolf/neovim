@@ -886,6 +886,38 @@ describe('API', function()
     end)
   end)
 
+  describe('nvim_get_env, nvim_set_env', function()
+    it('gets, sets and unsets environment variables', function()
+      eq(NIL, api.nvim_get_env('XTEST_ENV'))
+      api.nvim_set_env('XTEST_ENV', 'a b')
+      eq('a b', api.nvim_get_env('XTEST_ENV'))
+      eq('a b', fn.getenv('XTEST_ENV'))
+      eq('a b', exec_lua('return vim.uv.os_getenv("XTEST_ENV")'))
+      api.nvim_set_env('XTEST_ENV', NIL)
+      eq(NIL, api.nvim_get_env('XTEST_ENV'))
+      -- Computed when not set.
+      eq(fn.getenv('VIMRUNTIME'), api.nvim_get_env('VIMRUNTIME'))
+    end)
+
+    it('validates and respects the sandbox', function()
+      eq(
+        "Invalid 'value': expected String or nil, got Integer",
+        pcall_err(api.nvim_set_env, 'XTEST_ENV', 1)
+      )
+      eq("Invalid 'name': '(empty)'", pcall_err(api.nvim_set_env, '', 'x'))
+      matches('E48:', pcall_err(command, [[sandbox lua vim.api.nvim_set_env('XTEST_ENV', 'x')]]))
+      eq(NIL, api.nvim_get_env('XTEST_ENV'))
+    end)
+  end)
+
+  describe('nvim_sha256', function()
+    it('hashes data, including NUL bytes', function()
+      eq('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', api.nvim_sha256('abc'))
+      eq(fn.sha256(''), api.nvim_sha256(''))
+      neq(api.nvim_sha256('a'), api.nvim_sha256('a\0b'))
+    end)
+  end)
+
   describe('nvim_exec_lua', function()
     it('works', function()
       api.nvim_exec_lua('vim.api.nvim_set_var("test", 3)', {})

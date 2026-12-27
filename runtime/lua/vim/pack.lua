@@ -1016,11 +1016,17 @@ local function pack_add(plug, load)
   -- See https://github.com/vim/vim/issues/15584
   -- Deliberately do so after executing all currently known 'plugin/' files.
   if vim.v.vim_did_enter == 1 and load then
-    local after_paths = vim.fn.glob(plug.path .. '/after/plugin/**/*.{vim,lua}', false, true)
-    --- @param path string
-    vim.tbl_map(function(path)
+    local after_dir = plug.path .. '/after/plugin'
+    local after_paths = {} --- @type string[]
+    for name, type in vim.fs.dir(after_dir, { depth = math.huge }) do
+      if type ~= 'directory' and (vim.endswith(name, '.vim') or vim.endswith(name, '.lua')) then
+        after_paths[#after_paths + 1] = after_dir .. '/' .. name
+      end
+    end
+    table.sort(after_paths)
+    for _, path in ipairs(after_paths) do
       vim.cmd.source({ path, magic = { file = false } })
-    end, after_paths)
+    end
   end
 end
 
@@ -1367,7 +1373,9 @@ local function feedback_log(plug_list)
 
   local log_path = api.nvim_stdpath('log') .. '/nvim-pack.log'
   vim.fs.mkdir(vim.fs.dirname(log_path), { parents = true })
-  vim.fn.writefile(lines, log_path, 'a')
+  local log = assert(io.open(log_path, 'a'))
+  log:write(table.concat(lines, '\n'), '\n')
+  log:close()
 end
 
 --- @param lines string[]

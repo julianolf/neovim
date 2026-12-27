@@ -1033,6 +1033,21 @@ nvim_get_cursor_text({kind})                          *nvim_get_cursor_text()*
     Return: ~
         (`string`) The text, or "" if there is none.
 
+nvim_get_env({name})                                          *nvim_get_env()*
+    Gets an environment variable, like `$NAME` in an option or |expand()|: for
+    `$VIM`, `$VIMRUNTIME` and `$HOME` it also gives the value Nvim computes
+    when the variable is not set. Lua code can use |vim.env| instead.
+
+    Attributes: ~
+        |api-fast|
+        Since: 0.14.0
+
+    Parameters: ~
+      • {name}  (`string`) Variable name
+
+    Return: ~
+        (`any`) The value, or nil if the variable is not set.
+
 nvim_get_hl({ns_id}, {opts})                                   *nvim_get_hl()*
     Gets all or specific highlight groups in a namespace.
 
@@ -1627,6 +1642,17 @@ nvim_set_current_win({win})                           *nvim_set_current_win()*
     Parameters: ~
       • {win}  (`integer`) |window-ID| to focus
 
+nvim_set_env({name}, {value})                                 *nvim_set_env()*
+    Sets or unsets an environment variable of Nvim and the processes it
+    starts. Lua code can use |vim.env| instead.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {name}   (`string`) Variable name
+      • {value}  (`any`) The value, or nil to unset the variable.
+
 nvim_set_hl({ns_id}, {name}, {val})                            *nvim_set_hl()*
     Sets a highlight group. By default, replaces the entire definition (e.g.
     `nvim_set_hl(0, 'Visual', {})` will clear the "Visual" group), unless
@@ -1776,6 +1802,19 @@ nvim_set_vvar({name}, {value})                               *nvim_set_vvar()*
     Parameters: ~
       • {name}   (`string`) Variable name
       • {value}  (`any`) Variable value
+
+nvim_sha256({data})                                            *nvim_sha256()*
+    Computes the SHA-256 hash of some data.
+
+    Attributes: ~
+        |api-fast|
+        Since: 0.14.0
+
+    Parameters: ~
+      • {data}  (`string`) The data, which may contain NUL bytes.
+
+    Return: ~
+        (`string`) The hash, as 64 lowercase hex digits.
 
 nvim_stdpath({name})                                          *nvim_stdpath()*
     Gets a standard directory used by Nvim. {name} is one of:

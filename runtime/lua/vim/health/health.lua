@@ -169,7 +169,7 @@ local function check_config()
       ))
     or (vim.o.shadafile == 'NONE' and '' or vim.o.shadafile)
   )
-  if shadafile ~= '' and vim.fn.glob(shadafile) == '' then
+  if shadafile ~= '' and not vim.uv.fs_stat(shadafile) then
     -- Since this may be the first time Nvim has been run, try to create a shada file.
     if not pcall(vim.cmd.wshada) then
       writeable = false

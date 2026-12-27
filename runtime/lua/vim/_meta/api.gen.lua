@@ -1462,6 +1462,14 @@ function vim.api.nvim_get_current_win() end
 --- @return string # The text, or "" if there is none.
 function vim.api.nvim_get_cursor_text(kind) end
 
+--- Gets an environment variable, like `$NAME` in an option or `expand()`: for `$VIM`,
+--- `$VIMRUNTIME` and `$HOME` it also gives the value Nvim computes when the variable is not set.
+--- Lua code can use `vim.env` instead.
+---
+--- @param name string Variable name
+--- @return any # The value, or nil if the variable is not set.
+function vim.api.nvim_get_env(name) end
+
 --- Gets all or specific highlight groups in a namespace.
 ---
 --- Note:
@@ -2261,6 +2269,13 @@ function vim.api.nvim_set_current_win(win) end
 ---   ```
 function vim.api.nvim_set_decoration_provider(ns_id, opts) end
 
+--- Sets or unsets an environment variable of Nvim and the processes it starts. Lua code can use
+--- `vim.env` instead.
+---
+--- @param name string Variable name
+--- @param value any The value, or nil to unset the variable.
+function vim.api.nvim_set_env(name, value) end
+
 --- Sets a highlight group. By default, replaces the entire definition (e.g. `nvim_set_hl(0, 'Visual', {})`
 --- will clear the "Visual" group), unless `update` is specified.
 ---
@@ -2406,6 +2421,12 @@ function vim.api.nvim_set_var(name, value) end
 --- @param name string Variable name
 --- @param value any Variable value
 function vim.api.nvim_set_vvar(name, value) end
+
+--- Computes the SHA-256 hash of some data.
+---
+--- @param data string The data, which may contain NUL bytes.
+--- @return string # The hash, as 64 lowercase hex digits.
+function vim.api.nvim_sha256(data) end
 
 --- Gets a standard directory used by Nvim. {name} is one of:
 --- - "cache": Cache directory: arbitrary temporary storage for plugins, etc.

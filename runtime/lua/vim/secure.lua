@@ -73,7 +73,7 @@ local function compute_hash(fullpath, bufnr)
     end
   end
 
-  hash = vim.fn.sha256(contents)
+  hash = vim.api.nvim_sha256(contents)
 
   return contents, hash
 end
@@ -172,7 +172,7 @@ function M.read(path)
     return nil
   elseif result == 2 then
     -- View
-    vim.cmd(('sview %s'):format(vim.fn.fnameescape(fullpath)))
+    vim.cmd.sview({ fullpath, magic = { file = false } })
     return nil
   elseif result == 3 then
     -- Deny

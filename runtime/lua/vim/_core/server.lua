@@ -297,13 +297,15 @@ function M.ex_session_restart(eap, extra)
   vim.uv.fs_close(fd)
 
   -- Write session
-  local session_arg = vim.fn.fnameescape(session)
   vim.cmd('%argdelete')
-  vim.cmd.mksession { session_arg, bang = true }
+  vim.cmd.mksession { session, bang = true, magic = { file = false } }
 
   -- Lua commands to restore the session and remove the session file
   local after_list = {}
-  table.insert(after_list, ('vim.cmd("source %s")'):format(session_arg))
+  table.insert(
+    after_list,
+    ('vim.cmd.source({ [==[%s]==], magic = { file = false } })'):format(session)
+  )
   table.insert(after_list, ('pcall(vim.fs.rm, [==[%s]==])'):format(session))
   table.insert(after_list, ('vim.v.this_session = [==[%s]==]'):format(this_session))
   if after_cmd ~= '' then
