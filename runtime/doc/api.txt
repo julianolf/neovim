@@ -610,6 +610,18 @@ nvim_add_history({type}, {line})                          *nvim_add_history()*
       • {line}  (`string`) Entry to add. An entry with the same text is moved
                 to the end.
 
+nvim_chan_close({chan}, {opts})                            *nvim_chan_close()*
+    Closes a channel or one of its streams, like |chanclose()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {chan}  (`integer`) |channel-id|.
+      • {opts}  (`vim.api.keyset.chan_close?`) Optional parameters.
+                • stream: (string) Stream to close: "rpc", "stdin", "stdout"
+                  or "stderr". Default: all of them.
+
 nvim_chan_send({chan}, {data})                              *nvim_chan_send()*
     Sends raw data to channel `chan`. |channel-bytes|
     • For a job, it writes it to the stdin of the process.
@@ -692,6 +704,30 @@ nvim_confirm({msg}, {choices}, {opts})                        *nvim_confirm()*
     Return: ~
         (`integer`) Choice (1-based) picked, or 0 when cancelled with <Esc> or
         CTRL-C.
+
+nvim_connect({address}, {opts})                               *nvim_connect()*
+    Connects to a socket or named pipe and opens an |RPC| channel on it, like
+    |sockconnect()| with `rpc`.
+
+    Example: >lua
+        local chan = vim.api.nvim_connect(vim.v.servername, {})
+        vim.print(vim.rpcrequest(chan, 'nvim_get_mode'))
+        vim.api.nvim_chan_close(chan, {})
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {address}  (`string`) Socket path or named pipe, or "host:port" with
+                   `tcp`.
+      • {opts}     (`vim.api.keyset.connect?`) Optional parameters.
+                   • tcp: (boolean, default false) {address} is a TCP address.
+                   • trust: (boolean, default true) Trust the peer: allow its
+                     incoming |RPC| |API| calls, see |nvim_chan_set()|.
+
+    Return: ~
+        (`integer`) |channel-id| of the new channel.
 
 nvim_create_buf({listed}, {scratch})                       *nvim_create_buf()*
     Creates a new, empty, unnamed buffer.
@@ -1471,6 +1507,26 @@ nvim_get_runtime_file({name}, {all})                 *nvim_get_runtime_file()*
     Return: ~
         (`string[]`) list of absolute paths to the found files
 
+nvim_get_servers({opts})                                  *nvim_get_servers()*
+    Gets the |RPC| servers of this Nvim and, with `peer`, of the other Nvim
+    instances of this user, like |serverlist()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {opts}  (`vim.api.keyset.get_servers?`) Optional parameters.
+                • peer: (boolean, default false) Also find servers of other
+                  Nvim instances in |stdpath()| "run" that answer.
+
+    Return: ~
+        (`vim.api.keyset.server_info[]`) List of dicts:
+        • active: (integer) Time of the last user activity, see
+          |v:useractive|.
+        • addr: (string) Server address.
+        • own: (boolean) The server belongs to this Nvim.
+        • pid: (integer) Process ID of the Nvim that owns it.
+
 nvim_get_var({name})                                          *nvim_get_var()*
     Gets a global (g:) variable.
 
@@ -1893,6 +1949,32 @@ nvim_select_popupmenu_item({item}, {insert}, {finish}, {opts})  *nvim_select_pop
                   menu. Implies {insert}.
       • {opts}    (`vim.api.keyset.empty?`) Optional parameters. Reserved for
                   future use.
+
+nvim_server_start({address})                             *nvim_server_start()*
+    Starts a server that listens for |RPC| clients, like |serverstart()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {address}  (`string`) Socket path, named pipe or "host:port" to listen
+                   on. Empty means a new socket path in |stdpath()| "run".
+
+    Return: ~
+        (`string`) Address of the server, with the port filled in for "host:".
+
+nvim_server_stop({address})                               *nvim_server_stop()*
+    Stops a server started by |nvim_server_start()| or |--listen|, like
+    |serverstop()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {address}  (`string`) Address of the server.
+
+    Return: ~
+        (`boolean`) false when there is no server with that address.
 
 nvim_set_client_info({name}, {version}, {type}, {methods}, {attributes})  *nvim_set_client_info()*
     Self-identifies the client, and sets optional flags on the channel.

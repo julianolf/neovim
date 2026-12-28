@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <uv.h>
 
 #include "klib/kvec.h"
 #include "nvim/api/buffer.h"
@@ -78,6 +79,7 @@
 #include "nvim/move.h"
 #include "nvim/msgpack_rpc/channel.h"
 #include "nvim/msgpack_rpc/channel_defs.h"
+#include "nvim/msgpack_rpc/server.h"
 #include "nvim/msgpack_rpc/unpacker.h"
 #include "nvim/normal.h"
 #include "nvim/option.h"
@@ -2380,6 +2382,152 @@ ArrayOf(Dict) nvim_list_chans(Arena *arena)
   FUNC_API_SINCE(4)
 {
   return channel_all_info(arena);
+}
+
+/// Connects to a socket or named pipe and opens an |RPC| channel on it, like |sockconnect()|
+/// with `rpc`.
+///
+/// Example:
+/// ```lua
+/// local chan = vim.api.nvim_connect(vim.v.servername, {})
+/// vim.print(vim.rpcrequest(chan, 'nvim_get_mode'))
+/// vim.api.nvim_chan_close(chan, {})
+/// ```
+///
+/// @param address  Socket path or named pipe, or "host:port" with `tcp`.
+/// @param opts     Optional parameters.
+///                 - tcp: (boolean, default false) {address} is a TCP address.
+///                 - trust: (boolean, default true) Trust the peer: allow its incoming |RPC|
+///                   |API| calls, see |nvim_chan_set()|.
+/// @param[out] err Error details, if any
+/// @return |channel-id| of the new channel.
+Integer nvim_connect(String address, Dict(connect) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  VALIDATE_R(address.size > 0, "address", {
+    return 0;
+  });
+  bool trust = HAS_KEY(opts, connect, trust) ? opts->trust : true;
+  const char *error = NULL;
+  uint64_t id = channel_connect(opts->tcp, address.data, true, trust, CALLBACK_READER_INIT, 50,
+                                &error);
+  if (error != NULL) {
+    api_set_error(err, kErrorTypeException, "connection failed: %s", error);
+    return 0;
+  }
+  return (Integer)id;
+}
+
+/// Closes a channel or one of its streams, like |chanclose()|.
+///
+/// @param chan  |channel-id|.
+/// @param opts  Optional parameters.
+///              - stream: (string) Stream to close: "rpc", "stdin", "stdout" or "stderr". Default:
+///                all of them.
+/// @param[out] err Error details, if any
+void nvim_chan_close(Integer chan, Dict(chan_close) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  ChannelPart part = kChannelPartAll;
+  if (HAS_KEY(opts, chan_close, stream)) {
+    const char *stream = opts->stream.data;
+    if (strequal(stream, "stdin")) {
+      part = kChannelPartStdin;
+    } else if (strequal(stream, "stdout")) {
+      part = kChannelPartStdout;
+    } else if (strequal(stream, "stderr")) {
+      part = kChannelPartStderr;
+    } else if (strequal(stream, "rpc")) {
+      part = kChannelPartRpc;
+    } else {
+      VALIDATE_S(false, "stream", stream, {
+        return;
+      });
+    }
+  }
+  VALIDATE_INT(chan > 0, "chan", chan, {
+    return;
+  });
+  const char *error = NULL;
+  if (!channel_close((uint64_t)chan, part, &error)) {
+    api_set_error(err, kErrorTypeException, "%s", error);
+  }
+}
+
+/// Starts a server that listens for |RPC| clients, like |serverstart()|.
+///
+/// @param address  Socket path, named pipe or "host:port" to listen on. Empty means a new
+///                 socket path in |stdpath()| "run".
+/// @param[out] err Error details, if any
+/// @return Address of the server, with the port filled in for "host:".
+String nvim_server_start(String address, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  char *addr = address.size > 0 ? xstrdup(address.data) : server_address_new(NULL);
+  int result = server_start(addr);
+  xfree(addr);
+  if (result != 0) {
+    api_set_error(err, kErrorTypeException, "Failed to start server: %s",
+                  result > 0 ? "Unknown system error" : uv_strerror(result));
+    return (String)STRING_INIT;
+  }
+  // server_start() may have changed the address, e.g. given "localhost:" a port.
+  size_t n;
+  char **addrs = server_address_list(&n);
+  String rv = arena_string(arena, cstr_as_string(addrs[n - 1]));
+  for (size_t i = 0; i < n; i++) {
+    xfree(addrs[i]);
+  }
+  xfree(addrs);
+  return rv;
+}
+
+/// Stops a server started by |nvim_server_start()| or |--listen|, like |serverstop()|.
+///
+/// @param address  Address of the server.
+/// @return false when there is no server with that address.
+Boolean nvim_server_stop(String address)
+  FUNC_API_SINCE(16)
+{
+  return address.size > 0 && server_stop(address.data, false);
+}
+
+/// Gets the |RPC| servers of this Nvim and, with `peer`, of the other Nvim instances of this
+/// user, like |serverlist()|.
+///
+/// @param opts  Optional parameters.
+///              - peer: (boolean, default false) Also find servers of other Nvim instances in
+///                |stdpath()| "run" that answer.
+/// @param[out] err Error details, if any
+/// @return List of dicts:
+///         - active: (integer) Time of the last user activity, see |v:useractive|.
+///         - addr: (string) Server address.
+///         - own: (boolean) The server belongs to this Nvim.
+///         - pid: (integer) Process ID of the Nvim that owns it.
+ArrayOf(DictAs(server_info)) nvim_get_servers(Dict(get_servers) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  size_t n;
+  char **addrs = server_address_list(&n);
+  Array addrs_arr = arena_array(arena, n);
+  for (size_t i = 0; i < n; i++) {
+    ADD_C(addrs_arr, CSTR_TO_ARENA_OBJ(arena, addrs[i]));
+    xfree(addrs[i]);
+  }
+  xfree(addrs);
+
+  Dict lopts = arena_dict(arena, 2);
+  PUT_C(lopts, "info", BOOLEAN_OBJ(true));
+  PUT_C(lopts, "peer", BOOLEAN_OBJ(opts->peer));
+  MAXSIZE_TEMP_ARRAY(args, 2);
+  ADD_C(args, DICT_OBJ(lopts));
+  ADD_C(args, ARRAY_OBJ(addrs_arr));
+  Object res = nlua_call_module("vim._core.server", "serverlist", args, kRetObject, arena);
+  if (res.type != kObjectTypeArray) {
+    api_set_error(err, kErrorTypeException, "failed to get servers");
+    return (Array)ARRAY_DICT_INIT;
+  }
+  return res.data.array;
 }
 
 // Functions used for testing purposes

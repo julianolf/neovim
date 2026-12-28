@@ -955,6 +955,14 @@ function vim.api.nvim_call_dict_function(dict, fn, args) end
 --- @return any # Result of the function call
 function vim.api.nvim_call_function(fn, args) end
 
+--- Closes a channel or one of its streams, like `chanclose()`.
+---
+--- @param chan integer `channel-id`.
+--- @param opts vim.api.keyset.chan_close? Optional parameters.
+--- - stream: (string) Stream to close: "rpc", "stdin", "stdout" or "stderr". Default:
+---   all of them.
+function vim.api.nvim_chan_close(chan, opts) end
+
 --- Sends raw data to channel `chan`. `channel-bytes`
 --- - For a job, it writes it to the stdin of the process.
 --- - For the stdio channel `channel-stdio`, it writes to Nvim's stdout.
@@ -1068,6 +1076,24 @@ function vim.api.nvim_complete(col, items) end
 --- - default: (integer, default 1) Choice (1-based) picked by [<CR>], 0 for none.
 --- @return integer # Choice (1-based) picked, or 0 when cancelled with [<Esc>] or CTRL-C.
 function vim.api.nvim_confirm(msg, choices, opts) end
+
+--- Connects to a socket or named pipe and opens an `RPC` channel on it, like `sockconnect()`
+--- with `rpc`.
+---
+--- Example:
+--- ```lua
+--- local chan = vim.api.nvim_connect(vim.v.servername, {})
+--- vim.print(vim.rpcrequest(chan, 'nvim_get_mode'))
+--- vim.api.nvim_chan_close(chan, {})
+--- ```
+---
+--- @param address string Socket path or named pipe, or "host:port" with `tcp`.
+--- @param opts vim.api.keyset.connect? Optional parameters.
+--- - tcp: (boolean, default false) {address} is a TCP address.
+--- - trust: (boolean, default true) Trust the peer: allow its incoming `RPC`
+---   `API` calls, see `nvim_chan_set()`.
+--- @return integer # |channel-id| of the new channel.
+function vim.api.nvim_connect(address, opts) end
 
 --- Create or get an autocommand group `autocmd-groups`.
 ---
@@ -1902,6 +1928,19 @@ function vim.api.nvim_get_qflist(what, opts) end
 --- @return string[] # list of absolute paths to the found files
 function vim.api.nvim_get_runtime_file(name, all) end
 
+--- Gets the `RPC` servers of this Nvim and, with `peer`, of the other Nvim instances of this
+--- user, like `serverlist()`.
+---
+--- @param opts vim.api.keyset.get_servers? Optional parameters.
+--- - peer: (boolean, default false) Also find servers of other Nvim instances in
+---   `stdpath()` "run" that answer.
+--- @return vim.api.keyset.server_info[] # List of dicts:
+--- - active: (integer) Time of the last user activity, see |v:useractive|.
+--- - addr: (string) Server address.
+--- - own: (boolean) The server belongs to this Nvim.
+--- - pid: (integer) Process ID of the Nvim that owns it.
+function vim.api.nvim_get_servers(opts) end
+
 --- Gets a global (g:) variable.
 ---
 --- @param name string Variable name
@@ -2494,6 +2533,19 @@ function vim.api.nvim_replace_termcodes(str, from_part, do_lt, special) end
 --- @param finish boolean Finish the completion and dismiss the popup menu. Implies {insert}.
 --- @param opts vim.api.keyset.empty? Optional parameters. Reserved for future use.
 function vim.api.nvim_select_popupmenu_item(item, insert, finish, opts) end
+
+--- Starts a server that listens for `RPC` clients, like `serverstart()`.
+---
+--- @param address string Socket path, named pipe or "host:port" to listen on. Empty means a new
+--- socket path in `stdpath()` "run".
+--- @return string # Address of the server, with the port filled in for "host:".
+function vim.api.nvim_server_start(address) end
+
+--- Stops a server started by `nvim_server_start()` or `--listen`, like `serverstop()`.
+---
+--- @param address string Address of the server.
+--- @return boolean # false when there is no server with that address.
+function vim.api.nvim_server_stop(address) end
 
 --- Sets the current window's buffer to `buf`.
 ---

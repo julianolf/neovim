@@ -527,6 +527,22 @@ typedef struct {
 } Dict(buf_get_region);
 
 typedef struct {
+  OptionalKeys is_set__connect_;
+  Boolean tcp;
+  Boolean trust;
+} Dict(connect);
+
+typedef struct {
+  OptionalKeys is_set__chan_close_;
+  String stream;
+} Dict(chan_close);
+
+typedef struct {
+  OptionalKeys is_set__get_servers_;
+  Boolean peer;
+} Dict(get_servers);
+
+typedef struct {
   OptionalKeys is_set__confirm_;
   Integer default_ DictKey(default);
 } Dict(confirm);

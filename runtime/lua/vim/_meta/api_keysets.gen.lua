@@ -33,6 +33,9 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.buf_get_wins
 --- @field tabpage? integer
 
+--- @class vim.api.keyset.chan_close
+--- @field stream? string
+
 --- @class vim.api.keyset.chan_set
 --- @field addr? string
 --- @field detach? boolean
@@ -96,6 +99,10 @@ error('Cannot require a meta file')
 
 --- @class vim.api.keyset.confirm
 --- @field default? integer
+
+--- @class vim.api.keyset.connect
+--- @field tcp? boolean
+--- @field trust? boolean
 
 --- @class vim.api.keyset.context
 --- @field types? string[]
@@ -344,6 +351,9 @@ error('Cannot require a meta file')
 
 --- @class vim.api.keyset.get_qflist
 --- @field win? integer
+
+--- @class vim.api.keyset.get_servers
+--- @field peer? boolean
 
 --- @class vim.api.keyset.has_mapping_to
 --- @field abbr? boolean

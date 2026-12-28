@@ -544,17 +544,16 @@ end
 ---@param addr string
 ---@return boolean
 local function answers(addr)
-  local ok, chan = pcall(vim.fn.sockconnect, 'pipe', addr, {
-    rpc = true,
+  local ok, chan = pcall(vim.api.nvim_connect, addr, {
     trust = false, -- Security: remote is untrusted, don't allow API requests from it.
   })
-  if not ok or chan == 0 then
+  if not ok then
     return false
   end
   ---@cast chan integer
   -- TODO: Let CTRL-C cancel vim.rpcrequest(). #7546
   local answered = pcall(vim.rpcrequest, chan, { timeout = 10000 }, 'nvim_get_api_info')
-  pcall(vim.fn.chanclose, chan)
+  pcall(vim.api.nvim_chan_close, chan, {})
   return answered
 end
 
@@ -563,13 +562,13 @@ end
 ---@param method string
 ---@return any
 local function request(sock, method, ...)
-  local ok, chan = pcall(vim.fn.sockconnect, 'pipe', sock, { rpc = true, trust = false })
-  if not ok or chan == 0 then
+  local ok, chan = pcall(vim.api.nvim_connect, sock, { trust = false })
+  if not ok then
     return nil
   end
   ---@cast chan integer
   local res = { pcall(vim.rpcrequest, chan, { timeout = 5000 }, method, ...) }
-  pcall(vim.fn.chanclose, chan)
+  pcall(vim.api.nvim_chan_close, chan, {})
   return res[1] and res[2] or nil
 end
 
@@ -848,8 +847,8 @@ function M.serve(sock)
   local run = vim.api.nvim_stdpath('run')
   local run_dir = vim.env.XDG_RUNTIME_DIR and run or vim.fs.dirname(run)
   local addr = ('%s/nvim-remote.%s'):format(run_dir, vim.text.hexencode(assert(vim.uv.random(8))))
-  -- Not a peer (`serverlist()`) of the server.
-  vim.fn.serverstop(vim.v.servername)
+  -- Not a peer (`nvim_get_servers()`) of the server.
+  vim.api.nvim_server_stop(vim.v.servername)
 
   -- No pty, so no SIGHUP when ssh disconnects: stdin EOF instead (see `run_script()`).
   local disconnected = false

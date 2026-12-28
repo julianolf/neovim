@@ -98,6 +98,9 @@ API
   cannot do.
 • |nvim_confirm()|, |nvim_prompt()| and |nvim_prompt_number()| ask the user to
   choose, type a line (also a secret one) or pick a number.
+• |nvim_connect()| and |nvim_chan_close()| open and close |RPC| channels,
+  |nvim_server_start()|, |nvim_server_stop()| and |nvim_get_servers()| manage
+  the servers.
 
 BUILD
 

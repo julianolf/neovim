@@ -71,7 +71,7 @@ end
 --- @param opts? table Options:
 ---              - opts.peer (boolean): If true, also discover peer servers.
 ---              - opts.info (boolean): If true, return a list of |vim.ServerInfo| dicts
----                instead of a list of addresses. Implies peer=true.
+---                instead of a list of addresses. Implies peer=true, unless peer=false.
 --- @param addrs string[] Internal ("own") addresses, from server_address_list.
 --- @return string[]|vim.ServerInfo[]
 function M.serverlist(opts, addrs)
@@ -80,7 +80,8 @@ function M.serverlist(opts, addrs)
   end
 
   local want_info = opts.info == true
-  if opts.peer ~= true and not want_info then
+  local want_peer = opts.peer == true or (want_info and opts.peer ~= false)
+  if not want_peer and not want_info then
     return addrs
   end
 
@@ -103,6 +104,9 @@ function M.serverlist(opts, addrs)
     end, addrs)
   else
     peers = addrs
+  end
+  if not want_peer then
+    return peers
   end
 
   -- Discover peer servers in stdpath("run").
@@ -146,10 +150,9 @@ end
 --- @return string[] addrs  Connect targets.
 --- @return table<string,string> labels  Address => menu label.
 local function connect_targets()
-  ---@type vim.ServerInfo[]
   local servers = vim.tbl_filter(function(s)
     return not s.own
-  end, vim.fn.serverlist({ info = true }))
+  end, vim.api.nvim_get_servers({ peer = true }))
   table.sort(servers, function(a, b) -- Most-recently-active first.
     return a.active > b.active
   end)
@@ -235,9 +238,12 @@ function M.rebind_after_restart(canonical_addr, expected_uis)
         timer:close()
         return
       end
-      if not vim.list_contains(vim.fn.serverlist(), canonical_addr) then
+      local own = vim.tbl_map(function(s)
+        return s.addr
+      end, vim.api.nvim_get_servers({}))
+      if not vim.list_contains(own, canonical_addr) then
         local ok = vim._with({ log_level = 5 }, function()
-          return pcall(vim.fn.serverstart, canonical_addr)
+          return pcall(vim.api.nvim_server_start, canonical_addr)
         end)
         if not ok then
           return -- pipe still held by old server; retry next tick
@@ -257,7 +263,7 @@ function M.rebind_after_restart(canonical_addr, expected_uis)
           if all_uis or elapsed >= max_wait_ms then
             if canonical_addr ~= bootstrap_addr then
               vim._with({ log_level = 5 }, function()
-                pcall(vim.fn.serverstop, bootstrap_addr)
+                pcall(vim.api.nvim_server_stop, bootstrap_addr)
               end)
             end
             timer:stop()

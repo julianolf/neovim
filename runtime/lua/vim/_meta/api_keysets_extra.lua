@@ -276,6 +276,12 @@ error('Cannot require a meta file')
 --- @field positions? integer[]
 --- @field score? integer
 
+--- @class vim.api.keyset.server_info
+--- @field active integer
+--- @field addr string
+--- @field own boolean
+--- @field pid integer
+
 --- @class vim.api.keyset.mousepos
 --- @field coladd integer
 --- @field column integer
