@@ -1402,6 +1402,24 @@ function vim.api.nvim_exepath(name) end
 --- `nvim_replace_termcodes()`, else true.
 function vim.api.nvim_feedkeys(keys, mode, escape_ks) end
 
+--- Escapes a file name for use as an argument of an `Ex` command, like `fnameescape()`.
+---
+--- @param name string File name.
+--- @return string # The escaped name.
+function vim.api.nvim_fnameescape(name) end
+
+--- Fuzzy matches a pattern against a string, like `matchfuzzypos()` with one item.
+---
+--- @param str string Text.
+--- @param pat string Pattern. Each word of it is matched on its own, unless `seq` is set.
+--- @param opts vim.api.keyset.fuzzy_match? Optional parameters.
+--- - seq: (boolean, default false) Match the whole pattern as one sequence.
+--- @return vim.api.keyset.fuzzy_result # Dict with these keys, or empty when there is no match:
+--- - positions: (integer[]) Character indexes (0-based) in {str} of the matched
+---   characters.
+--- - score: (integer) Match score, higher is better.
+function vim.api.nvim_fuzzy_match(str, pat, opts) end
+
 --- Gets the option information for all options.
 ---
 --- The dict has the full option names as keys and option metadata dicts as detailed at
@@ -2733,6 +2751,40 @@ function vim.api.nvim_sha256(data) end
 --- @param name string Directory name
 --- @return any # The directory, or a list of directories for "config_dirs" and "data_dirs".
 function vim.api.nvim_stdpath(name) end
+
+--- Gets the number of display cells a string occupies, like `strdisplaywidth()`. Unlike
+--- `nvim_strwidth()`, a tab counts as the cells up to the next tab stop of 'tabstop'.
+---
+--- @param text string Text.
+--- @param opts vim.api.keyset.str_display_width? Optional parameters.
+--- - col: (integer, default 0) Screen column (0-based) where the text starts,
+---   for the width of a tab.
+--- @return integer # Number of cells.
+function vim.api.nvim_str_display_width(text, opts) end
+
+--- Replaces matches of a `regexp` in a string, like `substitute()`. The pattern is used as if
+--- 'magic' is set and 'cpoptions' is empty; 'ignorecase' applies (use `/\c` or `/\C`).
+---
+--- Example:
+--- ```lua
+--- vim.api.nvim_str_substitute('a-b-c', '-', '+', { all = true })  -- 'a+b+c'
+--- ```
+---
+--- @param str string Text.
+--- @param pat string Pattern.
+--- @param sub string Replacement: "\1" to "\9" and "&" insert submatches, see `sub-replace-special`.
+--- Expressions (`sub-replace-\=`) are not supported.
+--- @param opts vim.api.keyset.str_substitute? Optional parameters.
+--- - all: (boolean, default false) Replace every match, not only the first.
+--- @return string # The text with the replacements.
+function vim.api.nvim_str_substitute(str, pat, sub, opts) end
+
+--- Turns unprintable characters of a string into printable text, like `strtrans()`: `^A` for
+--- CTRL-A, `<80>` or `<feff>` for bytes or characters that cannot be shown.
+---
+--- @param text string Text.
+--- @return string # Printable text.
+function vim.api.nvim_str_trans(text) end
 
 --- Calculates the number of display cells occupied by `text`.
 ---

@@ -167,7 +167,7 @@ local function diff_dirs_builtin(left_dir, right_dir, opt)
       return false
     end
     for _, pat in ipairs(ignore) do
-      if vim.fn.match(rel_path, pat) >= 0 then
+      if vim.regex(pat):match_str(rel_path) then
         return true
       end
     end

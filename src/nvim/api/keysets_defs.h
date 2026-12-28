@@ -527,6 +527,21 @@ typedef struct {
 } Dict(buf_get_region);
 
 typedef struct {
+  OptionalKeys is_set__str_display_width_;
+  Integer col;
+} Dict(str_display_width);
+
+typedef struct {
+  OptionalKeys is_set__str_substitute_;
+  Boolean all;
+} Dict(str_substitute);
+
+typedef struct {
+  OptionalKeys is_set__fuzzy_match_;
+  Boolean seq;
+} Dict(fuzzy_match);
+
+typedef struct {
   OptionalKeys is_set__get_mapping_;
   Boolean abbr;
   Buffer buf;

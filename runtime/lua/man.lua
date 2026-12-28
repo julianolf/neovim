@@ -692,7 +692,7 @@ function M.init_pager()
   local ok, _, sect = pcall(parse_ref, ref)
   vim.b.man_sect = ok and (sect or '') or ''
 
-  local man_bufname = 'man://' .. fn.fnameescape(ref):lower()
+  local man_bufname = 'man://' .. api.nvim_fnameescape(ref):lower()
 
   -- Raw manpage into (:Man!) overlooks `match('man://')` condition,
   -- so if the buffer already exists, create new with a non existing name.

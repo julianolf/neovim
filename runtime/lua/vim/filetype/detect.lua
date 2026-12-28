@@ -114,7 +114,7 @@ end
 --- @return boolean
 local function is_objectscript_routime(bufnr)
   local line1 = getline(bufnr, 1)
-  line1 = fn.substitute(line1, [[^\ufeff]], '', '')
+  line1 = vim.api.nvim_str_substitute(line1, [[^\ufeff]], '', {})
   if matchregex(line1, [[\c^\s*routine\>]]) then
     return true
   end
@@ -2237,11 +2237,16 @@ local function match_from_hashbang(contents, path, dispatch_extension)
   -- "#!/usr/bin/bash" to make matching easier.
   -- Recognize only a few {options} that are commonly used.
   if matchregex(first_line, [[^#!\s*\S*\<env\s]]) then
-    first_line = fn.substitute(first_line, [[\s\zs--split-string\(\s\|=\)]], '', '')
-    first_line = fn.substitute(first_line, [[\s\zs[A-Za-z0-9_]\+=\S*\ze\s]], '', 'g')
+    first_line = vim.api.nvim_str_substitute(first_line, [[\s\zs--split-string\(\s\|=\)]], '', {})
     first_line =
-      fn.substitute(first_line, [[\s\zs\%(-[iS]\+\|--ignore-environment\)\ze\s]], '', 'g')
-    first_line = fn.substitute(first_line, [[\<env\s\+]], '', '')
+      vim.api.nvim_str_substitute(first_line, [[\s\zs[A-Za-z0-9_]\+=\S*\ze\s]], '', { all = true })
+    first_line = vim.api.nvim_str_substitute(
+      first_line,
+      [[\s\zs\%(-[iS]\+\|--ignore-environment\)\ze\s]],
+      '',
+      { all = true }
+    )
+    first_line = vim.api.nvim_str_substitute(first_line, [[\<env\s\+]], '', {})
   end
 
   -- Get the program name.
@@ -2252,15 +2257,15 @@ local function match_from_hashbang(contents, path, dispatch_extension)
   -- Otherwise get the last word after a slash: "#!/usr/bin/perl [path/args]".
   local name --- @type string
   if first_line:find('^#!%s*%a:[/\\]') then
-    name = fn.substitute(first_line, [[^#!.*[/\\]\(\i\+\).*]], '\\1', '')
+    name = vim.api.nvim_str_substitute(first_line, [[^#!.*[/\\]\(\i\+\).*]], '\\1', {})
   elseif matchregex(first_line, [[^#!.*\<env\>]]) then
-    name = fn.substitute(first_line, [[^#!.*\<env\>\s\+\(\i\+\).*]], '\\1', '')
+    name = vim.api.nvim_str_substitute(first_line, [[^#!.*\<env\>\s\+\(\i\+\).*]], '\\1', {})
   elseif matchregex(first_line, [[^#!\s*[^/\\ ]*\>\([^/\\]\|$\)]]) then
-    name = fn.substitute(first_line, [[^#!\s*\([^/\\ ]*\>\).*]], '\\1', '')
+    name = vim.api.nvim_str_substitute(first_line, [[^#!\s*\([^/\\ ]*\>\).*]], '\\1', {})
   elseif matchregex(first_line, [[^#!.*\<busybox\>]]) then
-    name = fn.substitute(first_line, [[^#!.*\<busybox\>\s\+\(\i\+\).*]], '\\1', '')
+    name = vim.api.nvim_str_substitute(first_line, [[^#!.*\<busybox\>\s\+\(\i\+\).*]], '\\1', {})
   else
-    name = fn.substitute(first_line, [[^#!\s*\S*[/\\]\(\f\+\).*]], '\\1', '')
+    name = vim.api.nvim_str_substitute(first_line, [[^#!\s*\S*[/\\]\(\f\+\).*]], '\\1', {})
   end
 
   -- tcl scripts may have #!/bin/sh in the first line and "exec wish" in the

@@ -25,6 +25,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
+#include "nvim/charset.h"
 #include "nvim/cmdexpand.h"
 #include "nvim/cmdhist.h"
 #include "nvim/context.h"
@@ -44,6 +45,7 @@
 #include "nvim/file_search.h"
 #include "nvim/fileio.h"
 #include "nvim/fold.h"
+#include "nvim/fuzzy.h"
 #include "nvim/globals.h"
 #include "nvim/grid.h"
 #include "nvim/grid_defs.h"
@@ -87,6 +89,7 @@
 #include "nvim/os/proc.h"
 #include "nvim/os/stdpaths_defs.h"
 #include "nvim/path.h"
+#include "nvim/plines.h"
 #include "nvim/popupmenu.h"
 #include "nvim/pos_defs.h"
 #include "nvim/quickfix.h"
@@ -600,6 +603,105 @@ Integer nvim_strwidth(String text, Error *err)
   });
 
   return (Integer)mb_string2cells(text.data);
+}
+
+/// Gets the number of display cells a string occupies, like |strdisplaywidth()|. Unlike
+/// |nvim_strwidth()|, a tab counts as the cells up to the next tab stop of 'tabstop'.
+///
+/// @param text  Text.
+/// @param opts  Optional parameters.
+///              - col: (integer, default 0) Screen column (0-based) where the text starts,
+///                for the width of a tab.
+/// @param[out] err Error details, if any
+/// @return Number of cells.
+Integer nvim_str_display_width(String text, Dict(str_display_width) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  VALIDATE_S((text.size <= INT_MAX), "text length", "(too long)", {
+    return 0;
+  });
+  VALIDATE_RANGE(opts->col >= 0 && opts->col < INT_MAX / 2, "col", {
+    return 0;
+  });
+  int col = (int)opts->col;
+  return linetabsize_col(col, text.data) - col;
+}
+
+/// Turns unprintable characters of a string into printable text, like |strtrans()|: `^A` for
+/// CTRL-A, `<80>` or `<feff>` for bytes or characters that cannot be shown.
+///
+/// @param text  Text.
+/// @return Printable text.
+String nvim_str_trans(String text, Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  char *s = transstr(text.data, true);
+  String rv = arena_string(arena, cstr_as_string(s));
+  xfree(s);
+  return rv;
+}
+
+/// Replaces matches of a |regexp| in a string, like |substitute()|. The pattern is used as if
+/// 'magic' is set and 'cpoptions' is empty; 'ignorecase' applies (use |/\c| or |/\C|).
+///
+/// Example:
+/// ```lua
+/// vim.api.nvim_str_substitute('a-b-c', '-', '+', { all = true })  -- 'a+b+c'
+/// ```
+///
+/// @param str   Text.
+/// @param pat   Pattern.
+/// @param sub   Replacement: "\1" to "\9" and "&" insert submatches, see |sub-replace-special|.
+///              Expressions (|sub-replace-\=|) are not supported.
+/// @param opts  Optional parameters.
+///              - all: (boolean, default false) Replace every match, not only the first.
+/// @param[out] err Error details, if any
+/// @return The text with the replacements.
+String nvim_str_substitute(String str, String pat, String sub, Dict(str_substitute) *opts,
+                           Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  char *s = NULL;
+  size_t len = 0;
+  TRY_WRAP(err, {
+    s = do_string_sub(str.data, str.size, pat.data, sub.data, NULL, opts->all ? "g" : "", &len);
+  });
+  if (s == NULL) {
+    return (String)STRING_INIT;
+  }
+  String rv = arena_string(arena, cbuf_as_string(s, len));
+  xfree(s);
+  return rv;
+}
+
+/// Escapes a file name for use as an argument of an |Ex| command, like |fnameescape()|.
+///
+/// @param name  File name.
+/// @return The escaped name.
+String nvim_fnameescape(String name, Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  char *s = vim_strsave_fnameescape(name.data, VSE_NONE);
+  String rv = arena_string(arena, cstr_as_string(s));
+  xfree(s);
+  return rv;
+}
+
+/// Fuzzy matches a pattern against a string, like |matchfuzzypos()| with one item.
+///
+/// @param str   Text.
+/// @param pat   Pattern. Each word of it is matched on its own, unless `seq` is set.
+/// @param opts  Optional parameters.
+///              - seq: (boolean, default false) Match the whole pattern as one sequence.
+/// @return Dict with these keys, or empty when there is no match:
+///         - positions: (integer[]) Character indexes (0-based) in {str} of the matched
+///           characters.
+///         - score: (integer) Match score, higher is better.
+DictAs(fuzzy_result) nvim_fuzzy_match(String str, String pat, Dict(fuzzy_match) *opts,
+                                      Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  return fuzzy_match_dict(str.data, pat.data, opts->seq, arena);
 }
 
 /// Gets the paths contained in |runtime-search-path|.

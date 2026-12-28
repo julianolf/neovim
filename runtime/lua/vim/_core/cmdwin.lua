@@ -217,7 +217,7 @@ function M.cancel()
   local line, type = _close()
   line = line:gsub('%z', '\n')
   -- Special case: for non-Insert mode, treat cursor at last char as "after".
-  if not insert and vim.fn.strcharlen(line:sub(col + 1)) <= 1 then
+  if not insert and vim.str_utfindex(line:sub(col + 1), 'utf-32') <= 1 then
     col = #line
   end
   -- Escape control chars, quotes and bytes >= 0x80 (K_SPECIAL) for a "string" literal.

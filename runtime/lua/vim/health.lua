@@ -230,7 +230,12 @@ end
 --- @param s string
 --- @return string
 local function help_to_link(s)
-  return vim.fn.substitute(s, [[\v:h%[elp] ([^|][^"\r\n ]+)]], [[:help |\1|]], [[g]])
+  return vim.api.nvim_str_substitute(
+    s,
+    [[\v:h%[elp] ([^|][^"\r\n ]+)]],
+    [[:help |\1|]],
+    { all = true }
+  )
 end
 
 --- Format a message for a specific report item.

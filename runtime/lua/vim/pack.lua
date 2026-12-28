@@ -1008,7 +1008,7 @@ local function pack_add(plug, load)
   end
 
   -- NOTE: The `:packadd` specifically seems to not handle spaces in dir name
-  vim.cmd.packadd({ vim.fn.escape(plug.spec.name, ' '), bang = not load, magic = { file = false } })
+  vim.cmd.packadd({ (plug.spec.name:gsub(' ', '\\ ')), bang = not load, magic = { file = false } })
 
   -- The `:packadd` only sources plain 'plugin/' files. Execute 'after/' scripts
   -- if not during startup (when they will be sourced later, even if

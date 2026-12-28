@@ -272,6 +272,10 @@ error('Cannot require a meta file')
 --- @field pum_visible? boolean
 --- @field selected? integer
 
+--- @class vim.api.keyset.fuzzy_result
+--- @field positions? integer[]
+--- @field score? integer
+
 --- @class vim.api.keyset.mousepos
 --- @field coladd integer
 --- @field column integer

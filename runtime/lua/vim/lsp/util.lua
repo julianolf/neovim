@@ -85,7 +85,7 @@ local function get_border_size(opts)
   local height = border_height(top) + border_height(bottom)
 
   local right, left = elem(4), elem(8)
-  local width = vim.fn.strdisplaywidth(right) + vim.fn.strdisplaywidth(left)
+  local width = api.nvim_str_display_width(right, {}) + api.nvim_str_display_width(left, {})
 
   return height, width
 end
@@ -1459,8 +1459,7 @@ function M._make_floating_popup_size(contents, opts)
   if not width then
     width = 0
     for i, line in ipairs(contents) do
-      -- TODO(ashkan) use nvim_strdisplaywidth if/when that is introduced.
-      line_widths[i] = vim.fn.strdisplaywidth(line:gsub('%z', '\n'))
+      line_widths[i] = api.nvim_str_display_width(line:gsub('%z', '\n'), {})
       width = math.max(line_widths[i], width)
     end
   end
@@ -1478,7 +1477,7 @@ function M._make_floating_popup_size(contents, opts)
   for _, chunk in
     ipairs(chunks --[=[@as [string, string][] ]=])
   do
-    title_length = title_length + vim.fn.strdisplaywidth(chunk[1])
+    title_length = title_length + api.nvim_str_display_width(chunk[1], {})
   end
 
   width = math.max(width, title_length)
@@ -1498,7 +1497,7 @@ function M._make_floating_popup_size(contents, opts)
       height = 0
       if vim.tbl_isempty(line_widths) then
         for _, line in ipairs(contents) do
-          local line_width = vim.fn.strdisplaywidth(line:gsub('%z', '\n'))
+          local line_width = api.nvim_str_display_width(line:gsub('%z', '\n'), {})
           height = height + math.max(1, math.ceil(line_width / wrap_at))
         end
       else

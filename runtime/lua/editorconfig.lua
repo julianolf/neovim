@@ -237,11 +237,11 @@ local function glob2regpat(glob)
   glob = glob:gsub([=[(\?)%?]=], function(esc)
     return esc == '' and qplaceholder or nil
   end)
-  local glob1 = vim.fn.substitute(
-    glob:gsub('{(%d+)%.%.(%d+)}', '[%1-%2]'),
+  local glob1 = vim.api.nvim_str_substitute(
+    (glob:gsub('{(%d+)%.%.(%d+)}', '[%1-%2]')),
     '\\*\\@<!\\*\\*\\@!',
     placeholder,
-    'g'
+    { all = true }
   )
   -- EditorConfig negates a character class with "[!seq]", Vim with "[^seq]".
   glob1 = glob1:gsub([=[(\?)%[!]=], function(esc)

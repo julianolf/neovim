@@ -836,7 +836,11 @@ local function styletable_listchars(state)
   --- @param j? integer
   --- @return string
   local function utf8_sub(str, i, j)
-    return vim.fn.strcharpart(str, i - 1, j and j - i + 1 or nil)
+    local pos = vim.str_utf_pos(str)
+    if not pos[i] then
+      return ''
+    end
+    return str:sub(pos[i], j and pos[j + 1] and pos[j + 1] - 1 or #str)
   end
   local listchars = vim.opt_local.listchars:get() --[[@as table<string,string>]]
   local ids = setmetatable({}, {

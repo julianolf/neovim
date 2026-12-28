@@ -79,7 +79,7 @@ local function watcher_rules(watchers, workspace_folders)
       rules[#rules + 1] = {
         path = base,
         -- Keep the base literal. '/' handles UNC paths; '#' avoids the parser's leading marker.
-        pattern = vim.fn.escape(prefix, '\\/*?[]{}#') .. '/' .. pattern.pattern,
+        pattern = prefix:gsub('[\\/*?%[%]{}#]', '\\%0') .. '/' .. pattern.pattern,
         events = events,
       }
     end

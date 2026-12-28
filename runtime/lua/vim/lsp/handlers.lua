@@ -374,7 +374,7 @@ RCS['textDocument/completion'] = function(_, result, _)
   local row, col = cursor[1], cursor[2]
   local line = assert(api.nvim_buf_get_lines(0, row - 1, row, false)[1])
   local line_to_cursor = line:sub(col + 1)
-  local textMatch = vim.fn.match(line_to_cursor, '\\k*$')
+  local textMatch = assert(vim.regex([[\k*$]]):match_str(line_to_cursor))
   local prefix = line_to_cursor:sub(textMatch + 1)
 
   local matches = completion._lsp_to_complete_items(result, prefix)

@@ -69,19 +69,19 @@ local function mark_line(lnum)
   end
   local text = line:gsub('^%s+', '')
   local limit = vim.o.columns - 15
-  if vim.fn.strdisplaywidth(text) < limit then
+  if api.nvim_str_display_width(text, {}) < limit then
     return text
   end
-  local keep = {} ---@type string[]
+  local pos = vim.str_utf_pos(text)
   local width = 0
-  for _, c in ipairs(vim.fn.split(text, [[\zs]])) do
-    width = width + vim.fn.strdisplaywidth(c)
+  for i, start in ipairs(pos) do
+    local stop = (pos[i + 1] or #text + 1) - 1
+    width = width + api.nvim_str_display_width(text:sub(start, stop), {})
     if width >= limit then
-      break
+      return text:sub(1, start - 1)
     end
-    keep[#keep + 1] = c
   end
-  return table.concat(keep)
+  return text
 end
 
 --- ":marks [arg]" (|ex_cmds.lua| "marks" => C ex_marks() => this).

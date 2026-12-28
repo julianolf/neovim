@@ -53,13 +53,13 @@ local promptlen = 0 -- Current length of the last line in the prompt.
 local function set_text(content, prompt, hl_id)
   local lines = {} ---@type string[]
   for line in (prompt .. '\n'):gmatch('(.-)\n') do
-    lines[#lines + 1] = fn.strtrans(line)
+    lines[#lines + 1] = api.nvim_str_trans(line)
   end
   cmdbuff, promptlen, M.erow = '', #lines[#lines], M.srow + #lines - 1
   for _, chunk in ipairs(content) do
     cmdbuff = cmdbuff .. chunk[2]
   end
-  lines[#lines] = ('%s%s '):format(lines[#lines], fn.strtrans(cmdbuff))
+  lines[#lines] = ('%s%s '):format(lines[#lines], api.nvim_str_trans(cmdbuff))
   api.nvim_buf_set_lines(ui.bufs.cmd, M.srow, -1, false, lines)
 
   -- Highlight prompt.
@@ -115,7 +115,7 @@ end
 ---@param pos integer
 --@param level integer
 function M.cmdline_pos(pos)
-  pos = #fn.strtrans(cmdbuff:sub(1, pos))
+  pos = #api.nvim_str_trans(cmdbuff:sub(1, pos))
   -- Add matchparen highlighting to non-prompt part of cmdline.
   if pos > 0 and vim.g.loaded_matchparen == 1 and fn.exists(':DoMatchParen') > 0 then
     api.nvim_win_set_cursor(ui.wins.cmd, { M.erow + 1, promptlen + pos - 1 })

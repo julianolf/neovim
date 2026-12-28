@@ -225,8 +225,15 @@ local function get_completion_word(item, prefix, match)
         (item.textEdit and item.textEdit.newText) or assert(nonempty(item.insertText))
       )
       local filter_text = nonempty(item.filterText)
-      local word = #text < #item.label and vim.fn.matchstr(text, '\\k*')
-        or (filter_text and vim.fn.match(item.label, '^\\k') == -1 and filter_text or item.label)
+      local word ---@type string
+      if #text < #item.label then
+        local _, kw_end = vim.regex([[\k*]]):match_str(text)
+        word = text:sub(1, kw_end)
+      elseif filter_text and not vim.regex([[^\k]]):match_str(item.label) then
+        word = filter_text
+      else
+        word = item.label
+      end
       return fallback_filtertext(item, word, prefix, match)
     else
       return item.label
@@ -339,8 +346,8 @@ local function item_matcher()
       return true, nil
     end
     if fuzzy then
-      local score = vim.fn.matchfuzzypos({ value }, prefix)[3] ---@type table
-      return #score > 0, score[1]
+      local score = api.nvim_fuzzy_match(value, prefix, {}).score
+      return score ~= nil, score
     end
 
     if ignorecase and (not smartcase or not prefix:find('%u')) then
@@ -1124,7 +1131,7 @@ local function trigger(bufnr, clients, ctx)
 
     local line = api.nvim_get_current_line()
     local line_to_cursor = line:sub(1, cursor_col)
-    local word_boundary = vim.fn.match(line_to_cursor, '\\k*$')
+    local word_boundary = assert(vim.regex([[\k*$]]):match_str(line_to_cursor))
 
     local matches = {}
 

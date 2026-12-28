@@ -2904,7 +2904,7 @@ local pattern = {
     ['~$'] = function(path, bufnr)
       local short = path:gsub('~+$', '', 1)
       if path ~= short and short ~= '' then
-        return M.match({ buf = bufnr, filename = fn.fnameescape(short) })
+        return M.match({ buf = bufnr, filename = api.nvim_fnameescape(short) })
       end
     end,
   },

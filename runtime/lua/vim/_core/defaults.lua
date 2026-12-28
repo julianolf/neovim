@@ -76,7 +76,7 @@ do
       local esc_chunks = vim
         .iter(chunks)
         :map(function(v)
-          return vim.fn.escape(v, [[\]])
+          return (v:gsub('\\', '\\\\'))
         end)
         :totable()
       local esc_pat = table.concat(esc_chunks, [[\n]])

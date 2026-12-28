@@ -159,8 +159,7 @@ local function check_config()
   local writeable = true
   local shadaopt = vim.split(vim.o.shada, ',', { trimempty = true })
   local shadafile = (
-    vim.o.shada == '' and vim.o.shada
-    or vim.fn.substitute(vim.fn.matchstr(shadaopt[#shadaopt], '^n.\\+'), '^n', '', '')
+    vim.o.shada == '' and vim.o.shada or (shadaopt[#shadaopt]:match('^n(.+)') or '')
   )
   shadafile = (
     vim.o.shadafile == ''
@@ -286,7 +285,9 @@ local function check_performance()
   health.start('Performance')
 
   -- Check buildtype
-  local buildtype = vim.fn.matchstr(vim.fn.execute('version'), [[\v\cbuild type:?\s*[^\n\r\t]+]])
+  local version = vim.fn.execute('version')
+  local bt_start, bt_end = vim.regex([[\v\cbuild type:?\s*[^\n\r\t]+]]):match_str(version)
+  local buildtype = bt_start and version:sub(bt_start + 1, bt_end) or ''
   if buildtype == '' then
     health.error('failed to get build type from :version')
   elseif vim.regex([[\v(debug|Debug?)]]):match_str(buildtype) then
@@ -448,8 +449,8 @@ local function check_infocmp()
 
   local cmd = { 'infocmp', '-L' }
   local ok, out = system(cmd)
-  local kbs_entry = vim.fn.matchstr(out, 'key_backspace=[^,[:space:]]*')
-  local kdch1_entry = vim.fn.matchstr(out, 'key_dc=[^,[:space:]]*')
+  local kbs_entry = out:match('key_backspace=[^,%s]*') or ''
+  local kdch1_entry = out:match('key_dc=[^,%s]*') or ''
 
   if not ok then
     health.error(('command failed: %s\n%s'):format(vim.inspect(cmd), out))

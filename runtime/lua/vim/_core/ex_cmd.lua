@@ -191,7 +191,7 @@ function M.complete_lsp(_, line)
     return vim
       .iter(complete_args[subcmd]())
       :map(function(n)
-        return vim.fn.escape(n, ' \t')
+        return (n:gsub('[ \t]', '\\%0'))
       end)
       :totable()
   end

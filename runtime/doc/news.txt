@@ -93,6 +93,9 @@ API
 • |nvim_get_mapping()| gets the mapping for a key sequence and
   |nvim_has_mapping_to()| tells whether a mapping uses a given rhs, for any
   buffer.
+• |nvim_str_display_width()|, |nvim_str_trans()|, |nvim_str_substitute()|,
+  |nvim_fnameescape()| and |nvim_fuzzy_match()| for string work that Lua alone
+  cannot do.
 
 BUILD
 

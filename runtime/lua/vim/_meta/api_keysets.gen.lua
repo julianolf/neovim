@@ -297,6 +297,9 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.exec_opts
 --- @field output? boolean
 
+--- @class vim.api.keyset.fuzzy_match
+--- @field seq? boolean
+
 --- @class vim.api.keyset.get_autocmds
 --- @field buf? integer|integer[]
 --- @field buffer? integer|integer[]
@@ -498,6 +501,12 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.set_qflist
 --- @field action? string
 --- @field win? integer
+
+--- @class vim.api.keyset.str_display_width
+--- @field col? integer
+
+--- @class vim.api.keyset.str_substitute
+--- @field all? boolean
 
 --- @class vim.api.keyset.tabpage_config
 --- @field after? integer

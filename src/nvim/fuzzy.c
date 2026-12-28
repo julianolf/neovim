@@ -31,6 +31,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/charset.h"
 #include "nvim/errors.h"
@@ -490,6 +492,31 @@ static void fuzzy_match_func_sort(fuzmatch_str_T *const fm, const int sz)
 {
   // Sort the list by the descending order of the match score
   qsort(fm, (size_t)sz, sizeof(fuzmatch_str_T), fuzzy_match_func_compare);
+}
+
+/// Fuzzy matches "pat" in "str", like |matchfuzzypos()| with one item.
+///
+/// @param matchseq  match "pat" as a sequence, else each word of it.
+/// @return dict with "score" and "positions" (character indexes), empty when there is no match.
+Dict fuzzy_match_dict(char *const str, const char *const pat, const bool matchseq, Arena *arena)
+{
+  int score;
+  uint32_t matches[FUZZY_MATCH_MAX_LEN];
+  if (*pat == NUL || !fuzzy_match(str, pat, matchseq, &score, matches, FUZZY_MATCH_MAX_LEN)) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  size_t n = 0;
+  for (const char *p = pat; *p != NUL && n < FUZZY_MATCH_MAX_LEN; MB_PTR_ADV(p)) {
+    n += !ascii_iswhite(utf_ptr2char(p)) || matchseq;
+  }
+  Array positions = arena_array(arena, n);
+  for (size_t j = 0; j < n; j++) {
+    ADD_C(positions, INTEGER_OBJ(matches[j]));
+  }
+  Dict rv = arena_dict(arena, 2);
+  PUT_C(rv, "positions", ARRAY_OBJ(positions));
+  PUT_C(rv, "score", INTEGER_OBJ(score));
+  return rv;
 }
 
 /// Fuzzy match "pat" in "str".

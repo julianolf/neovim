@@ -76,5 +76,5 @@ def_autocmd({ 'FileWriteCmd', 'FileAppendCmd' }, {}, function(ev)
 end)
 
 def_autocmd('SourceCmd', {}, function(ev)
-  vim.cmd.rshada(vim.fn.fnameescape(ev.file))
+  vim.cmd.rshada(vim.api.nvim_fnameescape(ev.file))
 end)

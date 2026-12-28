@@ -899,6 +899,41 @@ nvim_feedkeys({keys}, {mode}, {escape_ks})                   *nvim_feedkeys()*
       • feedkeys()
       • vim_strsave_escape_ks
 
+nvim_fnameescape({name})                                  *nvim_fnameescape()*
+    Escapes a file name for use as an argument of an |Ex| command, like
+    |fnameescape()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {name}  (`string`) File name.
+
+    Return: ~
+        (`string`) The escaped name.
+
+nvim_fuzzy_match({str}, {pat}, {opts})                    *nvim_fuzzy_match()*
+    Fuzzy matches a pattern against a string, like |matchfuzzypos()| with one
+    item.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {str}   (`string`) Text.
+      • {pat}   (`string`) Pattern. Each word of it is matched on its own,
+                unless `seq` is set.
+      • {opts}  (`vim.api.keyset.fuzzy_match?`) Optional parameters.
+                • seq: (boolean, default false) Match the whole pattern as one
+                  sequence.
+
+    Return: ~
+        (`vim.api.keyset.fuzzy_result`) Dict with these keys, or empty when
+        there is no match:
+        • positions: (integer[]) Character indexes (0-based) in {str} of the
+          matched characters.
+        • score: (integer) Match score, higher is better.
+
 nvim_get_api_info()                                      *nvim_get_api_info()*
     Returns a 2-tuple (Array), where item 0 is the current channel id and item
     1 is the |api-metadata| map (Dict).
@@ -2135,6 +2170,62 @@ nvim_stdpath({name})                                          *nvim_stdpath()*
     Return: ~
         (`any`) The directory, or a list of directories for "config_dirs" and
         "data_dirs".
+
+nvim_str_display_width({text}, {opts})              *nvim_str_display_width()*
+    Gets the number of display cells a string occupies, like
+    |strdisplaywidth()|. Unlike |nvim_strwidth()|, a tab counts as the cells
+    up to the next tab stop of 'tabstop'.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {text}  (`string`) Text.
+      • {opts}  (`vim.api.keyset.str_display_width?`) Optional parameters.
+                • col: (integer, default 0) Screen column (0-based) where the
+                  text starts, for the width of a tab.
+
+    Return: ~
+        (`integer`) Number of cells.
+
+nvim_str_substitute({str}, {pat}, {sub}, {opts})       *nvim_str_substitute()*
+    Replaces matches of a |regexp| in a string, like |substitute()|. The
+    pattern is used as if 'magic' is set and 'cpoptions' is empty;
+    'ignorecase' applies (use |/\c| or |/\C|).
+
+    Example: >lua
+        vim.api.nvim_str_substitute('a-b-c', '-', '+', { all = true })  -- 'a+b+c'
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {str}   (`string`) Text.
+      • {pat}   (`string`) Pattern.
+      • {sub}   (`string`) Replacement: "\1" to "\9" and "&" insert
+                submatches, see |sub-replace-special|. Expressions
+                (|sub-replace-\=|) are not supported.
+      • {opts}  (`vim.api.keyset.str_substitute?`) Optional parameters.
+                • all: (boolean, default false) Replace every match, not only
+                  the first.
+
+    Return: ~
+        (`string`) The text with the replacements.
+
+nvim_str_trans({text})                                      *nvim_str_trans()*
+    Turns unprintable characters of a string into printable text, like
+    |strtrans()|: `^A` for CTRL-A, `<80>` or `<feff>` for bytes or characters
+    that cannot be shown.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {text}  (`string`) Text.
+
+    Return: ~
+        (`string`) Printable text.
 
 nvim_strwidth({text})                                        *nvim_strwidth()*
     Calculates the number of display cells occupied by `text`.
