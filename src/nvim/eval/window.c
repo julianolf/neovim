@@ -6,6 +6,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "klib/kvec.h"
+#include "nvim/api/keysets_defs.h"
+#include "nvim/api/private/converter.h"
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/dispatch.h"
+#include "nvim/api/private/helpers.h"
+#include "nvim/api/window.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/autocmd.h"
 #include "nvim/buffer.h"
@@ -836,71 +843,28 @@ void f_winrestview(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     return;
   }
 
-  dict_T *dict = argvars[0].vval.v_dict;
-  dictitem_T *di;
-  if ((di = tv_dict_find(dict, S_LEN("lnum"))) != NULL) {
-    curwin->w_cursor.lnum = (linenr_T)tv_get_number(&di->di_tv);
+  Arena arena = ARENA_EMPTY;
+  Error err = ERROR_INIT;
+  Object view = vim_to_object(&argvars[0], &arena, false);
+  KeyDict_win_view keys = KEYDICT_INIT;
+  if (api_dict_to_keydict(&keys, KeyDict_win_view_get_field, view.data.dict, &err)) {
+    nvim_win_set_view(curwin->handle, &keys, &err);
   }
-  if ((di = tv_dict_find(dict, S_LEN("col"))) != NULL) {
-    curwin->w_cursor.col = (colnr_T)tv_get_number(&di->di_tv);
+  if (ERROR_SET(&err)) {
+    emsg(err.msg);
   }
-  if ((di = tv_dict_find(dict, S_LEN("coladd"))) != NULL) {
-    curwin->w_cursor.coladd = (colnr_T)tv_get_number(&di->di_tv);
-  }
-  if ((di = tv_dict_find(dict, S_LEN("topline"))) != NULL) {
-    linenr_T const prev_topline = curwin->w_topline;
-    set_topline(curwin, (linenr_T)tv_get_number(&di->di_tv));  // A folded line: its fold start.
-    if (curwin->w_topline != prev_topline) {
-      curwin->w_skipcol = 0;  // Keep the skipcol only when the topline didn't change.
-    }
-  }
-  viewstate_T vs;
-  save_viewstate(curwin, &vs);  // Keys absent from the dict keep their value.
-  if ((di = tv_dict_find(dict, S_LEN("curswant"))) != NULL) {
-    vs.vs_curswant = (colnr_T)tv_get_number(&di->di_tv);
-    vs.vs_set_curswant = false;
-  }
-  if ((di = tv_dict_find(dict, S_LEN("topfill"))) != NULL) {
-    vs.vs_topfill = (int)tv_get_number(&di->di_tv);
-  }
-  if ((di = tv_dict_find(dict, S_LEN("leftcol"))) != NULL) {
-    vs.vs_leftcol = (colnr_T)tv_get_number(&di->di_tv);
-  }
-  if ((di = tv_dict_find(dict, S_LEN("skipcol"))) != NULL) {
-    vs.vs_skipcol = (colnr_T)tv_get_number(&di->di_tv);
-  }
-  restore_viewstate(curwin, &vs);
-
-  // The dict may name positions beyond the buffer.
-  check_cursor(curwin);
-  changed_window_setting(curwin);
-  if (curwin->w_topline <= 0) {
-    curwin->w_topline = 1;
-  }
-  if (curwin->w_topline > curbuf->b_ml.ml_line_count) {
-    curwin->w_topline = curbuf->b_ml.ml_line_count;
-  }
-  check_topfill(curwin, true);
+  api_clear_error(&err);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "winsaveview()" function
 void f_winsaveview(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  tv_dict_alloc_ret(rettv);
-  dict_T *dict = rettv->vval.v_dict;
-
-  tv_dict_add_nr(dict, S_LEN("lnum"), (varnumber_T)curwin->w_cursor.lnum);
-  tv_dict_add_nr(dict, S_LEN("col"), (varnumber_T)curwin->w_cursor.col);
-  tv_dict_add_nr(dict, S_LEN("coladd"), (varnumber_T)curwin->w_cursor.coladd);
-  update_curswant();
-  viewstate_T vs;
-  save_viewstate(curwin, &vs);
-  tv_dict_add_nr(dict, S_LEN("curswant"), (varnumber_T)vs.vs_curswant);
-
-  tv_dict_add_nr(dict, S_LEN("topline"), (varnumber_T)vs.vs_topline);
-  tv_dict_add_nr(dict, S_LEN("topfill"), (varnumber_T)vs.vs_topfill);
-  tv_dict_add_nr(dict, S_LEN("leftcol"), (varnumber_T)vs.vs_leftcol);
-  tv_dict_add_nr(dict, S_LEN("skipcol"), (varnumber_T)vs.vs_skipcol);
+  Arena arena = ARENA_EMPTY;
+  Error err = ERROR_INIT;
+  Dict view = nvim_win_get_view(curwin->handle, &arena, &err);
+  object_to_vim(DICT_OBJ(view), rettv, NULL);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "winwidth(nr)" function

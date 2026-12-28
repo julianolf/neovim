@@ -509,6 +509,18 @@ typedef struct {
 } Dict(buf_get_wins);
 
 typedef struct {
+  OptionalKeys is_set__win_view_;
+  Integer col;
+  Integer coladd;
+  Integer curswant;
+  Integer leftcol;
+  Integer lnum;
+  Integer skipcol;
+  Integer topfill;
+  Integer topline;
+} Dict(win_view);
+
+typedef struct {
   OptionalKeys is_set__get_qflist_;
   Window win;
 } Dict(get_qflist);

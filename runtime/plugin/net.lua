@@ -103,7 +103,7 @@ vim.api.nvim_create_autocmd('FileReadCmd', {
     local buf = vim.api.nvim_get_current_buf() -- :read target buffer (`ev.buf` is 0).
     -- Start inserting the response at the line number given by read (e.g. :10read).
     -- FIXME: Doesn't work for :0read as '[ is set to 1. See #7177 for possible solutions.
-    local start = vim.fn.line("'[")
+    local start = vim.api.nvim_buf_get_mark(buf, '[')[1]
     vim.notify(('Fetching %s …'):format(url), vim.log.levels.INFO)
 
     vim.net.request(url, {}, function(err, response)

@@ -238,7 +238,7 @@ function vim._os_proc_children(ppid)
 end
 
 do
-  local startpos --- @type integer[]?
+  local startpos --- @type [integer, integer]?
   local tdots = 0
   local tick = 0
   local got_line1 = false
@@ -331,21 +331,21 @@ do
         vim.api.nvim_put(lines, 'c', not trailing_nl, false)
       else -- Visual or Select mode
         vim.api.nvim_command([[exe "silent normal! \<Del>"]])
-        local del_start = vim.fn.getpos("'[")
-        local cursor_pos = vim.fn.getpos('.')
+        local del_start = vim.api.nvim_buf_get_mark(0, '[')
+        local cursor_pos = vim.api.nvim_win_get_cursor(0)
         if mode:find('^[VS]') then -- linewise
-          if cursor_pos[2] < del_start[2] then -- replacing lines at eof
+          if cursor_pos[1] < del_start[1] then -- replacing lines at eof
             -- create a new line
             vim.api.nvim_put({ '' }, 'l', true, true)
           end
           vim.api.nvim_put(lines, 'c', false, false)
         else
           -- paste after cursor when replacing text at eol, otherwise paste before cursor
-          vim.api.nvim_put(lines, 'c', cursor_pos[3] < del_start[3], false)
+          vim.api.nvim_put(lines, 'c', cursor_pos[2] < del_start[2], false)
         end
       end
       -- put cursor at the end of the text instead of one character after it
-      vim.fn.setpos('.', vim.fn.getpos("']"))
+      vim.api.nvim_win_set_cursor(0, vim.api.nvim_buf_get_mark(0, ']'))
       trailing_nl = lines[#lines] == ''
     else -- Don't know what to do in other modes
       return false
@@ -360,9 +360,9 @@ do
       vim.api.nvim_command(('echo "%s"'):format(dots))
     end
     if startpos == nil then
-      startpos = vim.fn.getpos("'[")
+      startpos = vim.api.nvim_buf_get_mark(0, '[')
     else
-      vim.fn.setpos("'[", startpos)
+      vim.api.nvim_buf_set_mark(0, '[', startpos[1], startpos[2], {})
     end
     if is_last_chunk then
       startpos = nil

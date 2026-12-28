@@ -1243,6 +1243,29 @@ nvim_get_var({name})                                          *nvim_get_var()*
     Return: ~
         (`any`) Variable value
 
+nvim_get_visual()                                          *nvim_get_visual()*
+    Gets the state of Visual mode (and Select mode).
+
+    Example: >lua
+        -- The selected lines, from either end of the selection.
+        local first = vim.api.nvim_get_visual().start[1]
+        local last = vim.api.nvim_win_get_cursor(0)[1]
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Return: ~
+        (`vim.api.keyset.visual_info`) Dict with these keys:
+        • last_mode: Mode of the last Visual selection in the current buffer,
+          the one |gv| selects again: "v", "V", "\22" (CTRL-V), or "" if there
+          is none.
+        • mode: Current Visual mode: "v", "V" or "\22" (CTRL-V), also in
+          Select mode; "" when not in Visual mode.
+        • start: `(row, col)` tuple where the selection started, its other end
+          from the cursor, (1,0)-indexed |api-indexing|. The cursor position
+          when not in Visual mode, like `getpos('v')`.
+
 nvim_get_vvar({name})                                        *nvim_get_vvar()*
     Gets a v: variable.
 
@@ -4524,6 +4547,33 @@ nvim_win_get_var({win}, {name})                           *nvim_win_get_var()*
     Return: ~
         (`any`) Variable value
 
+nvim_win_get_view({win})                                 *nvim_win_get_view()*
+    Gets the view of a window: its cursor and scroll position, like
+    |winsaveview()|. Restore it with |nvim_win_set_view()|.
+
+    Example: >lua
+        local view = vim.api.nvim_win_get_view(0)
+        vim.cmd('keepjumps keeppatterns %s/\\s\\+$//e')
+        vim.api.nvim_win_set_view(0, view)
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+
+    Return: ~
+        (`vim.api.keyset.win_view`) Dict with these keys:
+        • col: Cursor column, 0-based byte index.
+        • coladd: Cursor column offset for 'virtualedit'.
+        • curswant: Column the cursor wants to be in when moving vertically.
+        • leftcol: First column displayed; only used when 'wrap' is off.
+        • lnum: Cursor line, 1-based.
+        • skipcol: Columns skipped at the start of the first displayed line.
+        • topfill: Filler lines, for diff mode.
+        • topline: First line in the window.
+
 nvim_win_get_width({win})                               *nvim_win_get_width()*
     Gets the window width
 
@@ -4638,6 +4688,19 @@ nvim_win_set_var({win}, {name}, {value})                  *nvim_win_set_var()*
       • {win}    (`integer`) |window-ID|, or 0 for current window
       • {name}   (`string`) Variable name
       • {value}  (`any`) Variable value
+
+nvim_win_set_view({win}, {view})                         *nvim_win_set_view()*
+    Sets the view of a window, as |nvim_win_get_view()| returned it, like
+    |winrestview()|. Keys that are left out keep their value. Positions beyond
+    the buffer are corrected.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}   (`integer`) |window-ID|, or 0 for current window
+      • {view}  (`vim.api.keyset.win_view`) The view, with the keys
+                |nvim_win_get_view()| returns.
 
 nvim_win_text_height({win}, {opts})                   *nvim_win_text_height()*
     Computes the number of screen lines occupied by a range of text in a given

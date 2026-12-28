@@ -998,6 +998,45 @@ void nvim_set_qflist(DictOf(Object) what, Dict(set_qflist) *opts, Error *err)
   });
 }
 
+/// Gets the state of Visual mode (and Select mode).
+///
+/// Example:
+/// ```lua
+/// -- The selected lines, from either end of the selection.
+/// local first = vim.api.nvim_get_visual().start[1]
+/// local last = vim.api.nvim_win_get_cursor(0)[1]
+/// ```
+///
+/// @return Dict with these keys:
+///         - last_mode: Mode of the last Visual selection in the current buffer, the one |gv|
+///           selects again: "v", "V", "\22" (CTRL-V), or "" if there is none.
+///         - mode: Current Visual mode: "v", "V" or "\22" (CTRL-V), also in Select mode; ""
+///           when not in Visual mode.
+///         - start: `(row, col)` tuple where the selection started, its other end from the
+///           cursor, (1,0)-indexed |api-indexing|. The cursor position when not in Visual mode,
+///           like `getpos('v')`.
+DictAs(visual_info) nvim_get_visual(Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  pos_T start = Visual.active ? Visual.start : curwin->w_cursor;
+  Array pos = arena_array(arena, 2);
+  ADD_C(pos, INTEGER_OBJ(start.lnum));
+  ADD_C(pos, INTEGER_OBJ(start.col));
+
+  char *last = arena_alloc(arena, 2, false);
+  last[0] = (char)curbuf->b_visual.vi_mode;
+  last[1] = NUL;
+  char *mode = arena_alloc(arena, 2, false);
+  mode[0] = Visual.active ? (char)Visual.mode : NUL;
+  mode[1] = NUL;
+
+  Dict rv = arena_dict(arena, 3);
+  PUT_C(rv, "last_mode", CSTR_AS_OBJ(last));
+  PUT_C(rv, "mode", CSTR_AS_OBJ(mode));
+  PUT_C(rv, "start", ARRAY_OBJ(pos));
+  return rv;
+}
+
 /// Computes the SHA-256 hash of some data.
 ///
 /// @param data  The data, which may contain NUL bytes.

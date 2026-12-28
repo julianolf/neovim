@@ -200,20 +200,20 @@ function M.visual_select(range)
     return
   end
 
-  if vim.fn.visualmode() ~= 'v' then
+  if api.nvim_get_visual().last_mode ~= 'v' then
     -- Reset visualmode() to 'v'
     vim.cmd.normal({ 'v\27', bang = true })
   end
 
   local cursor_other_end_of_selection = false
-  local visual_col, visual_row = vim.fn.col('v'), vim.fn.line('v')
-  local cursor_col, cursor_row = vim.fn.col('.'), vim.fn.line('.')
+  local visual_row, visual_col = unpack(api.nvim_get_visual().start)
+  local cursor_row, cursor_col = unpack(api.nvim_win_get_cursor(0))
   if M.cmp_pos.gt(visual_row, visual_col, cursor_row, cursor_col) then
     cursor_other_end_of_selection = true
   end
 
-  vim.fn.setpos("'<", { 0, start_row + 1, start_col + 1, 0 })
-  vim.fn.setpos("'>", { 0, end_row + 1, end_col, 0 })
+  api.nvim_buf_set_mark(0, '<', start_row + 1, start_col, {})
+  api.nvim_buf_set_mark(0, '>', end_row + 1, end_col - 1, {})
 
   if cursor_other_end_of_selection then
     vim.cmd.normal({ 'gvo', bang = true })

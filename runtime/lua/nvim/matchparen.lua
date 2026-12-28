@@ -138,9 +138,9 @@ function M.highlight_matching_pair(win)
 
   -- Find the match.  When it was just before the cursor move it there for a
   -- moment.
-  local save_cursor ---@type [integer, integer, integer, integer, integer]?
+  local save_view ---@type vim.api.keyset.win_view?
   if before > 0 then
-    save_cursor = fn.getcurpos(win)
+    save_view = api.nvim_win_get_view(win)
     api.nvim_win_set_cursor(win, { c_lnum, c_col - before - 1 })
   end
 
@@ -175,10 +175,8 @@ function M.highlight_matching_pair(win)
       end)
       for _, id in ipairs(stack) do
         if fn.synIDattr(id, 'name'):lower():find('shsnglcase') ~= nil then
-          if save_cursor ~= nil then
-            api.nvim_win_call(win, function()
-              fn.setpos('.', save_cursor)
-            end)
+          if save_view ~= nil then
+            api.nvim_win_set_view(win, save_view)
           end
           return
         end
@@ -214,10 +212,8 @@ function M.highlight_matching_pair(win)
   end
 
   -- Limit the search to lines visible in the window.
-  ---@type integer, integer
-  local stoplinetop, stoplinebottom = unpack(api.nvim_win_call(win, function()
-    return { fn.line('w0'), fn.line('w$') }
-  end))
+  local info = api.nvim_win_get_info(win)
+  local stoplinetop, stoplinebottom = info.topline, info.botline
   local stopline ---@type integer
   if i % 2 == 1 then
     stopline = stoplinebottom
@@ -239,17 +235,13 @@ function M.highlight_matching_pair(win)
     return fn.searchpairpos(c, '', c2, flags, skip, stopline, timeout)
   end)
   if not ok then ---@cast match string
-    if save_cursor ~= nil then
-      api.nvim_win_call(win, function()
-        fn.setpos('.', save_cursor)
-      end)
+    if save_view ~= nil then
+      api.nvim_win_set_view(win, save_view)
     end
     error(match)
   end ---@cast match [integer, integer]
-  if save_cursor ~= nil then
-    api.nvim_win_call(win, function()
-      fn.setpos('.', save_cursor)
-    end)
+  if save_view ~= nil then
+    api.nvim_win_set_view(win, save_view)
   end
 
   local m_lnum = match[1]

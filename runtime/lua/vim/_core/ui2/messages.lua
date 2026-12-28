@@ -137,8 +137,8 @@ local function set_virttext(type, tgt)
     M.virt.ids[type] = nil
   elseif #chunks > 0 then
     local win = ui.wins[tgt]
-    local line = (tgt == 'msg' or type == 'top') and 'w0' or type == 'bot' and 'w$'
-    local srow = line and fn.line(line, ui.wins[tgt]) - 1
+    local line = (tgt == 'msg' or type == 'top') and 'topline' or type == 'bot' and 'botline'
+    local srow = line and api.nvim_win_get_info(win)[line] - 1
     local erow = tgt == 'cmd' and math.min(M.cmd.msg_row, api.nvim_buf_line_count(ui.bufs.cmd) - 1)
     local texth = api.nvim_win_text_height(win, {
       max_height = (type == 'top' or type == 'bot') and 1 or api.nvim_win_get_height(win),
@@ -675,8 +675,9 @@ end
 
 --- Add virtual [+x] text to indicate scrolling is possible.
 local function set_top_bot_spill()
-  local topspill = fn.line('w0', ui.wins.dialog) - 1
-  local botspill = api.nvim_buf_line_count(ui.bufs.dialog) - fn.line('w$', ui.wins.dialog)
+  local info = api.nvim_win_get_info(ui.wins.dialog)
+  local topspill = info.topline - 1
+  local botspill = api.nvim_buf_line_count(ui.bufs.dialog) - info.botline
   M.virt.top[1][1] = topspill > 0 and { 0, (' [+%d]'):format(topspill), more_msg } or nil
   set_virttext('top', 'dialog')
   M.virt.bot[1][1] = botspill > 0 and { 0, (' [+%d]'):format(botspill), more_msg } or nil

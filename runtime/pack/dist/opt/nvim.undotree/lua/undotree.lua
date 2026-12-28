@@ -403,7 +403,7 @@ function M.open(opts)
     group = group,
     buffer = b,
     callback = function()
-      local row = vim.fn.line('.')
+      local row = vim.api.nvim_win_get_cursor(0)[1]
       vim.api.nvim_buf_call(buf, function()
         vim.cmd.undo { meta[row], mods = { silent = true } }
       end)

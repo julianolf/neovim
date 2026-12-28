@@ -171,10 +171,10 @@ function properties.trim_trailing_whitespace(bufnr, val)
       if mode:sub(1, 1) == 'i' or mode:sub(1, 1) == 'R' or mode:sub(1, 2) == 'ni' then
         return
       end
-      local view = vim.fn.winsaveview()
+      local view = vim.api.nvim_win_get_view(0)
       vim.api.nvim_command('silent! undojoin')
       vim.api.nvim_command('silent keepjumps keeppatterns %s/\\s\\+$//e')
-      vim.fn.winrestview(view)
+      vim.api.nvim_win_set_view(0, view)
     end)
   else
     vim.api.nvim_clear_autocmds({

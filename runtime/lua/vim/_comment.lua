@@ -227,9 +227,8 @@ local function operator(mode)
   end
 
   -- Compute target range
-  local mark_from, mark_to = "'[", "']"
-  local lnum_from, col_from = vim.fn.line(mark_from), vim.fn.col(mark_from)
-  local lnum_to, col_to = vim.fn.line(mark_to), vim.fn.col(mark_to)
+  local lnum_from, col_from = unpack(vim.api.nvim_buf_get_mark(0, '['))
+  local lnum_to, col_to = unpack(vim.api.nvim_buf_get_mark(0, ']'))
 
   -- Do nothing if "from" mark is after "to" (like in empty textobject)
   if (lnum_from > lnum_to) or (lnum_from == lnum_to and col_from > col_to) then

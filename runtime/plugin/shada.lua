@@ -46,7 +46,7 @@ end)
 
 def_autocmd('FileReadCmd', {}, function(ev)
   local lines = read_strings(ev.file)
-  local lnum = vim.fn.line("'[")
+  local lnum = vim.api.nvim_buf_get_mark(0, '[')[1]
   vim.api.nvim_buf_set_lines(ev.buf, lnum, lnum, true, lines)
 end)
 
@@ -64,13 +64,12 @@ def_autocmd('BufWriteCmd', {}, function(ev)
 end)
 
 def_autocmd({ 'FileWriteCmd', 'FileAppendCmd' }, {}, function(ev)
+  local from, to = vim.api.nvim_buf_get_mark(0, '[')[1], vim.api.nvim_buf_get_mark(0, ']')[1]
+  if from > to then
+    from, to = to, from
+  end
   vim.fn.writefile(
-    shada_get_binstrings(
-      vim.fn.getline(
-        math.min(vim.fn.line("'["), vim.fn.line("']")),
-        math.max(vim.fn.line("'["), vim.fn.line("']"))
-      ) --[=[@as string[] ]=]
-    ),
+    shada_get_binstrings(vim.api.nvim_buf_get_lines(0, from - 1, to, true)),
     ev.file,
     ev.event == 'FileAppendCmd' and 'ab' or 'b'
   )

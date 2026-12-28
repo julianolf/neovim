@@ -874,7 +874,7 @@ function M.show_toc()
   local toc = {}
 
   local lnum = 2
-  local last_line = fn.line('$') - 1
+  local last_line = api.nvim_buf_line_count(0) - 1
   while lnum > 0 and lnum < last_line do
     local text = fn.getline(lnum)
     if text:match('^%s+[-+]%S') or text:match('^   %S') or text:match('^%S') then

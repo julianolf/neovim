@@ -162,7 +162,7 @@ local function reload(buf, provider)
   if not state or not state.provider then
     return
   end
-  local restore_view = api.nvim_get_current_buf() == buf and vim.fn.winsaveview() or nil
+  local restore_view = api.nvim_get_current_buf() == buf and api.nvim_win_get_view(0) or nil
   load(buf, api.nvim_buf_get_name(buf), provider, restore_view, nil, current_entry(buf))
 end
 
@@ -271,7 +271,7 @@ function load(buf, name, provider, restore_view, setup, select)
       return
     end
     if restore_view and api.nvim_get_current_buf() == buf then
-      vim.fn.winrestview(restore_view)
+      api.nvim_win_set_view(0, restore_view)
     end
     if select and api.nvim_get_current_buf() == buf then
       select_entry(select)
@@ -312,7 +312,7 @@ function M.open(buf, name, provider, select)
   local restore_view = state
       and state.provider
       and api.nvim_get_current_buf() == buf
-      and vim.fn.winsaveview()
+      and api.nvim_win_get_view(0)
     or nil
   load(buf, name, provider, restore_view, true, select)
 end

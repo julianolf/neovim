@@ -36,7 +36,8 @@ local function coords()
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     local buf = vim.api.nvim_win_get_buf(win)
     -- Visible cursors only: constrain to the viewport, for performance.
-    local top, bot = vim.fn.line('w0', win) - 1, vim.fn.line('w$', win) - 1
+    local info = vim.api.nvim_win_get_info(win)
+    local top, bot = info.topline - 1, info.botline - 1
     local marks = vim.api.nvim_buf_get_extmarks(buf, display_ns(buf), { top, 0 }, { bot, -1 }, {})
     local last = vim.api.nvim_buf_line_count(buf)
     for _, m in ipairs(marks) do

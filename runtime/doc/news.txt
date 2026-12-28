@@ -76,6 +76,8 @@ API
   window.
 • |nvim_buf_find()| finds (or creates) the buffer with a name, |nvim_buf_load()| loads a buffer.
 • |nvim_get_qflist()| and |nvim_set_qflist()| get and set the quickfix and location lists.
+• |nvim_win_get_view()| and |nvim_win_set_view()| save and restore a window's view,
+  |nvim_get_visual()| gets the Visual mode state.
 
 BUILD
 

@@ -530,6 +530,16 @@ error('Cannot require a meta file')
 --- @field start_row? integer
 --- @field start_vcol? integer
 
+--- @class vim.api.keyset.win_view
+--- @field col? integer
+--- @field coladd? integer
+--- @field curswant? integer
+--- @field leftcol? integer
+--- @field lnum? integer
+--- @field skipcol? integer
+--- @field topfill? integer
+--- @field topline? integer
+
 --- @class vim.api.keyset.xdl_diff
 --- @field algorithm? string
 --- @field ctxlen? integer

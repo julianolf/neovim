@@ -258,7 +258,7 @@ function Provider:on_win(toprow, botrow)
             -- Fix https://github.com/neovim/neovim/issues/16166
             -- Make sure the code lens on the first line is visible when updating.
             if row == 0 then
-              vim.fn.winrestview({ topfill = 1 })
+              api.nvim_win_set_view(0, { topfill = 1 })
             end
           end
         end

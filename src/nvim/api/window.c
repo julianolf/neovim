@@ -647,7 +647,9 @@ DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
   if (wp == NULL) {
     return (Dict)ARRAY_DICT_INIT;
   }
-  validate_botline_win(wp);  // Make sure w_botline is valid.
+  // Like line("w0") and line("w$"): the "w_valid" flags are not reset when moving the cursor.
+  update_topline(wp);
+  validate_botline_win(wp);
   int tabnr = 0;
   int winnr = 0;
   win_get_tabwin(wp->handle, &tabnr, &winnr);
@@ -656,7 +658,8 @@ DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
   buf_T *alt = buflist_findnr(wp->w_alt_fnum);
   PUT_C(rv, "alt_buf", INTEGER_OBJ(alt != NULL ? alt->handle : 0));
   PUT_C(rv, "bufnr", INTEGER_OBJ(wp->w_buffer->handle));
-  PUT_C(rv, "botline", INTEGER_OBJ(wp->w_botline - 1));
+  // In silent Ex mode topline and botline are zero.
+  PUT_C(rv, "botline", INTEGER_OBJ(wp->w_botline > 0 ? wp->w_botline - 1 : 0));
   PUT_C(rv, "height", INTEGER_OBJ(wp->w_view_height));
   PUT_C(rv, "leftcol", INTEGER_OBJ(wp->w_leftcol));
   PUT_C(rv, "loclist", BOOLEAN_OBJ(bt_quickfix(wp->w_buffer) && wp->w_llist_ref != NULL));
@@ -665,7 +668,7 @@ DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
   PUT_C(rv, "tabnr", INTEGER_OBJ(tabnr));
   PUT_C(rv, "terminal", BOOLEAN_OBJ(bt_terminal(wp->w_buffer)));
   PUT_C(rv, "textoff", INTEGER_OBJ(win_col_off(wp)));
-  PUT_C(rv, "topline", INTEGER_OBJ(wp->w_topline));
+  PUT_C(rv, "topline", INTEGER_OBJ(wp->w_topline > 0 ? wp->w_topline : 1));
   PUT_C(rv, "type", CSTR_AS_OBJ(win_type(wp)));
   PUT_C(rv, "width", INTEGER_OBJ(wp->w_view_width));
   PUT_C(rv, "winbar", INTEGER_OBJ(wp->w_winbar_height));
@@ -673,4 +676,115 @@ DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
   PUT_C(rv, "winnr", INTEGER_OBJ(winnr));
   PUT_C(rv, "winrow", INTEGER_OBJ(wp->w_winrow + 1));
   return rv;
+}
+
+/// Gets the view of a window: its cursor and scroll position, like |winsaveview()|.
+/// Restore it with |nvim_win_set_view()|.
+///
+/// Example:
+/// ```lua
+/// local view = vim.api.nvim_win_get_view(0)
+/// vim.cmd('keepjumps keeppatterns %s/\\s\\+$//e')
+/// vim.api.nvim_win_set_view(0, view)
+/// ```
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param[out] err Error details, if any
+/// @return Dict with these keys:
+///         - col: Cursor column, 0-based byte index.
+///         - coladd: Cursor column offset for 'virtualedit'.
+///         - curswant: Column the cursor wants to be in when moving vertically.
+///         - leftcol: First column displayed; only used when 'wrap' is off.
+///         - lnum: Cursor line, 1-based.
+///         - skipcol: Columns skipped at the start of the first displayed line.
+///         - topfill: Filler lines, for diff mode.
+///         - topline: First line in the window.
+DictAs(win_view) nvim_win_get_view(Window win, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  if (wp->w_set_curswant) {
+    validate_virtcol(wp);
+    wp->w_curswant = wp->w_virtcol;
+    wp->w_set_curswant = false;
+  }
+
+  Dict rv = arena_dict(arena, 8);
+  PUT_C(rv, "col", INTEGER_OBJ(wp->w_cursor.col));
+  PUT_C(rv, "coladd", INTEGER_OBJ(wp->w_cursor.coladd));
+  PUT_C(rv, "curswant", INTEGER_OBJ(wp->w_curswant));
+  PUT_C(rv, "leftcol", INTEGER_OBJ(wp->w_leftcol));
+  PUT_C(rv, "lnum", INTEGER_OBJ(wp->w_cursor.lnum));
+  PUT_C(rv, "skipcol", INTEGER_OBJ(wp->w_skipcol));
+  PUT_C(rv, "topfill", INTEGER_OBJ(wp->w_topfill));
+  PUT_C(rv, "topline", INTEGER_OBJ(wp->w_topline));
+  return rv;
+}
+
+/// Clamps an API integer to an int-sized value.
+static int view_int(Integer n)
+{
+  return (int)MAX(MIN(n, INT_MAX), INT_MIN);
+}
+
+/// Sets the view of a window, as |nvim_win_get_view()| returned it, like |winrestview()|.
+/// Keys that are left out keep their value. Positions beyond the buffer are corrected.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param view  The view, with the keys |nvim_win_get_view()| returns.
+/// @param[out] err Error details, if any
+void nvim_win_set_view(Window win, Dict(win_view) *view, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return;
+  }
+
+  if (HAS_KEY(view, win_view, lnum)) {
+    wp->w_cursor.lnum = view_int(view->lnum);
+  }
+  if (HAS_KEY(view, win_view, col)) {
+    wp->w_cursor.col = view_int(view->col);
+  }
+  if (HAS_KEY(view, win_view, coladd)) {
+    wp->w_cursor.coladd = view_int(view->coladd);
+  }
+  if (HAS_KEY(view, win_view, topline)) {
+    linenr_T const prev_topline = wp->w_topline;
+    set_topline(wp, view_int(view->topline));  // A folded line: its fold start.
+    if (wp->w_topline != prev_topline) {
+      wp->w_skipcol = 0;  // Keep the skipcol only when the topline didn't change.
+    }
+  }
+  viewstate_T vs;
+  save_viewstate(wp, &vs);  // Keys absent from the view keep their value.
+  if (HAS_KEY(view, win_view, curswant)) {
+    vs.vs_curswant = view_int(view->curswant);
+    vs.vs_set_curswant = false;
+  }
+  if (HAS_KEY(view, win_view, topfill)) {
+    vs.vs_topfill = view_int(view->topfill);
+  }
+  if (HAS_KEY(view, win_view, leftcol)) {
+    vs.vs_leftcol = view_int(view->leftcol);
+  }
+  if (HAS_KEY(view, win_view, skipcol)) {
+    vs.vs_skipcol = view_int(view->skipcol);
+  }
+  restore_viewstate(wp, &vs);
+
+  // The view may name positions beyond the buffer.
+  check_cursor(wp);
+  changed_window_setting(wp);
+  if (wp->w_topline <= 0) {
+    wp->w_topline = 1;
+  }
+  if (wp->w_topline > wp->w_buffer->b_ml.ml_line_count) {
+    wp->w_topline = wp->w_buffer->b_ml.ml_line_count;
+  }
+  check_topfill(wp, true);
 }

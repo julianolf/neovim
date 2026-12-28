@@ -9,7 +9,7 @@ local function colorize_hl_groups(patterns)
   local ns = vim.api.nvim_create_namespace('nvim.vimhelp')
   vim.api.nvim_buf_clear_namespace(0, ns, 0, -1)
 
-  local save_cursor = vim.fn.getcurpos()
+  local view = vim.api.nvim_win_get_view(0)
 
   for _, pat in pairs(patterns) do
     local start_lnum = vim.fn.search(pat.start, 'c')
@@ -27,7 +27,7 @@ local function colorize_hl_groups(patterns)
     end
   end
 
-  vim.fn.setpos('.', save_cursor)
+  vim.api.nvim_win_set_view(0, view)
 end
 
 --- @param bufname string

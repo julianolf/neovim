@@ -492,7 +492,8 @@ function M.inspect_tree(opts)
       win = assert(api.nvim_buf_get_wins(buf, {})[1])
     end
 
-    local topline, botline = vim.fn.line('w0', win), vim.fn.line('w$', win)
+    local info = api.nvim_win_get_info(win)
+    local topline, botline = info.topline, info.botline
 
     -- Move the cursor if highlighted range is completely out of view
     if lnum < topline and end_lnum < topline then
@@ -584,7 +585,8 @@ local function update_editor_highlights(query_win, base_win, lang)
       return
     end
     local root = tree:root()
-    local topline, botline = vim.fn.line('w0', base_win), vim.fn.line('w$', base_win)
+    local info = api.nvim_win_get_info(base_win)
+    local topline, botline = info.topline, info.botline
     for id, node, metadata in query:iter_captures(root, base_buf, topline - 1, botline) do
       local capture_name = query.captures[id]
       if capture_name == cursor_word then

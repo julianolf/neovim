@@ -557,13 +557,13 @@ end
 local function range_from_selection(bufnr, mode)
   -- TODO: Use `vim.fn.getregionpos()` instead.
 
-  -- [bufnum, lnum, col, off]; both row and column 1-indexed
-  local start = vim.fn.getpos('v')
-  local end_ = vim.fn.getpos('.')
-  local start_row = start[2]
-  local start_col = start[3]
-  local end_row = end_[2]
-  local end_col = end_[3]
+  -- Both row and column 1-indexed
+  local start = api.nvim_get_visual().start
+  local end_ = api.nvim_win_get_cursor(0)
+  local start_row = start[1]
+  local start_col = start[2] + 1
+  local end_row = end_[1]
+  local end_col = end_[2] + 1
 
   -- A user can start visual selection at the end and move backwards
   -- Normalize the range to start < end

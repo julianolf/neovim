@@ -1710,6 +1710,25 @@ function vim.api.nvim_get_runtime_file(name, all) end
 --- @return any # Variable value
 function vim.api.nvim_get_var(name) end
 
+--- Gets the state of Visual mode (and Select mode).
+---
+--- Example:
+--- ```lua
+--- -- The selected lines, from either end of the selection.
+--- local first = vim.api.nvim_get_visual().start[1]
+--- local last = vim.api.nvim_win_get_cursor(0)[1]
+--- ```
+---
+--- @return vim.api.keyset.visual_info # Dict with these keys:
+--- - last_mode: Mode of the last Visual selection in the current buffer, the one |gv|
+---   selects again: "v", "V", "\22" (CTRL-V), or "" if there is none.
+--- - mode: Current Visual mode: "v", "V" or "\22" (CTRL-V), also in Select mode; ""
+---   when not in Visual mode.
+--- - start: `(row, col)` tuple where the selection started, its other end from the
+---   cursor, (1,0)-indexed |api-indexing|. The cursor position when not in Visual mode,
+---   like `getpos('v')`.
+function vim.api.nvim_get_visual() end
+
 --- Gets a v: variable.
 ---
 --- @param name string Variable name
@@ -2723,6 +2742,28 @@ function vim.api.nvim_win_get_tabpage(win) end
 --- @return any # Variable value
 function vim.api.nvim_win_get_var(win, name) end
 
+--- Gets the view of a window: its cursor and scroll position, like `winsaveview()`.
+--- Restore it with `nvim_win_set_view()`.
+---
+--- Example:
+--- ```lua
+--- local view = vim.api.nvim_win_get_view(0)
+--- vim.cmd('keepjumps keeppatterns %s/\\s\\+$//e')
+--- vim.api.nvim_win_set_view(0, view)
+--- ```
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @return vim.api.keyset.win_view # Dict with these keys:
+--- - col: Cursor column, 0-based byte index.
+--- - coladd: Cursor column offset for 'virtualedit'.
+--- - curswant: Column the cursor wants to be in when moving vertically.
+--- - leftcol: First column displayed; only used when 'wrap' is off.
+--- - lnum: Cursor line, 1-based.
+--- - skipcol: Columns skipped at the start of the first displayed line.
+--- - topfill: Filler lines, for diff mode.
+--- - topline: First line in the window.
+function vim.api.nvim_win_get_view(win) end
+
 --- Gets the window width
 ---
 --- @param win integer `window-ID`, or 0 for current window
@@ -2822,6 +2863,13 @@ function vim.api.nvim_win_set_option(window, name, value) end
 --- @param name string Variable name
 --- @param value any Variable value
 function vim.api.nvim_win_set_var(win, name, value) end
+
+--- Sets the view of a window, as `nvim_win_get_view()` returned it, like `winrestview()`.
+--- Keys that are left out keep their value. Positions beyond the buffer are corrected.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param view vim.api.keyset.win_view The view, with the keys `nvim_win_get_view()` returns.
+function vim.api.nvim_win_set_view(win, view) end
 
 --- @deprecated
 --- @param win integer

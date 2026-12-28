@@ -694,10 +694,11 @@ function TSHighlighter._on_start()
         buf_ranges[buf] = {}
       end
       buf_conceal[buf] = buf_conceal[buf] or vim.wo[win].wrap and vim.wo[win].conceallevel > 0
-      local topline = vim.fn.line('w0', win) - 1
+      local info = api.nvim_win_get_info(win)
+      local topline = info.topline - 1
       -- +1 because w$ is the last completely displayed line (w_botline - 1), which may be -1 of the
       -- last line that is at least partially visible.
-      local botline = vim.fn.line('w$', win) + 1
+      local botline = info.botline + 1
       table.insert(buf_ranges[buf], { topline, botline })
     end
   end
