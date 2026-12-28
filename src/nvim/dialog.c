@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "nvim/api/private/defs.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/dialog.h"
 #include "nvim/ex_getln.h"
@@ -428,4 +429,35 @@ int vim_dialog_yesnoallcancel(int type, char *title, char *message, int dflt)
     return VIM_DISCARDALL;
   }
   return VIM_CANCEL;
+}
+
+/// Shows "lines" and asks the user for a number, see |inputlist()|.
+///
+/// @param lines  strings to show, one per line.
+/// @return the number typed, or the line clicked with the mouse (the first is 0).
+int prompt_list(Array lines)
+{
+  msg_ext_set_kind("confirm");
+  msg_start();
+  msg_row = Rows - 1;   // for when 'cmdheight' > 1
+  lines_left = Rows;    // avoid more prompt
+  msg_scroll = true;
+  msg_clr_eos();
+
+  for (size_t i = 0; i < lines.size; i++) {
+    if (lines.items[i].type == kObjectTypeString) {
+      msg_puts(lines.items[i].data.string.data);
+    }
+    if (!ui_has(kUIMessages) || i + 1 < lines.size) {
+      msg_putchar('\n');
+    }
+  }
+
+  // Ask for choice.
+  bool mouse_used = false;
+  int selected = prompt_for_input(NULL, 0, false, &mouse_used);
+  if (mouse_used) {
+    selected = (int)lines.size - (cmdline_row - mouse_row);
+  }
+  return selected;
 }

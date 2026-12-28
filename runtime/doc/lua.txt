@@ -5735,7 +5735,9 @@ vim.ui.input({opts}, {on_confirm})                            *vim.ui.input()*
 <
 
     Parameters: ~
-      • {opts}        (`table?`) Additional options. See |input()|
+      • {opts}        (`table?`) Additional options. See |nvim_prompt()|
+                      • {cancelreturn}? (`any`) Value passed to `on_confirm`
+                        when the input is cancelled (default `nil`).
                       • {completion}? (`string`) Specifies type of completion
                         supported for input. Supported types are the same that
                         can be supplied to a user-defined command using the

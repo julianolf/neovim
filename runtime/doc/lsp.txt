@@ -1526,7 +1526,7 @@ vim.lsp.buf.signature_help.Opts              *vim.lsp.buf.signature_help.Opts*
 
 add_workspace_folder({workspace_folder})  *vim.lsp.buf.add_workspace_folder()*
     Add the folder at path to the workspace folders. If {path} is not
-    provided, the user will be prompted for a path using |input()|.
+    provided, the user will be prompted for a path using |nvim_prompt()|.
 
     Parameters: ~
       • {workspace_folder}  (`string?`)
@@ -1699,7 +1699,7 @@ references({context}, {opts})                       *vim.lsp.buf.references()*
 
 remove_workspace_folder({workspace_folder})  *vim.lsp.buf.remove_workspace_folder()*
     Remove the folder at path from the workspace folders. If {path} is not
-    provided, the user will be prompted for a path using |input()|.
+    provided, the user will be prompted for a path using |nvim_prompt()|.
 
     Parameters: ~
       • {workspace_folder}  (`string?`)

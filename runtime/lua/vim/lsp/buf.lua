@@ -7,6 +7,15 @@ local lsp = vim.lsp
 local validate = vim.validate
 local util = require('vim.lsp.util')
 local npcall = vim.npcall
+
+--- Asks the user for a line of text, see |nvim_prompt()|.
+--- @param text string
+--- @param opts? vim.api.keyset.prompt
+--- @return string? input nil when cancelled
+local function prompt(text, opts)
+  local input = npcall(api.nvim_prompt, text, opts or {})
+  return input ~= vim.NIL and input --[[@as string]] or nil
+end
 local Range = require('vim.treesitter._range')
 
 local M = {}
@@ -1079,13 +1088,13 @@ local function buf_dir()
 end
 
 --- Add the folder at path to the workspace folders. If {path} is
---- not provided, the user will be prompted for a path using |input()|.
+--- not provided, the user will be prompted for a path using |nvim_prompt()|.
 --- @param workspace_folder? string
 function M.add_workspace_folder(workspace_folder)
   validate('workspace_folder', workspace_folder, 'string', true)
 
   workspace_folder = workspace_folder
-    or npcall(vim.fn.input, 'Workspace Folder: ', buf_dir(), 'dir')
+    or prompt('Workspace Folder: ', { default = buf_dir(), completion = 'dir' })
   api.nvim_command('redraw')
   if not (workspace_folder and #workspace_folder > 0) then
     return
@@ -1102,12 +1111,12 @@ end
 
 --- Remove the folder at path from the workspace folders. If
 --- {path} is not provided, the user will be prompted for
---- a path using |input()|.
+--- a path using |nvim_prompt()|.
 --- @param workspace_folder? string
 function M.remove_workspace_folder(workspace_folder)
   validate('workspace_folder', workspace_folder, 'string', true)
 
-  workspace_folder = workspace_folder or npcall(vim.fn.input, 'Workspace Folder: ', buf_dir())
+  workspace_folder = workspace_folder or prompt('Workspace Folder: ', { default = buf_dir() })
   api.nvim_command('redraw')
   if not workspace_folder or #workspace_folder == 0 then
     return
@@ -1131,7 +1140,7 @@ function M.workspace_symbol(query, opts)
   validate('query', query, 'string', true)
   validate('opts', opts, 'table', true)
 
-  query = query or npcall(vim.fn.input, 'Query: ')
+  query = query or prompt('Query: ')
   if query == nil then
     return
   end

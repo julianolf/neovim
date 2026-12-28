@@ -39,7 +39,7 @@ describe('nvim.spellfile', function()
       end
 
       local prompted = false
-      vim.fn.input = function() prompted = true; return 'n' end
+      vim.api.nvim_prompt = function() prompted = true; return 'n' end
 
       local requests = 0
       vim.net.request = function(_, _, cb)
@@ -71,7 +71,7 @@ describe('nvim.spellfile', function()
           return data_root
         end
 
-        vim.fn.input = function() return 'y' end
+        vim.api.nvim_prompt = function() return 'y' end
 
         local did_reload = false
         local orig_cmd = vim.cmd
@@ -123,7 +123,7 @@ describe('nvim.spellfile', function()
         return data_root
       end
 
-      vim.fn.input = function() return 'y' end
+      vim.api.nvim_prompt = function() return 'y' end
 
       local warns = 0
       vim.notify = function(_, lvl)
@@ -173,7 +173,7 @@ describe('nvim.spellfile', function()
       local rtp_dir = ...
       local s = require('nvim.spellfile')
 
-      vim.fn.input = function(...)
+      vim.api.nvim_prompt = function(...)
         error('prompt was triggered')
         return 'n'
       end

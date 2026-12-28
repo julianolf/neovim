@@ -71,7 +71,7 @@ function M.select(items, opts, on_choice)
   do
     table.insert(choices, string.format('%d: %s', i, format_item(item)))
   end
-  local choice = vim.fn.inputlist(choices)
+  local choice = vim.api.nvim_prompt_number(choices)
   if choice < 1 or choice > #items then
     on_choice(nil, nil)
   else
@@ -99,6 +99,9 @@ end
 ---user inputs.
 ---@field highlight? function
 ---
+---Value passed to `on_confirm` when the input is cancelled (default `nil`).
+---@field cancelreturn? any
+---
 ---Input scope, as in "This input is for something at cursor/line/etc scope".
 ---Can be used by `vim.ui.input` implementations to tweak behavior and presentation.
 ---For example, the input may adjust the floating window position: near the cursor if
@@ -117,7 +120,7 @@ end
 --- end)
 --- ```
 ---
----@param opts? vim.ui.input.Opts Additional options. See |input()|
+---@param opts? vim.ui.input.Opts Additional options. See |nvim_prompt()|
 ---@param on_confirm fun(input?: string)
 ---               Called once the user confirms or abort the input.
 ---               `input` is what the user typed (it might be
@@ -127,21 +130,16 @@ function M.input(opts, on_confirm)
   vim.validate('opts', opts, 'table', true)
   vim.validate('on_confirm', on_confirm, 'function')
 
-  opts = (opts and not vim.tbl_isempty(opts)) and opts or vim.empty_dict()
-
-  -- Note that vim.fn.input({}) returns an empty string when cancelled.
-  -- vim.ui.input() should distinguish aborting from entering an empty string.
-  local _canceled = vim.NIL
-  opts = vim.tbl_extend('keep', opts, { cancelreturn = _canceled })
-
-  -- EmmyLua workaround: a direct call resolves the table overload correctly.
-  local ok, input = pcall(function()
-    return vim.fn.input(opts)
-  end)
-  if not ok or input == _canceled then
-    on_confirm(nil)
+  opts = opts or {}
+  local ok, input = pcall(vim.api.nvim_prompt, opts.prompt or '', {
+    completion = opts.completion,
+    default = opts.default,
+    hl = opts.highlight,
+  })
+  if not ok or input == vim.NIL then
+    on_confirm(opts.cancelreturn)
   else
-    on_confirm(input)
+    on_confirm(input --[[@as string]])
   end
 end
 

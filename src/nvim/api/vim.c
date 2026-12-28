@@ -31,6 +31,7 @@
 #include "nvim/context.h"
 #include "nvim/cursor.h"
 #include "nvim/decoration.h"
+#include "nvim/dialog.h"
 #include "nvim/drawline.h"
 #include "nvim/drawscreen.h"
 #include "nvim/errors.h"
@@ -46,6 +47,7 @@
 #include "nvim/fileio.h"
 #include "nvim/fold.h"
 #include "nvim/fuzzy.h"
+#include "nvim/garray.h"
 #include "nvim/globals.h"
 #include "nvim/grid.h"
 #include "nvim/grid_defs.h"
@@ -2743,6 +2745,108 @@ String nvim_keytrans(String str, Arena *arena)
   String rv = arena_string(arena, cstr_as_string(special));
   xfree(escaped);
   xfree(special);
+  return rv;
+}
+
+/// Asks the user to choose one of some choices, like |confirm()|. Blocks until a choice is made.
+///
+/// Example:
+/// ```lua
+/// if vim.api.nvim_confirm('Save changes?', { '&Yes', '&No' }, {}) == 1 then
+///   vim.cmd.write()
+/// end
+/// ```
+///
+/// @param msg      Message. Lines are separated by "\n".
+/// @param choices  Choices. A "&" marks the shortcut key of a choice. Empty means "&Ok".
+/// @param opts     Optional parameters.
+///                 - default: (integer, default 1) Choice (1-based) picked by [<CR>], 0 for none.
+/// @param[out] err Error details, if any
+/// @return Choice (1-based) picked, or 0 when cancelled with [<Esc>] or CTRL-C.
+Integer nvim_confirm(String msg, ArrayOf(String) choices, Dict(confirm) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  int def = HAS_KEY(opts, confirm, default) ? (int)opts->default_ : 1;
+  VALIDATE_RANGE(def >= 0 && def <= (int)MAX(choices.size, 1), "default", {
+    return 0;
+  });
+  garray_T ga;
+  ga_init(&ga, 1, 80);
+  for (size_t i = 0; i < choices.size; i++) {
+    VALIDATE_EXP(choices.items[i].type == kObjectTypeString, "choices item", "String",
+                 api_typename(choices.items[i].type), {
+      ga_clear(&ga);
+      return 0;
+    });
+    if (i > 0) {
+      ga_append(&ga, '\n');
+    }
+    ga_concat_len(&ga, choices.items[i].data.string.data, choices.items[i].data.string.size);
+  }
+  ga_append(&ga, NUL);
+  const char *buttons = choices.size > 0 ? ga.ga_data : _("&Ok");
+  int rv = 0;
+  TRY_WRAP(err, {
+    rv = do_dialog(VIM_QUESTION, NULL, msg.data, buttons, def, NULL, false);
+  });
+  ga_clear(&ga);
+  return rv;
+}
+
+/// Asks the user for a line of text on the command line, like |input()|. Blocks until the
+/// input is done.
+///
+/// @param prompt  Message before the input. Text up to its last "\n" is shown above it.
+/// @param opts    Optional parameters.
+///                - completion: (string) Completion type, see |:command-completion|.
+///                - default: (string) Text put in the input to start with.
+///                - hl: (function) Highlights the input, see |input()-highlight|.
+///                - secret: (boolean, default false) Show "*" in place of the typed text,
+///                  like |inputsecret()|.
+/// @param[out] err Error details, if any
+/// @return The text typed, or |vim.NIL| when cancelled with [<Esc>] or CTRL-C.
+Union(String, Nil) nvim_prompt(String prompt, Dict(prompt) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  Callback highlight = CALLBACK_INIT;
+  if (HAS_KEY(opts, prompt, hl)) {
+    highlight.type = kCallbackLua;
+    highlight.data.luaref = opts->hl;
+  }
+  char *s = NULL;
+  bool ok = true;
+  TRY_WRAP(err, {
+    s = prompt_user_input(prompt.data, opts->default_.data != NULL ? opts->default_.data : "",
+                          opts->completion.data, highlight, opts->secret, &ok);
+  });
+  if (s == NULL) {
+    return NIL;
+  }
+  Object rv = CSTR_TO_ARENA_OBJ(arena, s);
+  xfree(s);
+  return rv;
+}
+
+/// Shows lines and asks the user for a number, like |inputlist()|. Blocks until the number is
+/// typed or a line is clicked.
+///
+/// @param lines  Lines to show, e.g. a title and numbered choices.
+/// @param[out] err Error details, if any
+/// @return The number typed, or the index (0-based) of the line clicked with the mouse. 0 when
+///         cancelled.
+Integer nvim_prompt_number(ArrayOf(String) lines, Error *err)
+  FUNC_API_SINCE(16)
+{
+  for (size_t i = 0; i < lines.size; i++) {
+    VALIDATE_EXP(lines.items[i].type == kObjectTypeString, "lines item", "String",
+                 api_typename(lines.items[i].type), {
+      return 0;
+    });
+  }
+  int rv = 0;
+  TRY_WRAP(err, {
+    rv = prompt_list(lines);
+  });
   return rv;
 }
 

@@ -527,6 +527,19 @@ typedef struct {
 } Dict(buf_get_region);
 
 typedef struct {
+  OptionalKeys is_set__confirm_;
+  Integer default_ DictKey(default);
+} Dict(confirm);
+
+typedef struct {
+  OptionalKeys is_set__prompt_;
+  String completion;
+  String default_ DictKey(default);
+  LuaRef hl;
+  Boolean secret;
+} Dict(prompt);
+
+typedef struct {
   OptionalKeys is_set__str_display_width_;
   Integer col;
 } Dict(str_display_width);

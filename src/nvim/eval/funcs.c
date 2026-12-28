@@ -2823,30 +2823,13 @@ static void f_inputlist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     semsg(_(e_listarg), "inputlist()");
     return;
   }
-
-  msg_ext_set_kind("confirm");
-  msg_start();
-  msg_row = Rows - 1;   // for when 'cmdheight' > 1
-  lines_left = Rows;    // avoid more prompt
-  msg_scroll = true;
-  msg_clr_eos();
-
-  list_T *l = argvars[0].vval.v_list;
-  TV_LIST_ITER_CONST(l, li, {
-    msg_puts(tv_get_string(TV_LIST_ITEM_TV(li)));
-    if (!ui_has(kUIMessages) || TV_LIST_ITEM_NEXT(l, li) != NULL) {
-      msg_putchar('\n');
-    }
+  Arena arena = ARENA_EMPTY;
+  Array lines = arena_array(&arena, (size_t)tv_list_len(argvars[0].vval.v_list));
+  TV_LIST_ITER_CONST(argvars[0].vval.v_list, li, {
+    ADD_C(lines, CSTR_TO_ARENA_OBJ(&arena, tv_get_string(TV_LIST_ITEM_TV(li))));
   });
-
-  // Ask for choice.
-  bool mouse_used = false;
-  int selected = prompt_for_input(NULL, 0, false, &mouse_used);
-  if (mouse_used) {
-    selected = tv_list_len(l) - (cmdline_row - mouse_row);
-  }
-
-  rettv->vval.v_number = selected;
+  rettv->vval.v_number = prompt_list(lines);
+  arena_mem_free(arena_finish(&arena));
 }
 
 static garray_T ga_userinput = { 0, 0, sizeof(tasave_T), 4, NULL };
@@ -2876,10 +2859,8 @@ static void f_inputsave(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 /// "inputsecret()" function
 static void f_inputsecret(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  cmdline_star++;
   inputsecret_flag = true;
   f_input(argvars, rettv, fptr);
-  cmdline_star--;
   inputsecret_flag = false;
 }
 

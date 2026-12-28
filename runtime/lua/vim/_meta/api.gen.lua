@@ -1053,6 +1053,22 @@ function vim.api.nvim_command_output(command) end
 --- @param items any[] Matches: strings, or dicts of `complete-items`.
 function vim.api.nvim_complete(col, items) end
 
+--- Asks the user to choose one of some choices, like `confirm()`. Blocks until a choice is made.
+---
+--- Example:
+--- ```lua
+--- if vim.api.nvim_confirm('Save changes?', { '&Yes', '&No' }, {}) == 1 then
+---   vim.cmd.write()
+--- end
+--- ```
+---
+--- @param msg string Message. Lines are separated by "\n".
+--- @param choices string[] Choices. A "&" marks the shortcut key of a choice. Empty means "&Ok".
+--- @param opts vim.api.keyset.confirm? Optional parameters.
+--- - default: (integer, default 1) Choice (1-based) picked by [<CR>], 0 for none.
+--- @return integer # Choice (1-based) picked, or 0 when cancelled with [<Esc>] or CTRL-C.
+function vim.api.nvim_confirm(msg, choices, opts) end
+
 --- Create or get an autocommand group `autocmd-groups`.
 ---
 --- To get an existing group id, do:
@@ -2413,6 +2429,27 @@ function vim.api.nvim_parse_expression(expr, flags, hl) end
 --- - true: Client may continue pasting.
 --- - false: Client should cancel the paste.
 function vim.api.nvim_paste(data, crlf, phase) end
+
+--- Asks the user for a line of text on the command line, like `input()`. Blocks until the
+--- input is done.
+---
+--- @param prompt string Message before the input. Text up to its last "\n" is shown above it.
+--- @param opts vim.api.keyset.prompt? Optional parameters.
+--- - completion: (string) Completion type, see `:command-completion`.
+--- - default: (string) Text put in the input to start with.
+--- - hl: (function) Highlights the input, see `input()-highlight`.
+--- - secret: (boolean, default false) Show "*" in place of the typed text,
+---   like `inputsecret()`.
+--- @return string|Nil # The text typed, or |vim.NIL| when cancelled with [<Esc>] or CTRL-C.
+function vim.api.nvim_prompt(prompt, opts) end
+
+--- Shows lines and asks the user for a number, like `inputlist()`. Blocks until the number is
+--- typed or a line is clicked.
+---
+--- @param lines string[] Lines to show, e.g. a title and numbered choices.
+--- @return integer # The number typed, or the index (0-based) of the line clicked with the mouse. 0 when
+--- cancelled.
+function vim.api.nvim_prompt_number(lines) end
 
 --- Puts text at cursor, in any mode. For dot-repeatable input, use `nvim_paste()`.
 ---

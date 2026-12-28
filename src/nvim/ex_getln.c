@@ -4623,16 +4623,38 @@ void get_user_input(const typval_T *const argvars, typval_T *const rettv, const 
     }
   }
 
+  bool ok;
+  rettv->vval.v_string = prompt_user_input(prompt, defstr, xp_name, input_callback, secret, &ok);
+  callback_free(&input_callback);
+  if (ok && rettv->vval.v_string == NULL && cancelreturn != NULL) {
+    tv_copy(cancelreturn, rettv);
+  }
+}
+
+/// Asks the user for a line of text on the command line, see |input()|.
+///
+/// @param prompt     message before the input; text up to its last NL is shown above
+/// @param defstr     default reply, put in the input
+/// @param xp_name    completion type, see |:command-complete|, or NULL
+/// @param highlight  callback that highlights the input, not freed
+/// @param secret     show the typed text as "*" characters
+/// @param[out] ok    false when "xp_name" is invalid (an error message was given)
+/// @return the input in allocated memory, or NULL when the user cancelled
+char *prompt_user_input(const char *prompt, const char *defstr, const char *xp_name,
+                        Callback highlight, bool secret, bool *ok)
+{
+  *ok = true;
+  if (cmdpreview) {
+    return NULL;
+  }
+
   int xp_type = EXPAND_NOTHING;
   char *xp_arg = NULL;
   if (xp_name != NULL) {
-    // input() with a third argument: completion
-    const int xp_namelen = (int)strlen(xp_name);
-
     uint32_t argt = 0;
-    if (parse_compl_arg(xp_name, xp_namelen, &xp_type,
-                        &argt, &xp_arg) == FAIL) {
-      return;
+    if (parse_compl_arg(xp_name, (int)strlen(xp_name), &xp_type, &argt, &xp_arg) == FAIL) {
+      *ok = false;
+      return NULL;
     }
   }
 
@@ -4654,17 +4676,18 @@ void get_user_input(const typval_T *const argvars, typval_T *const rettv, const 
 
   stuffReadbuffSpecial(defstr);
 
+  if (secret) {
+    cmdline_star++;
+  }
   const int save_ex_normal_busy = ex_normal_busy;
   ex_normal_busy = 0;
   atom_payload_start();
-  rettv->vval.v_string = getcmdline_prompt(secret ? NUL : '@', p, get_echo_hl_id(),
-                                           xp_type, xp_arg, input_callback, false, NULL);
+  char *rv = getcmdline_prompt(secret ? NUL : '@', p, get_echo_hl_id(),
+                               xp_type, xp_arg, highlight, false, NULL);
   atom_payload_end();
   ex_normal_busy = save_ex_normal_busy;
-  callback_free(&input_callback);
-
-  if (rettv->vval.v_string == NULL && cancelreturn != NULL) {
-    tv_copy(cancelreturn, rettv);
+  if (secret) {
+    cmdline_star--;
   }
 
   xfree(xp_arg);
@@ -4672,6 +4695,7 @@ void get_user_input(const typval_T *const argvars, typval_T *const rettv, const 
   // Since the user typed this, no need to wait for return.
   need_wait_return = false;
   msg_didout = false;
+  return rv;
 }
 
 /// "wildtrigger()" function

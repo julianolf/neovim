@@ -96,6 +96,8 @@ API
 • |nvim_str_display_width()|, |nvim_str_trans()|, |nvim_str_substitute()|,
   |nvim_fnameescape()| and |nvim_fuzzy_match()| for string work that Lua alone
   cannot do.
+• |nvim_confirm()|, |nvim_prompt()| and |nvim_prompt_number()| ask the user to
+  choose, type a line (also a secret one) or pick a number.
 
 BUILD
 

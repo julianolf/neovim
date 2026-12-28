@@ -222,7 +222,8 @@ local function extract_with_password(command, source, path, dir)
     else
       local label = reenter and 'Password incorrect, try again: '
         or ('Password for %s: '):format(path)
-      sent = vim.fn.inputsecret(label)
+      local input = api.nvim_prompt(label, { secret = true })
+      sent = input ~= vim.NIL and input --[[@as string]] or ''
       if sent == '' then
         vim.fn.jobstop(job)
         return 'cancelled'

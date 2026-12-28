@@ -770,8 +770,8 @@ function M.connect(uri_str, chan)
   end
   local prerelease = vim.version().prerelease ~= nil
   -- "(U)pdate": refreshes the nightly, and runs it instead of `$PATH` nvim.
-  local choices = prerelease and '&Yes\n&Update Nvim\n&No' or '&Yes\n&No'
-  local choice = vim.fn.confirm(('%s\n'):format(table.concat(lines, '\n')), choices, 1, 'Question')
+  local choices = prerelease and { '&Yes', '&Update Nvim', '&No' } or { '&Yes', '&No' }
+  local choice = vim.api.nvim_confirm(('%s\n'):format(table.concat(lines, '\n')), choices, {})
   local update = prerelease and choice == 2
   if choice ~= 1 and not update then
     return nil

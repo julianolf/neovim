@@ -151,18 +151,18 @@ function M.read(path)
   end
 
   local msg2 = ' To enable it, choose (v)iew then run `:trust`:'
-  local choices = '&ignore\n&view\n&deny'
+  local choices = { '&ignore', '&view', '&deny' }
   if hash == 'directory' then
     msg2 = ' DIRECTORY trust is decided only by name, not contents:'
-    choices = '&ignore\n&view\n&deny\n&allow'
+    choices[#choices + 1] = '&allow'
   end
 
   -- File either does not exist in trust database or the hash does not match
   local ok, result = pcall(
-    vim.fn.confirm,
+    vim.api.nvim_confirm,
     string.format('exrc: Found untrusted code.%s\n%s', msg2, fullpath),
     choices,
-    1
+    {}
   )
 
   if not ok and result ~= 'Keyboard interrupt' then

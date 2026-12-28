@@ -335,7 +335,7 @@ function M.apply_text_edits(text_edits, bufnr, position_encoding, change_annotat
         .. (count > 1 and string.format(' (%d)', count) or '')
     end
 
-    local response = vim.fn.confirm(table.concat(message, '\n'), '&Yes\n&No', 1, 'Question')
+    local response = api.nvim_confirm(table.concat(message, '\n'), { '&Yes', '&No' }, {})
     if response ~= 1 then
       return
     end

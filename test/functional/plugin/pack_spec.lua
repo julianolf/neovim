@@ -431,7 +431,7 @@ local function mock_confirm(output_value)
     _G.confirm_log = _G.confirm_log or {}
 
     ---@diagnostic disable-next-line: duplicate-set-field
-    vim.fn.confirm = function(...)
+    vim.api.nvim_confirm = function(...)
       table.insert(_G.confirm_log, { ... })
       return output_value
     end
@@ -547,7 +547,7 @@ describe('vim.pack', function()
         basic      from %s
         other-name from %s]]):format(repos_src.basic, repos_src.defbranch)
       local confirm_msg = vim.trim(vim.text.indent(0, confirm_msg_lines))
-      local ref_log = { { confirm_msg .. '\n', 'Proceed? &Yes\n&No\n&Always', 1, 'Question' } }
+      local ref_log = { { confirm_msg .. '\n', { 'Proceed? &Yes', '&No', '&Always' }, {} } }
       eq(ref_log, exec_lua('return _G.confirm_log'))
 
       -- Should remove lock data if not confirmed during lockfile sync
@@ -1797,7 +1797,7 @@ describe('vim.pack', function()
         eq(ref_lockfile, get_lock_tbl())
         local confirm_msg = 'Plugin `defbranch` is active.'
           .. ' Make sure its `vim.pack.add` call is removed from config.'
-        local ref_confirm_log = { { confirm_msg, 'Delete? &Yes\n&No', 1, 'Question' } }
+        local ref_confirm_log = { { confirm_msg, { 'Delete? &Yes', '&No' }, {} } }
         eq(ref_confirm_log, exec_lua('return _G.confirm_log'))
 
         mock_confirm(1) -- Yes

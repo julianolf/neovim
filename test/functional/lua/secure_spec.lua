@@ -267,7 +267,7 @@ describe('vim.secure', function()
       eq(
         nil,
         exec_lua(function(path)
-          vim.fn.confirm = function()
+          vim.api.nvim_confirm = function()
             return 2 -- View
           end
           return vim.secure.read(path)
@@ -317,7 +317,7 @@ describe('vim.secure', function()
         { true, true, 1 },
         exec_lua(function(evil_, victim_)
           local prompts = 0
-          vim.fn.confirm = function()
+          vim.api.nvim_confirm = function()
             prompts = prompts + 1
             return 1 -- Ignore.
           end

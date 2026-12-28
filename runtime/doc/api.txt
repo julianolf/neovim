@@ -668,6 +668,31 @@ nvim_complete({col}, {items})                                *nvim_complete()*
                  column.
       • {items}  (`any[]`) Matches: strings, or dicts of |complete-items|.
 
+nvim_confirm({msg}, {choices}, {opts})                        *nvim_confirm()*
+    Asks the user to choose one of some choices, like |confirm()|. Blocks
+    until a choice is made.
+
+    Example: >lua
+        if vim.api.nvim_confirm('Save changes?', { '&Yes', '&No' }, {}) == 1 then
+          vim.cmd.write()
+        end
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {msg}      (`string`) Message. Lines are separated by "\n".
+      • {choices}  (`string[]`) Choices. A "&" marks the shortcut key of a
+                   choice. Empty means "&Ok".
+      • {opts}     (`vim.api.keyset.confirm?`) Optional parameters.
+                   • default: (integer, default 1) Choice (1-based) picked by
+                     <CR>, 0 for none.
+
+    Return: ~
+        (`integer`) Choice (1-based) picked, or 0 when cancelled with <Esc> or
+        CTRL-C.
+
 nvim_create_buf({listed}, {scratch})                       *nvim_create_buf()*
     Creates a new, empty, unnamed buffer.
 
@@ -1761,6 +1786,44 @@ nvim_paste({data}, {crlf}, {phase})                             *nvim_paste()*
         (`boolean`)
         • true: Client may continue pasting.
         • false: Client should cancel the paste.
+
+nvim_prompt({prompt}, {opts})                                  *nvim_prompt()*
+    Asks the user for a line of text on the command line, like |input()|.
+    Blocks until the input is done.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {prompt}  (`string`) Message before the input. Text up to its last
+                  "\n" is shown above it.
+      • {opts}    (`vim.api.keyset.prompt?`) Optional parameters.
+                  • completion: (string) Completion type, see
+                    |:command-completion|.
+                  • default: (string) Text put in the input to start with.
+                  • hl: (function) Highlights the input, see
+                    |input()-highlight|.
+                  • secret: (boolean, default false) Show "*" in place of the
+                    typed text, like |inputsecret()|.
+
+    Return: ~
+        (`string|Nil`) The text typed, or |vim.NIL| when cancelled with <Esc>
+        or CTRL-C.
+
+nvim_prompt_number({lines})                             *nvim_prompt_number()*
+    Shows lines and asks the user for a number, like |inputlist()|. Blocks
+    until the number is typed or a line is clicked.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {lines}  (`string[]`) Lines to show, e.g. a title and numbered
+                 choices.
+
+    Return: ~
+        (`integer`) The number typed, or the index (0-based) of the line
+        clicked with the mouse. 0 when cancelled.
 
 nvim_put({lines}, {type}, {after}, {follow})                      *nvim_put()*
     Puts text at cursor, in any mode. For dot-repeatable input, use

@@ -100,7 +100,7 @@ describe('vim.ui.select()', function()
       end
       -- inputlist would require input and block the test;
       local choices
-      vim.fn.inputlist = function(x)
+      vim.api.nvim_prompt_number = function(x)
         choices = x
         return 1
       end

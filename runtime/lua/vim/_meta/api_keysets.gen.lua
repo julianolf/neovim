@@ -94,6 +94,9 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.complete_set
 --- @field info? string
 
+--- @class vim.api.keyset.confirm
+--- @field default? integer
+
 --- @class vim.api.keyset.context
 --- @field types? string[]
 
@@ -431,6 +434,12 @@ error('Cannot require a meta file')
 --- @field scope? string
 --- @field tab? integer
 --- @field win? integer
+
+--- @class vim.api.keyset.prompt
+--- @field completion? string
+--- @field default? string
+--- @field hl? function
+--- @field secret? boolean
 
 --- @class vim.api.keyset.redraw
 --- @field buf? integer

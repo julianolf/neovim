@@ -132,7 +132,7 @@ RSC['window/showMessageRequest'] = function(_, params, ctx)
         title = title:gsub('\n', '\\n')
         table.insert(option_strings, string.format('%d. %s', i, title))
       end
-      local choice = vim.fn.inputlist(option_strings)
+      local choice = api.nvim_prompt_number(option_strings)
       if choice < 1 or choice > #actions then
         return vim.NIL
       else

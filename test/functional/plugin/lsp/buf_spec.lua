@@ -637,8 +637,8 @@ describe('vim.lsp.buf', function()
               vim.lsp.buf_attach_client(bufnr, _G.TEST_RPC_CLIENT_ID)
               vim.lsp._stubs = {}
               --- @diagnostic disable-next-line:duplicate-set-field
-              vim.fn.input = function(opts, _)
-                vim.lsp._stubs.input_prompt = opts.prompt
+              vim.api.nvim_prompt = function(prompt, opts)
+                vim.lsp._stubs.input_prompt = prompt
                 vim.lsp._stubs.input_text = opts.default
                 return 'renameto' -- expect this value in fake lsp
               end
@@ -712,7 +712,7 @@ describe('vim.lsp.buf', function()
               local bufnr = vim.api.nvim_get_current_buf()
               vim.lsp.buf_attach_client(bufnr, _G.TEST_RPC_CLIENT_ID)
               --- @diagnostic disable-next-line:duplicate-set-field
-              vim.fn.inputlist = function()
+              vim.api.nvim_prompt_number = function()
                 return 1
               end
               vim.lsp.buf.code_action()
@@ -759,7 +759,7 @@ describe('vim.lsp.buf', function()
             exec_lua(function()
               local bufnr = vim.api.nvim_get_current_buf()
               vim.lsp.buf_attach_client(bufnr, _G.TEST_RPC_CLIENT_ID)
-              vim.fn.inputlist = function()
+              vim.api.nvim_prompt_number = function()
                 return 1
               end
               vim.lsp.buf.code_action()

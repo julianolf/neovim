@@ -779,7 +779,7 @@ local function confirm_install(plug_list)
 
   local text = table.concat(lines, '\n')
   local confirm_msg = ('These plugins will be installed:\n\n%s\n'):format(text)
-  local choice = vim.fn.confirm(confirm_msg, 'Proceed? &Yes\n&No\n&Always', 1, 'Question')
+  local choice = api.nvim_confirm(confirm_msg, { 'Proceed? &Yes', '&No', '&Always' }, {})
   confirm_all = choice == 3
   vim.cmd.redraw()
   return choice ~= 2

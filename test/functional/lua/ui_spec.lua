@@ -29,8 +29,8 @@ describe('vim.ui', function()
         end
         -- input would require input and block the test;
         local prompt
-        vim.fn.input = function(opts)
-          prompt = opts.prompt
+        vim.api.nvim_prompt = function(p)
+          prompt = p
           return "Inputted text"
         end
         vim.ui.input(opts, cb)

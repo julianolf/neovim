@@ -266,7 +266,7 @@ local commands = {
     if plug_data.active then
       local confirm_msg = ('Plugin `%s` is active.'):format(plug_data.name)
         .. ' Make sure its `vim.pack.add` call is removed from config.'
-      local choice = vim.fn.confirm(confirm_msg, 'Delete? &Yes\n&No', 1, 'Question')
+      local choice = vim.api.nvim_confirm(confirm_msg, { 'Delete? &Yes', '&No' }, {})
       if choice ~= 1 then
         return 'skip_line_update'
       end
@@ -276,7 +276,7 @@ local commands = {
 }
 
 -- NOTE: Use `vim.schedule_wrap` to avoid hit-enter after choosing code
--- action via built-in `vim.fn.inputlist()`
+-- action via built-in `nvim_prompt_number()`
 --- @param params { command: string, arguments: table }
 --- @param callback function
 methods['workspace/executeCommand'] = vim.schedule_wrap(function(params, callback)

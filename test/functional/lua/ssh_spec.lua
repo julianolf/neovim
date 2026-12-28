@@ -171,12 +171,12 @@ end)
 describe('remote-ssh', function()
   local fake_dir --- @type string
 
-  --- Makes `vim.net._ssh` run a fake `ssh` (fixtures/fake-ssh.lua), stubs `confirm()` (calls in
+  --- Makes `vim.net._ssh` run a fake `ssh` (fixtures/fake-ssh.lua), stubs `nvim_confirm()` (calls in
   --- `_G.confirm_log`), and records progress messages in `_G.progress_log`. The local config dir is
   --- `{fake_dir}/config/nvim`, absent unless the test creates it.
   ---
   --- @param behavior? table Optional fields:
-  ---   - `confirm`: Result of `confirm()`.
+  ---   - `confirm`: Result of `nvim_confirm()`.
   ---   - `ssh_config`, `uname`: Output of `ssh -G`, of `uname -s && uname -m`.
   ---   - `digest`: Digest of the release archive (any platform) per the GitHub API (a file), by
   ---     default `sha256:aaa…`. `false`: The API fails.
@@ -219,7 +219,7 @@ describe('remote-ssh', function()
       require('vim.net._autoinstall').release_api = ('file://%s'):format(release)
       vim.env.XDG_CONFIG_HOME = ('%s/config'):format(dir)
       _G.confirm_log = {}
-      vim.fn.confirm = function(...)
+      vim.api.nvim_confirm = function(...)
         table.insert(_G.confirm_log, { ... })
         return choice
       end
@@ -298,9 +298,10 @@ describe('remote-ssh', function()
     }, progress)
     local msg = 'Connect to ssh://user@test-server\n'
       .. '- Installs Nvim (if needed) to ~/.local/share/nvim-remote/\n'
-    local choices = n.exec_lua('return vim.version().prerelease') and '&Yes\n&Update Nvim\n&No'
-      or '&Yes\n&No'
-    eq({ { msg, choices, 1, 'Question' } }, n.exec_lua('return _G.confirm_log'))
+    local choices = n.exec_lua('return vim.version().prerelease')
+        and { '&Yes', '&Update Nvim', '&No' }
+      or { '&Yes', '&No' }
+    eq({ { msg, choices, {} } }, n.exec_lua('return _G.confirm_log'))
     t.matches('Connected to ssh://user@test%-server', t.read_file(logfile))
     local tunnel_args = t.read_file(fake_dir .. '/tunnel.args')
     t.matches('BatchMode=yes', tunnel_args)

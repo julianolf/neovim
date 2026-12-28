@@ -2435,7 +2435,7 @@ describe('LSP', function()
       local function test(response)
         exec_lua(function()
           ---@diagnostic disable-next-line: duplicate-set-field
-          vim.fn.confirm = function()
+          vim.api.nvim_confirm = function()
             return response
           end
 
