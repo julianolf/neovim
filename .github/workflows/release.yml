@@ -71,6 +71,10 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
+      # Release builds don't use the Actions cache (cache poisoning): only fetch, with retries.
+      - uses: $/.github/actions/zig-deps
+        with:
+          cache: 'false'
       - run: sudo apt-get update && sudo apt-get install -y libfuse2
 
       - name: appimage
@@ -117,6 +121,10 @@ jobs:
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
+      # Release builds don't use the Actions cache (cache poisoning): only fetch, with retries.
+      - uses: $/.github/actions/zig-deps
+        with:
+          cache: 'false'
 
       # Build both architectures for macOS 11 and merge them into one universal package.
       - name: Build

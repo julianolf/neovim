@@ -1,0 +1,54 @@
+name: 'zig-deps'
+description: >-
+  Restore the Zig packages (zig-pkg/) from the Actions cache, so builds don't depend on the
+  package hosts being up. On a miss, fetch them with retries and save them right away.
+inputs:
+  warm:
+    description: 'Only make sure the cache exists: skip the download when it does (warm-up job)'
+    required: false
+    default: 'false'
+  setup-zig:
+    description: 'Set up zig before fetching (for jobs that have no zig yet)'
+    required: false
+    default: 'false'
+  cache:
+    description: "Use the Actions cache ('false': only fetch with retries)"
+    required: false
+    default: 'true'
+runs:
+  using: "composite"
+  steps:
+    - if: inputs.cache == 'true' && inputs.warm == 'true'
+      id: lookup
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: zig-pkg
+        key: zig-pkg-${{ hashFiles('build.zig.zon') }}
+        lookup-only: true
+
+    # On a partial hit (restore-keys), zig fetches only the packages that changed.
+    - if: inputs.cache == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      id: restore
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: zig-pkg
+        key: zig-pkg-${{ hashFiles('build.zig.zon') }}
+        restore-keys: zig-pkg-
+
+    - if: inputs.setup-zig == 'true' && steps.lookup.outputs.cache-hit != 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      with:
+        use-cache: false
+
+    - if: steps.lookup.outputs.cache-hit != 'true' && steps.restore.outputs.cache-hit != 'true'
+      name: Fetch Zig packages
+      shell: bash
+      run: ./.github/scripts/fetch_zig_pkgs.sh
+
+    # Saved before building, so a failing build or test still leaves the cache filled.
+    # Pull requests don't save: their caches are visible only to the same pull request.
+    - if: inputs.cache == 'true' && github.event_name != 'pull_request' && steps.lookup.outputs.cache-hit != 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: zig-pkg
+        key: zig-pkg-${{ hashFiles('build.zig.zon') }}

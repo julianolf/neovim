@@ -1,0 +1,40 @@
+name: 'bsd-deps'
+description: >-
+  Put the Zig packages (zig-pkg/) and the BSD Zig compiler (zig-dl/) in the workspace, from the
+  Actions cache, before the VM starts: the VM gets them with the workspace. A missing compiler
+  is downloaded, checked and saved right away. Missing packages are left to zig in the VM.
+inputs:
+  os:
+    description: 'freebsd, openbsd or netbsd'
+    required: true
+runs:
+  using: "composite"
+  steps:
+    - id: zig
+      shell: bash
+      run: echo "version=$(sed -n 's/.*minimum_zig_version = "\(.*\)".*/\1/p' build.zig.zon)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache/restore@v6.1.0
+      with:
+        path: zig-pkg
+        key: zig-pkg-${{ hashFiles('build.zig.zon') }}
+        restore-keys: zig-pkg-
+
+    - id: compiler
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: zig-dl/zig-x86_64-${{ inputs.os }}-${{ steps.zig.outputs.version }}.tar.xz
+        key: zig-${{ inputs.os }}-${{ steps.zig.outputs.version }}
+
+    - if: steps.compiler.outputs.cache-hit != 'true'
+      name: Download the Zig compiler
+      shell: bash
+      env:
+        OS: ${{ inputs.os }}
+      run: ./.github/scripts/fetch_zig_bsd.sh "$OS"
+
+    - if: steps.compiler.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: zig-dl/zig-x86_64-${{ inputs.os }}-${{ steps.zig.outputs.version }}.tar.xz
+        key: zig-${{ inputs.os }}-${{ steps.zig.outputs.version }}

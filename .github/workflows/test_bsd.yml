@@ -18,14 +18,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Fill the Zig package cache once, before the VMs start.
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/zig-deps
+        with:
+          warm: 'true'
+          setup-zig: 'true'
+
   freebsd:
     name: FreeBSD
+    needs: deps
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - uses: $/.github/actions/bsd-deps
+        with:
+          os: freebsd
 
       - name: Build
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
@@ -42,12 +60,17 @@ jobs:
 
   openbsd:
     name: OpenBSD
+    needs: deps
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - uses: $/.github/actions/bsd-deps
+        with:
+          os: openbsd
 
       - name: Build
         uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3 # v1.4.9
@@ -66,12 +89,17 @@ jobs:
 
   netbsd:
     name: NetBSD
+    needs: deps
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - uses: $/.github/actions/bsd-deps
+        with:
+          os: netbsd
 
       - name: Build
         uses: vmactions/netbsd-vm@5957cf330aef2e6ddc63c604364c99ce2e02b91d # v1.5.3

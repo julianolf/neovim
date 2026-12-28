@@ -24,6 +24,7 @@ jobs:
           persist-credentials: false
 
       - uses: $/.github/actions/setup
+      - uses: $/.github/actions/zig-deps
       - run: zig build clang-analyzer
 
   tsan:
@@ -40,6 +41,7 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
+      - uses: $/.github/actions/zig-deps
 
       - name: Install test deps
         run: ./.github/scripts/install_deps.sh --test

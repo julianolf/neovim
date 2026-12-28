@@ -27,12 +27,30 @@ env:
   # TEST_FILTER: foo
 
 jobs:
+  # Fill the Zig package cache once, so the other jobs don't all download the packages.
+  deps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/zig-deps
+        with:
+          warm: 'true'
+          setup-zig: 'true'
+
   lint:
+    needs: deps
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       NVIM_LOG_FILE: ${{ github.workspace }}/zig-out/nvim.log
       OPTS: -Doptimize=fast -Dci-build
+      # Bump by hand.
+      STYLUA_VERSION: v2.7.0
+      TS_QUERY_LS_VERSION: v3.16.0
+      EMMYLUA_VERSION: 0.25.1
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -42,17 +60,37 @@ jobs:
           persist-credentials: false
 
       - uses: $/.github/actions/setup
+      - uses: $/.github/actions/zig-deps
+
+      - run: sudo apt-get install -y inotify-tools
+
+      - name: Restore lint tools
+        id: lint-tools
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: bin
+          key: lint-tools-${{ env.STYLUA_VERSION }}-${{ env.TS_QUERY_LS_VERSION }}-${{ env.EMMYLUA_VERSION }}
 
       - name: Install lint tools
+        if: steps.lint-tools.outputs.cache-hit != 'true'
         run: |
-          sudo apt-get install -y inotify-tools
-          wget --directory-prefix="$BIN_DIR" https://github.com/JohnnyMorganz/StyLua/releases/latest/download/stylua-linux-x86_64.zip
-          wget --directory-prefix="$BIN_DIR" https://github.com/ribru17/ts_query_ls/releases/latest/download/ts_query_ls-x86_64-unknown-linux-gnu.tar.gz
-          wget --directory-prefix="$BIN_DIR" https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/0.25.1/emmylua_check-linux-x64-glibc.2.17.tar.gz
+          mkdir -p "$BIN_DIR"
           cd "$BIN_DIR"
-          unzip stylua-linux-x86_64.zip
-          tar -xzf ts_query_ls-x86_64-unknown-linux-gnu.tar.gz
-          tar -xzf emmylua_check-linux-x64-glibc.2.17.tar.gz
+          get() { curl -fsSL --retry 5 --retry-delay 30 --retry-all-errors "$1" -o "$2"; }
+          get "https://github.com/JohnnyMorganz/StyLua/releases/download/$STYLUA_VERSION/stylua-linux-x86_64.zip" stylua.zip
+          get "https://github.com/ribru17/ts_query_ls/releases/download/$TS_QUERY_LS_VERSION/ts_query_ls-x86_64-unknown-linux-gnu.tar.gz" ts_query_ls.tar.gz
+          get "https://github.com/EmmyLuaLs/emmylua-analyzer-rust/releases/download/$EMMYLUA_VERSION/emmylua_check-linux-x64-glibc.2.17.tar.gz" emmylua_check.tar.gz
+          unzip stylua.zip
+          tar -xzf ts_query_ls.tar.gz
+          tar -xzf emmylua_check.tar.gz
+          rm stylua.zip ts_query_ls.tar.gz emmylua_check.tar.gz
+
+      - name: Save lint tools
+        if: steps.lint-tools.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: bin
+          key: lint-tools-${{ env.STYLUA_VERSION }}-${{ env.TS_QUERY_LS_VERSION }}-${{ env.EMMYLUA_VERSION }}
 
       - name: nvim_bin
         id: nvim_bin
@@ -114,6 +152,7 @@ jobs:
         run: zig build lintcommit $OPTS
 
   posix:
+    needs: deps
     name: ${{ matrix.build.os }} ${{ matrix.build.flavor }} ${{ matrix.test }}
     strategy:
       fail-fast: false
@@ -149,11 +188,24 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
-      - uses: actions/cache@v6.1.0
-        # zig version = minimum_zig_version (build.zig.zon).
+      - uses: $/.github/actions/zig-deps
+
+      # One entry per commit, so the build cache follows the code; restored from the latest
+      # entry for the same build.zig.zon (zig version = minimum_zig_version).
+      - name: Restore build cache
+        id: zig-cache
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .zig-cache # ZIG_GLOBAL_CACHE_DIR (set by setup-zig).
-          key: ${{ github.job }}-${{ matrix.build.runner }}-${{ matrix.build.flavor }}-${{ hashFiles('build.zig.zon') }}
+          key: ${{ github.job }}-${{ matrix.build.runner }}-${{ matrix.build.flavor }}-${{ hashFiles('build.zig.zon') }}-${{ github.sha }}
+          restore-keys: ${{ github.job }}-${{ matrix.build.runner }}-${{ matrix.build.flavor }}-${{ hashFiles('build.zig.zon') }}-
+
+      # zig never prunes its cache: start over once it gets big.
+      - name: Limit build cache size
+        run: |
+          if [ -d .zig-cache ] && [ "$(du -sm .zig-cache | cut -f1)" -gt 2048 ]; then
+            rm -rf .zig-cache
+          fi
 
       - name: Install test deps
         run: ./.github/scripts/install_deps.sh --test
@@ -223,11 +275,20 @@ jobs:
             exit 1
           fi
 
+      # Saved even when tests fail: the build is still good.
+      - if: "!cancelled() && github.event_name != 'pull_request' && steps.zig-cache.outputs.cache-hit != 'true'"
+        name: Save build cache
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .zig-cache
+          key: ${{ github.job }}-${{ matrix.build.runner }}-${{ matrix.build.flavor }}-${{ hashFiles('build.zig.zon') }}-${{ github.sha }}
+
       - if: '!cancelled()'
         name: Show logs
         run: cat $(find "$LOG_DIR" -type f)
 
   with-external-deps:
+    needs: deps
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -238,6 +299,7 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           use-cache: false
+      - uses: $/.github/actions/zig-deps
 
       - name: Install dependencies
         run: |
