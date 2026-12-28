@@ -918,6 +918,20 @@ describe('API', function()
     end)
   end)
 
+  describe('nvim_get_marks', function()
+    it('gets the global marks that are set', function()
+      api.nvim_buf_set_name(0, 'Xmarks')
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'one', 'two' })
+      api.nvim_buf_set_mark(0, 'A', 2, 1, {})
+      local marks = api.nvim_get_marks()
+      eq(1, #marks)
+      local m = marks[1]
+      matches('Xmarks$', m.file)
+      m.file = nil
+      eq({ buf = api.nvim_get_current_buf(), col = 1, coladd = 0, name = 'A', row = 2 }, m)
+    end)
+  end)
+
   describe('nvim_get_visual', function()
     it('gets the Visual mode state', function()
       api.nvim_buf_set_lines(0, 0, -1, false, { 'one two', 'three four' })

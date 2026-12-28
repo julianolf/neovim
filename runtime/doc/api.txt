@@ -1144,6 +1144,24 @@ nvim_get_mark({name}, {opts})                                *nvim_get_mark()*
       • |nvim_buf_set_mark()|
       • |nvim_del_mark()|
 
+nvim_get_marks()                                            *nvim_get_marks()*
+    Gets the global marks: uppercase/file marks `A`-`Z` and `0`-`9`. Marks
+    that are not set are left out. See |mark-motions|.
+
+    Marks are (1,0)-indexed. |api-indexing|
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Return: ~
+        (`vim.api.keyset.mark_info[]`) List of marks, each a dict with the
+        keys of |nvim_buf_get_marks()|, plus:
+        • file: (string) File name of the mark. `buf` is 0 when the file has
+          no buffer.
+
+    See also: ~
+      • |nvim_get_mark()|
+
 nvim_get_mode()                                              *nvim_get_mode()*
     Gets the current |mode()|. "blocking" is true if Nvim is waiting for
     input.
@@ -2876,6 +2894,32 @@ nvim_buf_get_mark({buf}, {name})                         *nvim_buf_get_mark()*
       • |nvim_buf_set_mark()|
       • |nvim_buf_del_mark()|
 
+nvim_buf_get_marks({buf})                               *nvim_buf_get_marks()*
+    Gets the marks local to a buffer: `a`-`z`, `"`, `[`, `]`, `^`, `.`, `<`,
+    `>`, `:` (prompt buffer), and `'` of the current window. Marks that are
+    not set are left out.
+
+    Marks are (1,0)-indexed. |api-indexing|
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {buf}  (`integer`) Buffer id, or 0 for current buffer
+
+    Return: ~
+        (`vim.api.keyset.mark_info[]`) List of marks, each a dict with these
+        keys:
+        • buf: (integer) Buffer id.
+        • col: (integer) Column, |v:maxcol| for "end of line".
+        • coladd: (integer) Screen columns past `col`, with 'virtualedit'.
+        • name: (string) Mark name.
+        • row: (integer) Line.
+
+    See also: ~
+      • |nvim_get_marks()|
+      • |nvim_buf_get_mark()|
+
 nvim_buf_get_name({buf})                                 *nvim_buf_get_name()*
     Gets the full/absolute filepath of the buffer, or the buffer name for
     non-file buffers.
@@ -2912,6 +2956,69 @@ nvim_buf_get_offset({buf}, {index})                    *nvim_buf_get_offset()*
 
     Return: ~
         (`integer`) Integer byte offset, or -1 for unloaded buffer.
+
+nvim_buf_get_region({buf}, {start}, {end}, {opts})     *nvim_buf_get_region()*
+    Gets the text of a region of a buffer: what a Visual selection from
+    `start` to `end` covers.
+
+    Positions are (1,0)-indexed |api-indexing| `[row, col]` tuples, or
+    `[row, col, coladd]` with 'virtualedit'. A `col` of |v:maxcol| means "end
+    of line". `start` may come after `end`.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {buf}    (`integer`) Buffer id, or 0 for current buffer. Must be
+                 loaded.
+      • {start}  (`integer[]`) Start of the region.
+      • {end}    (`integer[]`) End of the region.
+      • {opts}   (`vim.api.keyset.buf_get_region?`) Optional parameters.
+                 • exclusive: (boolean, default: 'selection' is "exclusive")
+                   Leave out the character at `end`.
+                 • type: (string, default: "v") Selection type: "v"
+                   (charwise), "V" (linewise), or "\<C-v>" (blockwise),
+                   optionally followed by the block width, like |setreg()|.
+
+    Return: ~
+        (`string[]`) Lines of the region. A blockwise region pads the lines
+        with spaces where they end inside a multi-cell character, or before
+        the block's right edge with 'virtualedit'.
+
+    See also: ~
+      • |nvim_buf_get_region_pos()|
+
+nvim_buf_get_region_pos({buf}, {start}, {end}, {opts})  *nvim_buf_get_region_pos()*
+    Gets the positions of a region of a buffer, line by line: what a Visual
+    selection from `start` to `end` covers. Takes the same positions as
+    |nvim_buf_get_region()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {buf}    (`integer`) Buffer id, or 0 for current buffer. Must be
+                 loaded.
+      • {start}  (`integer[]`) Start of the region.
+      • {end}    (`integer[]`) End of the region.
+      • {opts}   (`vim.api.keyset.buf_get_region_pos?`) Optional parameters.
+                 Same as |nvim_buf_get_region()|, plus:
+                 • bounds: (boolean, default: false) Return only the region's
+                   first and last position, as one pair.
+                 • eol: (boolean, default: false) Positions past the end of a
+                   line get the column after its last character. Without it,
+                   positions stay within their line, and both get a `col` of
+                   -1 where the line is empty or the region lies entirely past
+                   its end.
+
+    Return: ~
+        (`[[integer, integer, integer], [integer, integer, integer]][]`) For
+        each line, a pair of (1,0)-indexed `[row, col, coladd]` positions: the
+        first and last byte of the line's part of the region. `coladd` is the
+        screen columns past `col`, with 'virtualedit'.
+
+    See also: ~
+      • |nvim_buf_get_region()|
 
 nvim_buf_get_text({buf}, {start_row}, {start_col}, {end_row}, {end_col}, {opts})  *nvim_buf_get_text()*
     Gets a range from the buffer (may be partial lines, unlike

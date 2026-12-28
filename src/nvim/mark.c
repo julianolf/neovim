@@ -1823,31 +1823,29 @@ void mark_mb_adjustpos(buf_T *buf, pos_T *lp)
   }
 }
 
-// Add information about mark 'mname' to list 'l', allocated in "arena".
-static void add_mark(Array *l, const char *mname, size_t mnamelen, const pos_T *pos, int bufnr,
-                     const char *fname, Arena *arena)
-  FUNC_ATTR_NONNULL_ARG(1, 2, 4, 7)
+// Add mark "name" at "pos" to list "l" (API form, see nvim_buf_get_marks()), allocated in
+// "arena". Skipped if not set.
+static void add_mark(Array *l, char name, const pos_T *pos, int bufnr, const char *fname,
+                     Arena *arena)
+  FUNC_ATTR_NONNULL_ARG(1, 3, 6)
 {
   if (pos->lnum <= 0) {
     return;
   }
 
-  Array lpos = arena_array(arena, 4);
-  ADD_C(lpos, INTEGER_OBJ(bufnr));
-  ADD_C(lpos, INTEGER_OBJ(pos->lnum));
-  ADD_C(lpos, INTEGER_OBJ(pos->col < MAXCOL ? pos->col + 1 : MAXCOL));
-  ADD_C(lpos, INTEGER_OBJ(pos->coladd));
-
-  Dict d = arena_dict(arena, 3);
-  PUT_C(d, "mark", STRING_OBJ(arena_string(arena, cbuf_as_string((char *)mname, mnamelen))));
-  PUT_C(d, "pos", ARRAY_OBJ(lpos));
+  Dict d = arena_dict(arena, 6);
+  PUT_C(d, "buf", INTEGER_OBJ(bufnr));
+  PUT_C(d, "col", INTEGER_OBJ(pos->col));
+  PUT_C(d, "coladd", INTEGER_OBJ(pos->coladd));
   if (fname != NULL) {
     PUT_C(d, "file", STRING_OBJ(arena_string(arena, cstr_as_string(fname))));
   }
+  PUT_C(d, "name", STRING_OBJ(arena_string(arena, cbuf_as_string(&name, 1))));
+  PUT_C(d, "row", INTEGER_OBJ(pos->lnum));
   ADD_C(*l, DICT_OBJ(d));
 }
 
-/// Get information about marks local to a buffer.
+/// Get the marks local to a buffer, as nvim_buf_get_marks() returns them.
 ///
 /// @param[in] buf  Buffer to get the marks from
 /// @param arena  Allocates the result
@@ -1856,28 +1854,25 @@ Array get_buf_local_marks(const buf_T *buf, Arena *arena)
 {
   Array marks = arena_array(arena, NMARKS + 10);
   Array *l = &marks;
-  char mname[3] = "' ";
-  size_t mnamelen = STRLEN_LITERAL("' ");
 
   // Marks 'a' to 'z'
   for (int i = 0; i < NMARKS; i++) {
-    mname[1] = (char)('a' + i);
-    add_mark(l, mname, mnamelen, &buf->b_namedm[i].mark, buf->b_fnum, NULL, arena);
+    add_mark(l, (char)('a' + i), &buf->b_namedm[i].mark, buf->b_fnum, NULL, arena);
   }
 
   // Mark '' is a window local mark and not a buffer local mark
-  add_mark(l, S_LEN("''"), &curwin->w_pcmark, curbuf->b_fnum, NULL, arena);
+  add_mark(l, '\'', &curwin->w_pcmark, curbuf->b_fnum, NULL, arena);
 
-  add_mark(l, S_LEN("'\""), &buf->b_last_cursor.mark, buf->b_fnum, NULL, arena);
-  add_mark(l, S_LEN("'["), &buf->b_op_start, buf->b_fnum, NULL, arena);
-  add_mark(l, S_LEN("']"), &buf->b_op_end, buf->b_fnum, NULL, arena);
-  add_mark(l, S_LEN("'^"), &buf->b_last_insert.mark, buf->b_fnum, NULL, arena);
-  add_mark(l, S_LEN("'."), &buf->b_last_change.mark, buf->b_fnum, NULL, arena);
+  add_mark(l, '"', &buf->b_last_cursor.mark, buf->b_fnum, NULL, arena);
+  add_mark(l, '[', &buf->b_op_start, buf->b_fnum, NULL, arena);
+  add_mark(l, ']', &buf->b_op_end, buf->b_fnum, NULL, arena);
+  add_mark(l, '^', &buf->b_last_insert.mark, buf->b_fnum, NULL, arena);
+  add_mark(l, '.', &buf->b_last_change.mark, buf->b_fnum, NULL, arena);
   if (bt_prompt((buf_T *)buf)) {
-    add_mark(l, S_LEN("':"), &buf->b_prompt_start.mark, buf->b_fnum, NULL, arena);
+    add_mark(l, ':', &buf->b_prompt_start.mark, buf->b_fnum, NULL, arena);
   }
-  add_mark(l, S_LEN("'<"), &buf->b_visual.vi_start, buf->b_fnum, NULL, arena);
-  add_mark(l, S_LEN("'>"), &buf->b_visual.vi_end, buf->b_fnum, NULL, arena);
+  add_mark(l, '<', &buf->b_visual.vi_start, buf->b_fnum, NULL, arena);
+  add_mark(l, '>', &buf->b_visual.vi_end, buf->b_fnum, NULL, arena);
   return marks;
 }
 
@@ -1891,29 +1886,21 @@ xfmark_T get_raw_global_mark(char name)
   return namedfm[mark_global_index(name)];
 }
 
-/// Get information about global marks ('A' to 'Z' and '0' to '9')
+/// Get the global marks ('A' to 'Z' and '0' to '9'), as nvim_get_marks() returns them.
 ///
 /// @param arena  Allocates the result
 Array get_global_marks(Arena *arena)
   FUNC_ATTR_NONNULL_ALL
 {
   Array marks = arena_array(arena, NMARKS + EXTRA_MARKS);
-  char mname[3] = "' ";
-  size_t mnamelen = STRLEN_LITERAL("' ");
-  char *name;
 
-  // Marks 'A' to 'Z' and '0' to '9'
   for (int i = 0; i < NMARKS + EXTRA_MARKS; i++) {
-    if (namedfm[i].fmark.fnum != 0) {
-      name = buflist_nr2name(namedfm[i].fmark.fnum, true, true);
-    } else {
-      name = namedfm[i].fname;
-    }
+    char *name = namedfm[i].fmark.fnum != 0
+                 ? buflist_nr2name(namedfm[i].fmark.fnum, true, true)
+                 : namedfm[i].fname;
     if (name != NULL) {
-      mname[1] = i >= NMARKS ? (char)(i - NMARKS + '0') : (char)(i + 'A');
-
-      add_mark(&marks, mname, mnamelen, &namedfm[i].fmark.mark, namedfm[i].fmark.fnum, name,
-               arena);
+      add_mark(&marks, i >= NMARKS ? (char)(i - NMARKS + '0') : (char)(i + 'A'),
+               &namedfm[i].fmark.mark, namedfm[i].fmark.fnum, name, arena);
       if (namedfm[i].fmark.fnum != 0) {
         xfree(name);
       }

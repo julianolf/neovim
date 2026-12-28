@@ -33,16 +33,16 @@ local keymap = {}
 --- -- Map "[%%" to a <Plug> mapping:
 --- vim.keymap.set('n', '[%%', '<Plug>(MatchitNormalMultiBackward)')
 ---
---- -- Use `getregionpos(getpos('v'))` to get the "current visual selection":
+--- -- Use |nvim_buf_get_region_pos()| to get the "current visual selection":
 --- vim.keymap.set('x', 'M', function()
----   local region = vim.fn.getregionpos(vim.fn.getpos('v'), vim.fn.getpos('.'), {
----     type = 'v',
----     exclusive = false,
----     eol = false,
----     bounds = true,
----   })
----   local line1 = region[1][1][2]
----   local line2 = region[1][2][2]
+---   local region = vim.api.nvim_buf_get_region_pos(
+---     0,
+---     vim.api.nvim_get_visual().start,
+---     vim.api.nvim_win_get_cursor(0),
+---     { type = 'v', exclusive = false, bounds = true }
+---   )
+---   local line1 = region[1][1][1]
+---   local line2 = region[1][2][1]
 ---   vim.print({ line1, line2 })
 --- end)
 ---

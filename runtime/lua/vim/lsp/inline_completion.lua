@@ -301,7 +301,15 @@ function Completor:request(kind)
     then
       context.selectedCompletionInfo = {
         range = util.make_given_range_params(nil, nil, self.bufnr, client.offset_encoding).range,
-        text = table.concat(vim.fn.getregion(vim.fn.getpos("'<"), vim.fn.getpos("'>")), '\n'),
+        text = table.concat(
+          api.nvim_buf_get_region(
+            0,
+            api.nvim_buf_get_mark(0, '<'),
+            api.nvim_buf_get_mark(0, '>'),
+            {}
+          ),
+          '\n'
+        ),
       }
     end
 

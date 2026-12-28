@@ -246,9 +246,9 @@ function M.apply_text_edits(text_edits, bufnr, position_encoding, change_annotat
     end)
 
     -- save and restore local marks since they get deleted by nvim_buf_set_lines
-    for _, m in pairs(vim.fn.getmarklist(bufnr)) do
-      if m.mark:match("^'[a-z]$") then
-        marks[m.mark:sub(2, 2)] = { m.pos[2], m.pos[3] - 1 } -- api-indexed
+    for _, m in ipairs(api.nvim_buf_get_marks(bufnr)) do
+      if m.name:match('^[a-z]$') then
+        marks[m.name] = { m.row, m.col }
       end
     end
 
@@ -359,8 +359,8 @@ function M.apply_text_edits(text_edits, bufnr, position_encoding, change_annotat
   local max = api.nvim_buf_line_count(bufnr)
 
   -- no need to restore marks that still exist
-  for _, m in pairs(vim.fn.getmarklist(bufnr)) do
-    marks[m.mark:sub(2, 2)] = nil
+  for _, m in ipairs(api.nvim_buf_get_marks(bufnr)) do
+    marks[m.name] = nil
   end
   -- restore marks
   for mark, pos in pairs(marks) do

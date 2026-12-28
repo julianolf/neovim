@@ -2690,6 +2690,102 @@ describe('api/buf', function()
     end)
   end)
 
+  describe('nvim_buf_get_marks', function()
+    it('gets the marks that are set', function()
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'one', 'two' })
+      api.nvim_buf_set_mark(0, 'a', 2, 1, {})
+      command('normal! ggVj\27')
+      local buf = api.nvim_get_current_buf()
+      local marks = {}
+      for _, m in ipairs(api.nvim_buf_get_marks(0)) do
+        marks[m.name] = m
+      end
+      eq({ buf = buf, col = 1, coladd = 0, name = 'a', row = 2 }, marks.a)
+      eq({ buf = buf, col = 0, coladd = 0, name = '<', row = 1 }, marks['<'])
+      eq({ buf = buf, col = 0, coladd = 0, name = '>', row = 2 }, marks['>'])
+      eq(nil, marks.b)
+      eq('Invalid buffer id: 999', pcall_err(api.nvim_buf_get_marks, 999))
+    end)
+
+    it('getmarklist() keeps its form', function()
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'one', 'two' })
+      api.nvim_buf_set_mark(0, 'a', 2, 1, {})
+      local buf = api.nvim_get_current_buf()
+      eq({ mark = "'a", pos = { buf, 2, 2, 0 } }, fn.getmarklist(buf)[1])
+    end)
+  end)
+
+  describe('nvim_buf_get_region, nvim_buf_get_region_pos', function()
+    before_each(function()
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'abcdef', 'ghijkl', 'mnopqr' })
+    end)
+
+    it('gets the text', function()
+      eq({ 'cdef', 'ghi' }, api.nvim_buf_get_region(0, { 1, 2 }, { 2, 2 }, {}))
+      eq({ 'cdef', 'ghi' }, api.nvim_buf_get_region(0, { 2, 2 }, { 1, 2 }, {}))
+      eq({ 'cdef', 'gh' }, api.nvim_buf_get_region(0, { 1, 2 }, { 2, 2 }, { exclusive = true }))
+      eq({ 'abcdef', 'ghijkl' }, api.nvim_buf_get_region(0, { 1, 2 }, { 2, 2 }, { type = 'V' }))
+      eq({ 'cd', 'ij' }, api.nvim_buf_get_region(0, { 1, 2 }, { 2, 3 }, { type = '\022' }))
+      eq({ 'cde', 'ijk' }, api.nvim_buf_get_region(0, { 1, 2 }, { 2, 2 }, { type = '\0223' }))
+      eq({ 'abcdef' }, api.nvim_buf_get_region(0, { 1, 0 }, { 1, 2147483647 }, {}))
+    end)
+
+    it('gets the positions', function()
+      eq(
+        { { { 1, 2, 0 }, { 1, 5, 0 } }, { { 2, 0, 0 }, { 2, 2, 0 } } },
+        api.nvim_buf_get_region_pos(0, { 1, 2 }, { 2, 2 }, {})
+      )
+      eq(
+        { { { 1, 2, 0 }, { 2, 2, 0 } } },
+        api.nvim_buf_get_region_pos(0, { 1, 2 }, { 2, 2 }, { bounds = true })
+      )
+      eq(
+        { { { 1, 0, 0 }, { 1, 5, 0 } } },
+        api.nvim_buf_get_region_pos(0, { 1, 2 }, { 1, 2 }, { type = 'V' })
+      )
+      eq(
+        { { { 1, 0, 0 }, { 1, 6, 0 } } },
+        api.nvim_buf_get_region_pos(0, { 1, 2 }, { 1, 2 }, { type = 'V', eol = true })
+      )
+      api.nvim_buf_set_lines(0, 1, 2, true, { '' })
+      eq({ { 2, -1, 0 }, { 2, -1, 0 } }, api.nvim_buf_get_region_pos(0, { 1, 0 }, { 3, 1 }, {})[2])
+    end)
+
+    it('validates', function()
+      eq(
+        "Invalid 'start': out of range",
+        pcall_err(api.nvim_buf_get_region, 0, { 4, 0 }, { 1, 0 }, {})
+      )
+      eq(
+        "Invalid 'end': out of range",
+        pcall_err(api.nvim_buf_get_region, 0, { 1, 0 }, { 1, 7 }, {})
+      )
+      eq(
+        "Invalid 'type': 'x'",
+        pcall_err(api.nvim_buf_get_region, 0, { 1, 0 }, { 1, 0 }, { type = 'x' })
+      )
+      eq(
+        "Invalid 'start': expected [row, col] or [row, col, coladd]",
+        pcall_err(api.nvim_buf_get_region, 0, { 1 }, { 1, 0 }, {})
+      )
+      command('badd Xunloaded')
+      local buf = fn.bufnr('Xunloaded')
+      eq(
+        'Buffer is not loaded',
+        pcall_err(api.nvim_buf_get_region_pos, buf, { 1, 0 }, { 1, 0 }, {})
+      )
+    end)
+
+    it('getregion() and getregionpos() keep their form', function()
+      local buf = api.nvim_get_current_buf()
+      eq({ 'cdef', 'ghi' }, fn.getregion({ 0, 1, 3, 0 }, { 0, 2, 3, 0 }))
+      eq(
+        { { { buf, 1, 3, 0 }, { buf, 1, 6, 0 } }, { { buf, 2, 1, 0 }, { buf, 2, 3, 0 } } },
+        fn.getregionpos({ 0, 1, 3, 0 }, { 0, 2, 3, 0 })
+      )
+    end)
+  end)
+
   describe('nvim_buf_call', function()
     it('window keeps the buffer when the callback closes the original window', function()
       local origin = api.nvim_get_current_win()

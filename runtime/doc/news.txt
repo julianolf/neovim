@@ -38,7 +38,8 @@ LSP
 
 LUA
 
-• todo
+• |vim.hl.range()| takes a mark name (`"'["`), `"."` or `"v"` as a string
+  position, not every |getpos()| argument.
 
 OPTIONS
 
@@ -78,6 +79,9 @@ API
 • |nvim_get_qflist()| and |nvim_set_qflist()| get and set the quickfix and location lists.
 • |nvim_win_get_view()| and |nvim_win_set_view()| save and restore a window's view,
   |nvim_get_visual()| gets the Visual mode state.
+• |nvim_buf_get_region()| and |nvim_buf_get_region_pos()| get the text and the
+  positions of a region, |nvim_buf_get_marks()| and |nvim_get_marks()| get the
+  buffer-local and the global marks.
 
 BUILD
 
@@ -177,6 +181,7 @@ These deprecated features were removed.
 • Calling |vim.lsp.Client| methods with "." (`client.stop()`). Use ":"
   (`client:stop()`) instead.
 • vim.lsp.log.should_log(). Use |vim.lsp.log.set_format_func()| instead.
+• vim.region(). Use |nvim_buf_get_region_pos()| instead.
 
 ==============================================================================
 DEPRECATIONS                                                *news-deprecations*

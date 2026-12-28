@@ -521,6 +521,20 @@ typedef struct {
 } Dict(win_view);
 
 typedef struct {
+  OptionalKeys is_set__buf_get_region_;
+  Boolean exclusive;
+  String type;
+} Dict(buf_get_region);
+
+typedef struct {
+  OptionalKeys is_set__buf_get_region_pos_;
+  Boolean bounds;
+  Boolean eol;
+  Boolean exclusive;
+  String type;
+} Dict(buf_get_region_pos);
+
+typedef struct {
   OptionalKeys is_set__get_qflist_;
   Window win;
 } Dict(get_qflist);

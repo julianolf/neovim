@@ -244,6 +244,14 @@ error('Cannot require a meta file')
 --- @field bar boolean
 --- @field file boolean
 
+--- @class vim.api.keyset.mark_info
+--- @field buf integer
+--- @field col integer
+--- @field coladd integer
+--- @field file? string
+--- @field name string
+--- @field row integer
+
 --- @class vim.api.keyset.visual_info
 --- @field last_mode string
 --- @field mode string

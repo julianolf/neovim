@@ -69,10 +69,10 @@ do
   do
     --- @param forward 0|1
     local function _visual_search(forward)
-      local pos = vim.fn.getpos('.')
-      local vpos = vim.fn.getpos('v')
+      local pos = vim.api.nvim_win_get_cursor(0)
+      local vpos = vim.api.nvim_get_visual().start
       local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
-      local chunks = vim.fn.getregion(pos, vpos, { type = mode })
+      local chunks = vim.api.nvim_buf_get_region(0, pos, vpos, { type = mode })
       local esc_chunks = vim
         .iter(chunks)
         :map(function(v)
@@ -94,8 +94,8 @@ do
       -- isn't positioned at the beginning of the selection
       local count = vim.v.count1
       if forward == 0 then
-        local _, line, col, _ = unpack(pos)
-        local _, vline, vcol, _ = unpack(vpos)
+        local line, col = pos[1], pos[2] + 1
+        local vline, vcol = vpos[1], vpos[2] + 1
         if
           line > vline
           or mode == 'v' and line == vline and col > vcol
@@ -182,9 +182,10 @@ do
       end
     end, { desc = gx_desc })
     vim.keymap.set({ 'x' }, 'gx', function()
-      local lines = vim.fn.getregion(
-        vim.fn.getpos('.'),
-        vim.fn.getpos('v'),
+      local lines = vim.api.nvim_buf_get_region(
+        0,
+        vim.api.nvim_win_get_cursor(0),
+        vim.api.nvim_get_visual().start,
         { type = vim.api.nvim_get_mode().mode:sub(1, 1) }
       )
       -- Trim whitespace on each line and concatenate.

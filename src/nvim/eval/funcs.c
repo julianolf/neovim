@@ -16,6 +16,7 @@
 #include "klib/kvec.h"
 #include "mpack/mpack_core.h"
 #include "mpack/object.h"
+#include "nvim/api/buffer.h"
 #include "nvim/api/private/converter.h"
 #include "nvim/api/private/defs.h"
 #include "nvim/api/private/dispatch.h"
@@ -2003,7 +2004,38 @@ static void f_getmarklist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     }
   }
 
-  object_to_vim(ARRAY_OBJ(marks), rettv, NULL);
+  // nvim_buf_get_marks() form to {mark, pos: [bufnr, lnum, col, off], file}.
+  tv_list_alloc_ret(rettv, (ptrdiff_t)marks.size);
+  for (size_t i = 0; i < marks.size; i++) {
+    Dict m = marks.items[i].data.dict;
+    Integer n[4] = { 0 };  // buf, row, col, coladd
+    char mark[3] = "' ";
+    const char *file = NULL;
+    for (size_t j = 0; j < m.size; j++) {
+      const char *key = m.items[j].key.data;
+      Object val = m.items[j].value;
+      if (strequal(key, "name")) {
+        mark[1] = val.data.string.data[0];
+      } else if (strequal(key, "file")) {
+        file = val.data.string.data;
+      } else {
+        int k = strequal(key, "buf") ? 0 : strequal(key, "row") ? 1 : strequal(key, "col") ? 2 : 3;
+        n[k] = val.data.integer;
+      }
+    }
+    dict_T *d = tv_dict_alloc();
+    tv_list_append_dict(rettv->vval.v_list, d);
+    tv_dict_add_str(d, S_LEN("mark"), mark);
+    list_T *pos = tv_list_alloc(4);
+    tv_list_append_number(pos, n[0]);
+    tv_list_append_number(pos, n[1]);
+    tv_list_append_number(pos, n[2] < MAXCOL ? n[2] + 1 : MAXCOL);
+    tv_list_append_number(pos, n[3]);
+    tv_dict_add_list(d, S_LEN("pos"), pos);
+    if (file != NULL) {
+      tv_dict_add_str(d, S_LEN("file"), file);
+    }
+  }
   arena_mem_free(arena_finish(&arena));
 }
 
@@ -2030,227 +2062,105 @@ static void f_getpos(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   getpos_both(argvars, rettv, false, false);
 }
 
-/// Convert from block_def to string
-static String block_def2str(struct block_def *bd)
+/// getregion() and getregionpos() arguments as nvim_buf_get_region_pos() takes them.
+///
+/// @return  false if the positions are not lists of the same buffer.
+static bool region_args(typval_T *argvars, buf_T **buf, Array *start, Array *end,
+                        KeyDict_buf_get_region_pos *opts, Arena *arena, Error *err)
 {
-  size_t size = (size_t)bd->startspaces + (size_t)bd->endspaces + (size_t)bd->textlen;
-  String ret = { .data = xmalloc(size + 1) };
-
-  memset(ret.data, ' ', (size_t)bd->startspaces);
-  ret.size += (size_t)bd->startspaces;
-  memmove(ret.data + ret.size, bd->textstart, (size_t)bd->textlen);
-  ret.size += (size_t)bd->textlen;
-  memset(ret.data + ret.size, ' ', (size_t)bd->endspaces);
-  ret.size += (size_t)bd->endspaces;
-  ret.data[ret.size] = NUL;
-
-  return ret;
-}
-
-static int getregionpos(typval_T *argvars, typval_T *rettv, pos_T *p1, pos_T *p2,
-                        bool *const inclusive, MotionType *region_type, oparg_T *oap)
-  FUNC_ATTR_NONNULL_ALL
-{
-  tv_list_alloc_ret(rettv, kListLenMayKnow);
-
   if (tv_check_for_list_arg(argvars, 0) == FAIL
       || tv_check_for_list_arg(argvars, 1) == FAIL
       || tv_check_for_opt_dict_arg(argvars, 2) == FAIL) {
-    return FAIL;
+    return false;
   }
 
+  pos_T p1, p2;
   int fnum1 = -1;
   int fnum2 = -1;
-  if (list2fpos(&argvars[0], p1, &fnum1, NULL, false) != OK
-      || list2fpos(&argvars[1], p2, &fnum2, NULL, false) != OK
+  if (list2fpos(&argvars[0], &p1, &fnum1, NULL, false) != OK
+      || list2fpos(&argvars[1], &p2, &fnum2, NULL, false) != OK
       || fnum1 != fnum2) {
-    return FAIL;
+    return false;
   }
-
-  bool is_select_exclusive;
-  char *type;
-  char default_type[] = "v";
-  if (argvars[2].v_type == VAR_DICT) {
-    is_select_exclusive = tv_dict_get_bool(argvars[2].vval.v_dict, "exclusive",
-                                           *p_sel == 'e');
-    type = tv_dict_get_string(argvars[2].vval.v_dict, "type", false);
-    if (type == NULL) {
-      type = default_type;
-    }
-  } else {
-    is_select_exclusive = *p_sel == 'e';
-    type = default_type;
-  }
-
-  int block_width = 0;
-  if (type[0] == 'v' && type[1] == NUL) {
-    *region_type = kMTCharWise;
-  } else if (type[0] == 'V' && type[1] == NUL) {
-    *region_type = kMTLineWise;
-  } else if (type[0] == Ctrl_V) {
-    char *p = type + 1;
-    if (*p != NUL && ((block_width = getdigits_int(&p, false, 0)) <= 0 || *p != NUL)) {
-      semsg(_(e_invargNval), "type", type);
-      return FAIL;
-    }
-    *region_type = kMTBlockWise;
-  } else {
-    semsg(_(e_invargNval), "type", type);
-    return FAIL;
-  }
-
-  buf_T *findbuf = fnum1 != 0 ? buflist_findnr(fnum1) : curbuf;
-  if (findbuf == NULL || findbuf->b_ml.ml_mfp == NULL) {
+  *buf = fnum1 != 0 ? buflist_findnr(fnum1) : curbuf;
+  if (*buf == NULL) {
     emsg(_(e_buffer_is_not_loaded));
-    return FAIL;
+    return false;
   }
 
-  if (p1->lnum < 1 || p1->lnum > findbuf->b_ml.ml_line_count) {
-    semsg(_(e_invalid_line_number_nr), p1->lnum);
-    return FAIL;
-  }
-  if (p1->col == MAXCOL) {
-    p1->col = ml_get_buf_len(findbuf, p1->lnum) + 1;
-  } else if (p1->col < 1 || p1->col > ml_get_buf_len(findbuf, p1->lnum) + 1) {
-    semsg(_(e_invalid_column_number_nr), p1->col);
-    return FAIL;
+  pos_T *pos[] = { &p1, &p2 };
+  Array *arr[] = { start, end };
+  for (int i = 0; i < 2; i++) {
+    *arr[i] = arena_array(arena, 3);
+    ADD_C(*arr[i], INTEGER_OBJ(pos[i]->lnum));
+    ADD_C(*arr[i], INTEGER_OBJ(pos[i]->col == MAXCOL ? MAXCOL : pos[i]->col - 1));
+    ADD_C(*arr[i], INTEGER_OBJ(pos[i]->coladd));
   }
 
-  if (p2->lnum < 1 || p2->lnum > findbuf->b_ml.ml_line_count) {
-    semsg(_(e_invalid_line_number_nr), p2->lnum);
-    return FAIL;
+  if (argvars[2].v_type == VAR_DICT) {
+    Object o = vim_to_object(&argvars[2], arena, false);
+    if (!api_dict_to_keydict(opts, KeyDict_buf_get_region_pos_get_field, o.data.dict, err)) {
+      return false;
+    }
   }
-  if (p2->col == MAXCOL) {
-    p2->col = ml_get_buf_len(findbuf, p2->lnum) + 1;
-  } else if (p2->col < 1 || p2->col > ml_get_buf_len(findbuf, p2->lnum) + 1) {
-    semsg(_(e_invalid_column_number_nr), p2->col);
-    return FAIL;
-  }
-
-  curbuf = findbuf;
-  curwin->w_buffer = curbuf;
-  virtual_op = virtual_active(curwin);
-
-  // NOTE: Adjustment is needed.
-  p1->col--;
-  p2->col--;
-
-  getregionpos_prep(p1, p2, *region_type, is_select_exclusive, block_width, inclusive, oap);
-  return OK;
+  return true;
 }
 
 /// "getregion()" function
 static void f_getregion(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  buf_T *const save_curbuf = curbuf;
-  const TriState save_virtual = virtual_op;
-
-  pos_T p1, p2;
-  bool inclusive = true;
-  MotionType region_type = kMTUnknown;
-  oparg_T oa;
-
-  if (getregionpos(argvars, rettv, &p1, &p2, &inclusive, &region_type, &oa) == FAIL) {
-    return;
-  }
-
-  for (linenr_T lnum = p1.lnum; lnum <= p2.lnum; lnum++) {
-    String akt = STRING_INIT;
-
-    if (region_type == kMTBlockWise) {
-      struct block_def bd;
-      block_prep(&oa, &bd, lnum, false);
-      akt = block_def2str(&bd);
-    } else if (region_type == kMTLineWise || (p1.lnum < lnum && lnum < p2.lnum)) {
-      akt = cbuf_to_string(ml_get(lnum), (size_t)ml_get_len(lnum));
-    } else {
-      struct block_def bd;
-      charwise_block_prep(p1, p2, &bd, lnum, inclusive);
-      akt = block_def2str(&bd);
+  Arena arena = ARENA_EMPTY;
+  Error err = ERROR_INIT;
+  buf_T *buf;
+  Array start, end;
+  KeyDict_buf_get_region_pos opts = KEYDICT_INIT;
+  Array lines = ARRAY_DICT_INIT;
+  if (region_args(argvars, &buf, &start, &end, &opts, &arena, &err)) {
+    KeyDict_buf_get_region ropts = { .type = opts.type, .exclusive = opts.exclusive };
+    if (HAS_KEY(&opts, buf_get_region_pos, exclusive)) {
+      ropts.is_set__buf_get_region_ |= 1ULL << KEYSET_OPTIDX_buf_get_region__exclusive;
     }
-
-    assert(akt.data != NULL);
-    tv_list_append_allocated_string(rettv->vval.v_list, akt.data);
+    lines = nvim_buf_get_region(buf->handle, start, end, &ropts, &arena, &err);
   }
-
-  // getregionpos() may change curbuf and virtual_op
-  curbuf = save_curbuf;
-  curwin->w_buffer = curbuf;
-  virtual_op = save_virtual;
-}
-
-static void add_regionpos_range(typval_T *rettv, pos_T p1, pos_T p2)
-{
-  list_T *l1 = tv_list_alloc(2);
-  tv_list_append_list(rettv->vval.v_list, l1);
-
-  list_T *l2 = tv_list_alloc(4);
-  tv_list_append_list(l1, l2);
-
-  list_T *l3 = tv_list_alloc(4);
-  tv_list_append_list(l1, l3);
-
-  tv_list_append_number(l2, curbuf->b_fnum);
-  tv_list_append_number(l2, p1.lnum);
-  tv_list_append_number(l2, p1.col);
-  tv_list_append_number(l2, p1.coladd);
-
-  tv_list_append_number(l3, curbuf->b_fnum);
-  tv_list_append_number(l3, p2.lnum);
-  tv_list_append_number(l3, p2.col);
-  tv_list_append_number(l3, p2.coladd);
+  object_to_vim(ARRAY_OBJ(lines), rettv, NULL);
+  if (ERROR_SET(&err)) {
+    emsg(err.msg);
+  }
+  api_clear_error(&err);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "getregionpos()" function
 static void f_getregionpos(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
-  buf_T *const save_curbuf = curbuf;
-  const TriState save_virtual = virtual_op;
-
-  pos_T p1, p2;
-  bool inclusive = true;
-  MotionType region_type = kMTUnknown;
-  bool allow_eol = false;
-  bool bounds_only = false;
-  oparg_T oa;
-
-  if (getregionpos(argvars, rettv, &p1, &p2, &inclusive, &region_type, &oa) == FAIL) {
-    return;
-  }
-
-  if (argvars[2].v_type == VAR_DICT) {
-    allow_eol = tv_dict_get_bool(argvars[2].vval.v_dict, "eol", false);
-    bounds_only = tv_dict_get_bool(argvars[2].vval.v_dict, "bounds", false);
-  }
-
-  if (bounds_only) {
-    // Only the outer bounds of the region are wanted, so the lines in
-    // between do not have to be visited.
-    pos_T start_pos, end_pos;
-
-    getregionpos_line(p1.lnum, p1, p2, inclusive, region_type, &oa,
-                      allow_eol, &start_pos, &end_pos);
-    if (p2.lnum != p1.lnum) {
-      pos_T unused;
-
-      getregionpos_line(p2.lnum, p1, p2, inclusive, region_type, &oa,
-                        allow_eol, &unused, &end_pos);
-    }
-    add_regionpos_range(rettv, start_pos, end_pos);
-  } else {
-    for (linenr_T lnum = p1.lnum; lnum <= p2.lnum; lnum++) {
-      pos_T ret_p1, ret_p2;
-
-      getregionpos_line(lnum, p1, p2, inclusive, region_type, &oa,
-                        allow_eol, &ret_p1, &ret_p2);
-      add_regionpos_range(rettv, ret_p1, ret_p2);
+  Arena arena = ARENA_EMPTY;
+  Error err = ERROR_INIT;
+  buf_T *buf;
+  Array start, end;
+  KeyDict_buf_get_region_pos opts = KEYDICT_INIT;
+  tv_list_alloc_ret(rettv, kListLenMayKnow);
+  if (region_args(argvars, &buf, &start, &end, &opts, &arena, &err)) {
+    Array ranges = nvim_buf_get_region_pos(buf->handle, start, end, &opts, &arena, &err);
+    // [row, col, coladd] pairs to [bufnr, lnum, col, off] pairs.
+    for (size_t i = 0; i < ranges.size; i++) {
+      list_T *range = tv_list_alloc(2);
+      tv_list_append_list(rettv->vval.v_list, range);
+      for (size_t j = 0; j < 2; j++) {
+        Array p = ranges.items[i].data.array.items[j].data.array;
+        list_T *pos = tv_list_alloc(4);
+        tv_list_append_list(range, pos);
+        tv_list_append_number(pos, buf->b_fnum);
+        tv_list_append_number(pos, p.items[0].data.integer);
+        tv_list_append_number(pos, p.items[1].data.integer + 1);
+        tv_list_append_number(pos, p.items[2].data.integer);
+      }
     }
   }
-
-  // getregionpos() may change curbuf and virtual_op
-  curbuf = save_curbuf;
-  curwin->w_buffer = curbuf;
-  virtual_op = save_virtual;
+  if (ERROR_SET(&err)) {
+    emsg(err.msg);
+  }
+  api_clear_error(&err);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// Common between getreg(), getreginfo() and getregtype(): get the register

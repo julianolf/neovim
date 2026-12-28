@@ -351,27 +351,27 @@ end
 
 --- @return Range4
 local function get_selection()
-  local pos1 = vim.fn.getpos('v')
-  local pos2 = vim.fn.getpos('.')
-  if pos1[2] > pos2[2] or (pos1[2] == pos2[2] and pos1[3] > pos2[3]) then
+  local pos1 = vim.api.nvim_get_visual().start
+  local pos2 = vim.api.nvim_win_get_cursor(0)
+  if pos1[1] > pos2[1] or (pos1[1] == pos2[1] and pos1[2] > pos2[2]) then
     pos1, pos2 = pos2, pos1
   end
 
   -- selection=exclusive excludes end char, except for empty selection (op-pending, or a new "v").
-  if vim.o.selection == 'exclusive' and (pos1[2] ~= pos2[2] or pos1[3] ~= pos2[3]) then
-    pos2[3] = pos2[3] - 1
+  if vim.o.selection == 'exclusive' and (pos1[1] ~= pos2[1] or pos1[2] ~= pos2[2]) then
+    pos2[2] = pos2[2] - 1
   end
 
-  if pos2[3] == #(vim.api.nvim_buf_get_lines(0, pos2[2] - 1, pos2[2], false)[1] or '') + 1 then
-    pos2[2] = pos2[2] + 1
-    pos2[3] = 0
+  local end_row, end_col --- @type integer, integer
+  if pos2[2] == #(vim.api.nvim_buf_get_lines(0, pos2[1] - 1, pos2[1], false)[1] or '') then
+    end_row, end_col = pos2[1], 0
   else
-    -- set {pos2} to pos of last byte of character under {pos2} (rather than first)
-    local r = vim.fn.getregionpos(pos2, pos2, { exclusive = false })
-    pos2 = r[#r][2]
+    -- end after the last byte of the character under {pos2} (rather than its first)
+    local r = vim.api.nvim_buf_get_region_pos(0, pos2, pos2, { exclusive = false })
+    end_row, end_col = r[#r][2][1] - 1, r[#r][2][2] + 1
   end
 
-  return { pos1[2] - 1, pos1[3] - 1, pos2[2] - 1, pos2[3] }
+  return { pos1[1] - 1, pos1[2], end_row, end_col }
 end
 
 --- @param range Range4

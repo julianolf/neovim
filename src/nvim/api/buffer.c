@@ -22,6 +22,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/buffer_updates.h"
 #include "nvim/change.h"
+#include "nvim/charset.h"
 #include "nvim/context.h"
 #include "nvim/cursor.h"
 #include "nvim/ex_cmds.h"
@@ -38,10 +39,12 @@
 #include "nvim/memory.h"
 #include "nvim/memory_defs.h"
 #include "nvim/move.h"
+#include "nvim/normal_defs.h"
 #include "nvim/ops.h"
 #include "nvim/option_vars.h"
 #include "nvim/path.h"
 #include "nvim/pos_defs.h"
+#include "nvim/state.h"
 #include "nvim/state_defs.h"
 #include "nvim/types_defs.h"
 #include "nvim/undo.h"
@@ -1299,6 +1302,240 @@ ArrayOf(Integer, 2) nvim_buf_get_mark(Buffer buf, String name, Arena *arena, Err
   ADD_C(rv, INTEGER_OBJ(pos.lnum));
   ADD_C(rv, INTEGER_OBJ(pos.col));
 
+  return rv;
+}
+
+/// Gets the marks local to a buffer: `a`-`z`, `"`, `[`, `]`, `^`, `.`, `<`, `>`, `:` (prompt
+/// buffer), and `'` of the current window. Marks that are not set are left out.
+///
+/// Marks are (1,0)-indexed. |api-indexing|
+///
+/// @param buf  Buffer id, or 0 for current buffer
+/// @param[out] err  Error details, if any
+/// @return List of marks, each a dict with these keys:
+///   - buf: (integer) Buffer id.
+///   - col: (integer) Column, |v:maxcol| for "end of line".
+///   - coladd: (integer) Screen columns past `col`, with 'virtualedit'.
+///   - name: (string) Mark name.
+///   - row: (integer) Line.
+/// @see |nvim_get_marks()|
+/// @see |nvim_buf_get_mark()|
+ArrayOf(DictAs(mark_info)) nvim_buf_get_marks(Buffer buf, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *b = find_buffer_by_handle(buf, err);
+  if (!b) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  return get_buf_local_marks(b, arena);
+}
+
+/// Like |getregionpos()| arguments: checks `start` and `end` in `b` and the region type, then
+/// prepares the region. Sets curbuf to `b`, and virtual_op: the caller restores both.
+static bool region_prep(buf_T *b, Array start, Array end, String type, bool exclusive, pos_T *p1,
+                        pos_T *p2, bool *inclusive, MotionType *region_type, oparg_T *oap,
+                        Error *err)
+{
+  VALIDATE(b->b_ml.ml_mfp != NULL, "%s", "Buffer is not loaded", {
+    return false;
+  });
+
+  Array args[] = { start, end };
+  pos_T *pos[] = { p1, p2 };
+  const char *names[] = { "start", "end" };
+  for (int i = 0; i < 2; i++) {
+    Array a = args[i];
+    VALIDATE_EXP(a.size == 2 || a.size == 3, names[i], "[row, col] or [row, col, coladd]", NULL, {
+      return false;
+    });
+    for (size_t j = 0; j < a.size; j++) {
+      VALIDATE_T(names[i], kObjectTypeInteger, a.items[j].type, {
+        return false;
+      });
+    }
+    Integer row = a.items[0].data.integer;
+    VALIDATE_RANGE(row >= 1 && row <= b->b_ml.ml_line_count, names[i], {
+      return false;
+    });
+    Integer len = ml_get_buf_len(b, (linenr_T)row);
+    Integer col = a.items[1].data.integer == MAXCOL ? len : a.items[1].data.integer;
+    VALIDATE_RANGE(col >= 0 && col <= len, names[i], {
+      return false;
+    });
+    Integer coladd = a.size == 3 ? a.items[2].data.integer : 0;
+    VALIDATE_RANGE(coladd >= 0 && coladd <= MAXCOL, names[i], {
+      return false;
+    });
+    *pos[i] = (pos_T){ .lnum = (linenr_T)row, .col = (colnr_T)col, .coladd = (colnr_T)coladd };
+  }
+
+  int block_width = 0;
+  if (type.size == 0 || strequal(type.data, "v")) {
+    *region_type = kMTCharWise;
+  } else if (strequal(type.data, "V")) {
+    *region_type = kMTLineWise;
+  } else if (type.data[0] == Ctrl_V) {
+    char *p = type.data + 1;
+    VALIDATE_S(*p == NUL || ((block_width = getdigits_int(&p, false, 0)) > 0 && *p == NUL),
+               "type", type.data, {
+      return false;
+    });
+    *region_type = kMTBlockWise;
+  } else {
+    VALIDATE_S(false, "type", type.data, {
+      return false;
+    });
+  }
+
+  curbuf = b;
+  curwin->w_buffer = b;
+  virtual_op = virtual_active(curwin);
+  getregionpos_prep(p1, p2, *region_type, exclusive, block_width, inclusive, oap);
+  return true;
+}
+
+/// Gets the text of a region of a buffer: what a Visual selection from `start` to `end` covers.
+///
+/// Positions are (1,0)-indexed |api-indexing| `[row, col]` tuples, or `[row, col, coladd]` with
+/// 'virtualedit'. A `col` of |v:maxcol| means "end of line". `start` may come after `end`.
+///
+/// @param buf  Buffer id, or 0 for current buffer. Must be loaded.
+/// @param start  Start of the region.
+/// @param end  End of the region.
+/// @param opts  Optional parameters.
+///   - exclusive: (boolean, default: 'selection' is "exclusive") Leave out the character at
+///     `end`.
+///   - type: (string, default: "v") Selection type: "v" (charwise), "V" (linewise), or
+///     "\<C-v>" (blockwise), optionally followed by the block width, like |setreg()|.
+/// @param[out] err  Error details, if any
+/// @return Lines of the region. A blockwise region pads the lines with spaces where they
+///   end inside a multi-cell character, or before the block's right edge with 'virtualedit'.
+/// @see |nvim_buf_get_region_pos()|
+ArrayOf(String) nvim_buf_get_region(Buffer buf, ArrayOf(Integer) start, ArrayOf(Integer) end,
+                                    Dict(buf_get_region) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *b = find_buffer_by_handle(buf, err);
+  if (!b) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+
+  buf_T *const save_curbuf = curbuf;
+  const TriState save_virtual = virtual_op;
+  pos_T p1, p2;
+  bool inclusive;
+  MotionType region_type;
+  oparg_T oa;
+  Array rv = ARRAY_DICT_INIT;
+  if (region_prep(b, start, end, opts->type,
+                  HAS_KEY(opts, buf_get_region, exclusive) ? opts->exclusive : *p_sel == 'e',
+                  &p1, &p2, &inclusive, &region_type, &oa, err)) {
+    rv = arena_array(arena, (size_t)p2.lnum - (size_t)p1.lnum + 1);
+    for (linenr_T lnum = p1.lnum; lnum <= p2.lnum; lnum++) {
+      struct block_def bd;
+      if (region_type == kMTBlockWise) {
+        block_prep(&oa, &bd, lnum, false);
+      } else if (region_type == kMTLineWise || (p1.lnum < lnum && lnum < p2.lnum)) {
+        ADD_C(rv, STRING_OBJ(arena_string(arena, cbuf_as_string(ml_get(lnum),
+                                                                (size_t)ml_get_len(lnum)))));
+        continue;
+      } else {
+        charwise_block_prep(p1, p2, &bd, lnum, inclusive);
+      }
+      size_t size = (size_t)bd.startspaces + (size_t)bd.textlen + (size_t)bd.endspaces;
+      char *line = arena_alloc(arena, size + 1, false);
+      memset(line, ' ', (size_t)bd.startspaces);
+      memmove(line + bd.startspaces, bd.textstart, (size_t)bd.textlen);
+      memset(line + bd.startspaces + bd.textlen, ' ', (size_t)bd.endspaces);
+      line[size] = NUL;
+      // The text of a line's last part includes its NUL: end at the first NUL (buffer text has
+      // no NUL bytes, they are stored as NL).
+      ADD_C(rv, STRING_OBJ(cstr_as_string(line)));
+    }
+  }
+
+  curbuf = save_curbuf;
+  curwin->w_buffer = curbuf;
+  virtual_op = save_virtual;
+  return rv;
+}
+
+static Array region_range(pos_T p1, pos_T p2, Arena *arena)
+{
+  Array range = arena_array(arena, 2);
+  pos_T pos[] = { p1, p2 };
+  for (int i = 0; i < 2; i++) {
+    Array a = arena_array(arena, 3);
+    ADD_C(a, INTEGER_OBJ(pos[i].lnum));
+    ADD_C(a, INTEGER_OBJ(pos[i].col - 1));  // getregionpos_line() columns are 1-based
+    ADD_C(a, INTEGER_OBJ(pos[i].coladd));
+    ADD_C(range, ARRAY_OBJ(a));
+  }
+  return range;
+}
+
+/// Gets the positions of a region of a buffer, line by line: what a Visual selection from
+/// `start` to `end` covers. Takes the same positions as |nvim_buf_get_region()|.
+///
+/// @param buf  Buffer id, or 0 for current buffer. Must be loaded.
+/// @param start  Start of the region.
+/// @param end  End of the region.
+/// @param opts  Optional parameters. Same as |nvim_buf_get_region()|, plus:
+///   - bounds: (boolean, default: false) Return only the region's first and last position, as
+///     one pair.
+///   - eol: (boolean, default: false) Positions past the end of a line get the column after
+///     its last character. Without it, positions stay within their line, and both get a `col`
+///     of -1 where the line is empty or the region lies entirely past its end.
+/// @param[out] err  Error details, if any
+/// @return For each line, a pair of (1,0)-indexed `[row, col, coladd]` positions: the first
+///   and last byte of the line's part of the region. `coladd` is the screen columns past `col`,
+///   with 'virtualedit'.
+/// @see |nvim_buf_get_region()|
+ArrayOf(ArrayOf(ArrayOf(Integer, 3), 2)) nvim_buf_get_region_pos(Buffer buf,
+                                                                 ArrayOf(Integer) start,
+                                                                 ArrayOf(Integer) end,
+                                                                 Dict(buf_get_region_pos) *opts,
+                                                                 Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *b = find_buffer_by_handle(buf, err);
+  if (!b) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+
+  buf_T *const save_curbuf = curbuf;
+  const TriState save_virtual = virtual_op;
+  pos_T p1, p2;
+  bool inclusive;
+  MotionType region_type;
+  oparg_T oa;
+  Array rv = ARRAY_DICT_INIT;
+  if (region_prep(b, start, end, opts->type,
+                  HAS_KEY(opts, buf_get_region_pos, exclusive) ? opts->exclusive : *p_sel == 'e',
+                  &p1, &p2, &inclusive, &region_type, &oa, err)) {
+    if (opts->bounds) {
+      // Only the outer bounds are wanted: the lines in between need no visit.
+      pos_T first, last, unused;
+      getregionpos_line(p1.lnum, p1, p2, inclusive, region_type, &oa, opts->eol, &first, &last);
+      if (p2.lnum != p1.lnum) {
+        getregionpos_line(p2.lnum, p1, p2, inclusive, region_type, &oa, opts->eol, &unused,
+                          &last);
+      }
+      rv = arena_array(arena, 1);
+      ADD_C(rv, ARRAY_OBJ(region_range(first, last, arena)));
+    } else {
+      rv = arena_array(arena, (size_t)p2.lnum - (size_t)p1.lnum + 1);
+      for (linenr_T lnum = p1.lnum; lnum <= p2.lnum; lnum++) {
+        pos_T first, last;
+        getregionpos_line(lnum, p1, p2, inclusive, region_type, &oa, opts->eol, &first, &last);
+        ADD_C(rv, ARRAY_OBJ(region_range(first, last, arena)));
+      }
+    }
+  }
+
+  curbuf = save_curbuf;
+  curwin->w_buffer = curbuf;
+  virtual_op = save_virtual;
   return rv;
 }
 

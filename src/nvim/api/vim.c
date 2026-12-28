@@ -2456,6 +2456,20 @@ Object nvim__unpack(String str, Arena *arena, Error *err)
   return unpack(str.data, str.size, arena, err);
 }
 
+/// Gets the global marks: uppercase/file marks `A`-`Z` and `0`-`9`. Marks that are not set are
+/// left out. See |mark-motions|.
+///
+/// Marks are (1,0)-indexed. |api-indexing|
+///
+/// @return List of marks, each a dict with the keys of |nvim_buf_get_marks()|, plus:
+///   - file: (string) File name of the mark. `buf` is 0 when the file has no buffer.
+/// @see |nvim_get_mark()|
+ArrayOf(DictAs(mark_info)) nvim_get_marks(Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  return get_global_marks(arena);
+}
+
 /// Deletes an uppercase/file named mark. See |mark-motions|.
 ///
 /// @note Lowercase name (or other buffer-local mark) is an error.

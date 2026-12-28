@@ -553,6 +553,22 @@ function vim.api.nvim_buf_get_lines(buf, start, end_, strict_indexing) end
 --- uppercase/file mark set in another buffer.
 function vim.api.nvim_buf_get_mark(buf, name) end
 
+--- Gets the marks local to a buffer: `a`-`z`, `"`, `[`, `]`, `^`, `.`, `<`, `>`, `:` (prompt
+--- buffer), and `'` of the current window. Marks that are not set are left out.
+---
+--- Marks are (1,0)-indexed. `api-indexing`
+---
+--- @see vim.api.nvim_get_marks
+--- @see vim.api.nvim_buf_get_mark
+--- @param buf integer Buffer id, or 0 for current buffer
+--- @return vim.api.keyset.mark_info[] # List of marks, each a dict with these keys:
+--- - buf: (integer) Buffer id.
+--- - col: (integer) Column, |v:maxcol| for "end of line".
+--- - coladd: (integer) Screen columns past `col`, with 'virtualedit'.
+--- - name: (string) Mark name.
+--- - row: (integer) Line.
+function vim.api.nvim_buf_get_marks(buf) end
+
 --- Gets the full/absolute filepath of the buffer, or the buffer name for non-file buffers.
 ---
 --- If the buffer represents a directory, the name ends with a path separator,
@@ -587,6 +603,42 @@ function vim.api.nvim_buf_get_offset(buf, index) end
 --- @param name string
 --- @return any
 function vim.api.nvim_buf_get_option(buffer, name) end
+
+--- Gets the text of a region of a buffer: what a Visual selection from `start` to `end` covers.
+---
+--- Positions are (1,0)-indexed `api-indexing` `[row, col]` tuples, or `[row, col, coladd]` with
+--- 'virtualedit'. A `col` of `v:maxcol` means "end of line". `start` may come after `end`.
+---
+--- @see vim.api.nvim_buf_get_region_pos
+--- @param buf integer Buffer id, or 0 for current buffer. Must be loaded.
+--- @param start integer[] Start of the region.
+--- @param end_ integer[] End of the region.
+--- @param opts vim.api.keyset.buf_get_region? Optional parameters.
+--- - exclusive: (boolean, default: 'selection' is "exclusive") Leave out the character at
+---   `end`.
+--- - type: (string, default: "v") Selection type: "v" (charwise), "V" (linewise), or
+---   "\<C-v>" (blockwise), optionally followed by the block width, like `setreg()`.
+--- @return string[] # Lines of the region. A blockwise region pads the lines with spaces where they
+--- end inside a multi-cell character, or before the block's right edge with 'virtualedit'.
+function vim.api.nvim_buf_get_region(buf, start, end_, opts) end
+
+--- Gets the positions of a region of a buffer, line by line: what a Visual selection from
+--- `start` to `end` covers. Takes the same positions as `nvim_buf_get_region()`.
+---
+--- @see vim.api.nvim_buf_get_region
+--- @param buf integer Buffer id, or 0 for current buffer. Must be loaded.
+--- @param start integer[] Start of the region.
+--- @param end_ integer[] End of the region.
+--- @param opts vim.api.keyset.buf_get_region_pos? Optional parameters. Same as `nvim_buf_get_region()`, plus:
+--- - bounds: (boolean, default: false) Return only the region's first and last position, as
+---   one pair.
+--- - eol: (boolean, default: false) Positions past the end of a line get the column after
+---   its last character. Without it, positions stay within their line, and both get a `col`
+---   of -1 where the line is empty or the region lies entirely past its end.
+--- @return [[integer, integer, integer], [integer, integer, integer]][] # For each line, a pair of (1,0)-indexed `[row, col, coladd]` positions: the first
+--- and last byte of the line's part of the region. `coladd` is the screen columns past `col`,
+--- with 'virtualedit'.
+function vim.api.nvim_buf_get_region_pos(buf, start, end_, opts) end
 
 --- Gets a range from the buffer (may be partial lines, unlike `nvim_buf_get_lines()`).
 ---
@@ -1580,6 +1632,16 @@ function vim.api.nvim_get_keymap(mode) end
 --- @return [integer, integer, integer, string] # 4-tuple (row, col, buffer, buffername), (0, 0, 0, '') if the mark is
 --- not set.
 function vim.api.nvim_get_mark(name, opts) end
+
+--- Gets the global marks: uppercase/file marks `A`-`Z` and `0`-`9`. Marks that are not set are
+--- left out. See `mark-motions`.
+---
+--- Marks are (1,0)-indexed. `api-indexing`
+---
+--- @see vim.api.nvim_get_mark
+--- @return vim.api.keyset.mark_info[] # List of marks, each a dict with the keys of |nvim_buf_get_marks()|, plus:
+--- - file: (string) File name of the mark. `buf` is 0 when the file has no buffer.
+function vim.api.nvim_get_marks() end
 
 --- Gets the current `mode()`. "blocking" is true if Nvim is waiting for input.
 ---

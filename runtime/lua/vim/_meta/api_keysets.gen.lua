@@ -20,6 +20,16 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.buf_find
 --- @field create? boolean
 
+--- @class vim.api.keyset.buf_get_region
+--- @field exclusive? boolean
+--- @field type? string
+
+--- @class vim.api.keyset.buf_get_region_pos
+--- @field bounds? boolean
+--- @field eol? boolean
+--- @field exclusive? boolean
+--- @field type? string
+
 --- @class vim.api.keyset.buf_get_wins
 --- @field tabpage? integer
 

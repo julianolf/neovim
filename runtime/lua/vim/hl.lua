@@ -42,8 +42,9 @@ M.priorities = {
 ---@param ns integer Namespace to add highlight to
 ---@param hlgroup integer|integer[]|string|string[] Highlight group used for the text range.
 --- See the `hl_group` option in |nvim_buf_set_extmark()|.
----@param start [integer,integer]|string Start of region as a (line, column) tuple or string accepted by |getpos()|
----@param finish [integer,integer]|string End of region as a (line, column) tuple or string accepted by |getpos()|
+---@param start [integer,integer]|string Start of region as a (line, column) tuple, a mark name
+--- like `"'["`, `"."` (cursor) or `"v"` (start of the Visual area)
+---@param finish [integer,integer]|string End of region, like {start}
 ---@param opts? vim.hl.range.Opts
 --- @return uv.uv_timer_t? range_timer A timer which manages how much time the
 --- highlight has left
@@ -60,78 +61,64 @@ function M.range(buf, ns, hlgroup, start, finish, opts)
 
   local v_maxcol = vim.v.maxcol
 
-  local pos1 --- @type [integer, integer, integer, integer]
-  if type(start) == 'string' then
-    pos1 = vim.fn.getpos(start)
-  else
-    pos1 = {
-      buf,
-      start[1] + 1,
-      start[2] ~= -1 and start[2] ~= v_maxcol and start[2] + 1 or v_maxcol,
-      0,
-    }
+  --- (1,0)-indexed position of {pos}: a (0,0)-indexed tuple, or a position name.
+  --- @param pos [integer,integer]|string
+  --- @return [integer,integer]
+  local function resolve(pos)
+    if pos == '.' then
+      return api.nvim_win_get_cursor(0)
+    elseif pos == 'v' then
+      return api.nvim_get_visual().start
+    elseif type(pos) == 'string' then
+      local name = pos:match("^'(.)$")
+      if not name then
+        error(('invalid position: %s'):format(pos))
+      end
+      return api.nvim_buf_get_mark(buf, name)
+    end
+    local col = pos[2]
+    return { pos[1] + 1, (col == -1 or col == v_maxcol) and v_maxcol or col }
   end
 
-  local pos2 ---@type [integer, integer, integer, integer]
-  if type(finish) == 'string' then
-    pos2 = vim.fn.getpos(finish)
-  else
-    pos2 = {
-      buf,
-      finish[1] + 1,
-      finish[2] ~= -1 and finish[2] ~= v_maxcol and finish[2] + 1 or v_maxcol,
-      0,
-    }
-  end
-
+  local pos1, pos2 = resolve(start), resolve(finish)
   local buf_line_count = api.nvim_buf_line_count(buf)
-  pos1[2] = math.min(pos1[2], buf_line_count)
-  pos2[2] = math.min(pos2[2], buf_line_count)
-
-  if pos1[2] <= 0 or pos1[3] <= 0 or pos2[2] <= 0 or pos2[3] <= 0 then
-    return
+  for _, pos in ipairs({ pos1, pos2 }) do
+    pos[1] = math.min(pos[1], buf_line_count)
+    if pos[1] <= 0 or pos[2] < 0 then
+      return
+    end
+    if pos[2] ~= v_maxcol then
+      pos[2] = math.min(pos[2], #api.nvim_buf_get_lines(buf, pos[1] - 1, pos[1], true)[1])
+    end
   end
-
-  vim._with({ buf = buf }, function()
-    if pos1[3] ~= v_maxcol then
-      local max_col1 = vim.fn.col({ pos1[2], '$' })
-      pos1[3] = math.min(pos1[3], max_col1)
-    end
-    if pos2[3] ~= v_maxcol then
-      local max_col2 = vim.fn.col({ pos2[2], '$' })
-      pos2[3] = math.min(pos2[3], max_col2)
-    end
-  end)
 
   -- For non-blockwise selection, use a single extmark and only compute its bounds.
   local bounds = regtype == 'v' or regtype == 'V'
-  local region = vim.fn.getregionpos(pos1, pos2, {
+  local region = api.nvim_buf_get_region_pos(buf, pos1, pos2, {
     type = regtype,
     exclusive = not inclusive,
     eol = true,
     bounds = bounds,
   })
-  if bounds then
-    local region1 = assert(region[1])
-    if
-      regtype == 'V'
-      or region1[2][2] == pos1[2] and pos1[3] == v_maxcol
-      or region1[2][2] == pos2[2] and pos2[3] == v_maxcol
-    then
-      region1[2][2] = region1[2][2] + 1
-      region1[2][3] = 0
-    end
-  end
 
   local extmarks = {} --- @type integer[]
-  for _, res in ipairs(region) do
-    local start_row = res[1][2] - 1
-    local start_col = res[1][3] - 1
-    local end_row = res[2][2] - 1
-    local end_col = res[2][3]
+  for i, res in ipairs(region) do
+    local end_row, end_col = res[2][1] - 1, res[2][2] + 1
+    if
+      i == 1
+      and bounds
+      and (
+        regtype == 'V'
+        or res[2][1] == pos1[1] and pos1[2] == v_maxcol
+        or res[2][1] == pos2[1] and pos2[2] == v_maxcol
+      )
+    then
+      -- Up to the end of the line: include the newline.
+      end_row, end_col = end_row + 1, 0
+    end
     table.insert(
       extmarks,
-      api.nvim_buf_set_extmark(buf, ns, start_row, start_col, {
+      api.nvim_buf_set_extmark(buf, ns, res[1][1] - 1, res[1][2], {
         hl_group = hlgroup,
         end_row = end_row,
         end_col = end_col,

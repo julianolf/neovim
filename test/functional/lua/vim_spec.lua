@@ -1852,40 +1852,6 @@ describe('lua stdlib', function()
     end)
   end)
 
-  describe('vim.region', function()
-    it('charwise', function()
-      insert(dedent([[
-      text tααt tααt text
-      text tαxt txtα tex
-      text tαxt tαxt
-      ]]))
-      eq({ 5, 13 }, exec_lua [[ return vim.region(0,{0,5},{0,13},'v',false)[0] ]])
-      eq({ 5, 15 }, exec_lua [[ return vim.region(0,{0,5},{0,13},'v',true)[0] ]])
-      eq({ 5, 15 }, exec_lua [[ return vim.region(0,{0,5},{0,14},'v',true)[0] ]])
-      eq({ 5, 15 }, exec_lua [[ return vim.region(0,{0,5},{0,15},'v',false)[0] ]])
-      eq({ 5, 17 }, exec_lua [[ return vim.region(0,{0,5},{0,15},'v',true)[0] ]])
-      eq({ 5, 17 }, exec_lua [[ return vim.region(0,{0,5},{0,16},'v',true)[0] ]])
-      eq({ 5, 17 }, exec_lua [[ return vim.region(0,{0,5},{0,17},'v',false)[0] ]])
-      eq({ 5, 18 }, exec_lua [[ return vim.region(0,{0,5},{0,17},'v',true)[0] ]])
-    end)
-    it('blockwise', function()
-      insert([[αα]])
-      eq({ 0, 5 }, exec_lua [[ return vim.region(0,{0,0},{0,4},'3',true)[0] ]])
-    end)
-    it('linewise', function()
-      insert(dedent([[
-      text tααt tααt text
-      text tαxt txtα tex
-      text tαxt tαxt
-      ]]))
-      eq({ 0, -1 }, exec_lua [[ return vim.region(0,{1,5},{1,14},'V',true)[1] ]])
-    end)
-    it('getpos() input', function()
-      insert('getpos')
-      eq({ 0, 6 }, exec_lua [[ return vim.region(0,{0,0},'.','v',true)[0] ]])
-    end)
-  end)
-
   describe('vim.on_key', function()
     it('tracks Unicode input', function()
       insert([[hello world ]])

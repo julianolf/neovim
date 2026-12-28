@@ -164,7 +164,6 @@ LSP
 • `vim.lsp.start_client()`		Use |vim.lsp.start()| instead.
 
 LUA
-• vim.region()		Use |getregionpos()| instead.
 • *vim.highlight*	Renamed to |vim.hl|.
 • vim.validate(opts: table) Use form 1. See |vim.validate()|.
 

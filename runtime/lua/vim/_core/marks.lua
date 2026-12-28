@@ -26,9 +26,9 @@ end
 --- @return string[]
 function M.complete_marks()
   local names = {} ---@type string[]
-  for _, list in ipairs({ vim.fn.getmarklist(api.nvim_get_current_buf()), vim.fn.getmarklist() }) do
+  for _, list in ipairs({ api.nvim_buf_get_marks(0), api.nvim_get_marks() }) do
     for _, m in ipairs(list) do
-      names[#names + 1] = m.mark:sub(2) -- "'a" => "a"
+      names[#names + 1] = m.name
     end
   end
   table.sort(names)
@@ -95,19 +95,18 @@ function M.ex_marks(args)
   end
 
   local curbuf = api.nvim_get_current_buf()
-  local marks = {} ---@type table<string, vim.fn.getmarklist.ret.item>
-  for _, list in ipairs({ vim.fn.getmarklist(curbuf), vim.fn.getmarklist() }) do
+  local marks = {} ---@type table<string, vim.api.keyset.mark_info>
+  for _, list in ipairs({ api.nvim_buf_get_marks(curbuf), api.nvim_get_marks() }) do
     for _, m in ipairs(list) do
-      marks[m.mark:sub(2)] = m
+      marks[m.name] = m
     end
   end
 
   -- "<" and ">" are shown as where they will jump to: start before end.
   local vs, ve = marks['<'], marks['>']
   if vs and ve then
-    local s, e = vs.pos, ve.pos
-    if s[2] > e[2] or (s[2] == e[2] and s[3] > e[3]) then
-      vs.pos, ve.pos = e, s
+    if vs.row > ve.row or (vs.row == ve.row and vs.col > ve.col) then
+      marks['<'], marks['>'] = ve, vs
     end
   elseif ve and not vs then
     marks['<'], marks['>'] = ve, nil
@@ -115,15 +114,15 @@ function M.ex_marks(args)
 
   --- The "file/text" column: the text at the mark if it is in the current buffer (highlighted
   --- as "Directory", like C show_one_mark()), else the file name.
-  --- @param m vim.fn.getmarklist.ret.item
+  --- @param m vim.api.keyset.mark_info
   --- @return string text, string? hl
   local function displayname(m)
-    if m.pos[1] == curbuf then
-      return mark_line(m.pos[2]), 'Directory'
-    elseif m.pos[1] == 0 then
+    if m.buf == curbuf then
+      return mark_line(m.row), 'Directory'
+    elseif m.buf == 0 then
       return m.file or '', nil
     end
-    return vim.fs._tilde(api.nvim_buf_get_name(m.pos[1])), nil
+    return vim.fs._tilde(api.nvim_buf_get_name(m.buf)), nil
   end
 
   -- Fixed :marks order.
@@ -142,7 +141,7 @@ function M.ex_marks(args)
     if m and (not arg or arg:find(name, 1, true)) then
       local text, hl = displayname(m)
       if not filtered(args.smods.filter, text) then
-        chunks[#chunks + 1] = { ('\n %s %6d %4d '):format(name, m.pos[2], m.pos[3] - 1) }
+        chunks[#chunks + 1] = { ('\n %s %6d %4d '):format(name, m.row, m.col) }
         if text ~= '' then
           chunks[#chunks + 1] = { text, hl }
         end
