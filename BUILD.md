@@ -13,7 +13,7 @@
     - The install is relocatable: `nvim` finds its runtime relative to the binary. See also [INSTALL.md](./INSTALL.md#install-from-source).
 
 **Notes**:
-- Zig downloads and builds all dependencies (libuv, LuaJIT, tree-sitter, …) and caches them in the Zig global cache.
+- Zig downloads and builds all dependencies (libuv, LuaJIT, tree-sitter, …). It unpacks them into `zig-pkg/`, next to `build.zig.zon`, and keeps the downloaded archives in the Zig global cache (`zig env` shows where).
 - Build results are cached in `.zig-cache/`; rebuilds only compile what changed. To start over, `rm -rf .zig-cache zig-out`.
 - `zig build -h` lists every step (`nvim_bin`, `install`, tests, lint, docs) and option.
 
@@ -94,7 +94,7 @@ If tree-sitter parsers are not bundled, they need to be available in a `parser/`
 
 ### Build offline
 
-On a machine with network access, run `zig build --fetch=all`: it downloads every dependency into the Zig global cache (`zig env` shows where). Copy that directory to the isolated machine, point `ZIG_GLOBAL_CACHE_DIR` at it, and build as usual.
+On a machine with network access, run `zig build --help` in the source tree: it downloads every dependency the build uses, for any target, into `zig-pkg/`. Copy the source tree with `zig-pkg/` to the isolated machine and build as usual. Don't use `zig build --fetch=all`: it also downloads optional dependencies of dependencies that the build never uses, about 2 GB.
 
 ## Cross-compiling
 
