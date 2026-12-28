@@ -1479,12 +1479,10 @@ local function reset_defaults(bufnr)
   if vim.bo[bufnr].formatexpr == lsp.formatexpr then
     vim.bo[bufnr].formatexpr = nil
   end
-  vim._with({ buf = bufnr }, function()
-    local keymap = vim.fn.maparg('K', 'n', false, true)
-    if keymap and keymap.callback == lsp.buf.hover and keymap.buffer == 1 then
-      vim.keymap.del('n', 'K', { buf = bufnr })
-    end
-  end)
+  local keymap = api.nvim_get_mapping('n', 'K', { buf = bufnr })
+  if keymap.callback == lsp.buf.hover and keymap.buf == bufnr then
+    vim.keymap.del('n', 'K', { buf = bufnr })
+  end
 end
 
 --- @private

@@ -469,19 +469,17 @@ function M._check(eap)
   local task --- @type vim.async.Task<nil>
 
   -- Quit with 'q' inside healthcheck buffers.
-  vim._with({ buf = bufnr }, function()
-    if
-      vim.tbl_get(vim.g, 'health', 'style') == 'float'
-      or vim.fn.maparg('q', 'n', false, false) == ''
-    then
-      vim.keymap.set('n', 'q', function()
-        task:close()
-        if not pcall(vim.cmd.close) then
-          vim.cmd.bdelete()
-        end
-      end, { buf = bufnr, silent = true, noremap = true, nowait = true })
-    end
-  end)
+  if
+    vim.tbl_get(vim.g, 'health', 'style') == 'float'
+    or vim.tbl_isempty(vim.api.nvim_get_mapping('n', 'q', { buf = bufnr }))
+  then
+    vim.keymap.set('n', 'q', function()
+      task:close()
+      if not pcall(vim.cmd.close) then
+        vim.cmd.bdelete()
+      end
+    end, { buf = bufnr, silent = true, noremap = true, nowait = true })
+  end
 
   task = async.run('checkhealth', function()
     local total_checks = #names

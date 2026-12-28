@@ -1712,7 +1712,7 @@ static int command_line_erase_chars(CommandLineState *s)
 static void command_line_toggle_langmap(CommandLineState *s)
 {
   OptInt *b_im_ptr = buf_valid(s->b_im_ptr_buf) ? s->b_im_ptr : NULL;
-  if (map_to_exists_mode("", MODE_LANGMAP, false)) {
+  if (map_to_exists_mode(curbuf, "", MODE_LANGMAP, false)) {
     // ":lmap" mappings exists, toggle use of mappings.
     State ^= MODE_LANGMAP;
     if (b_im_ptr != NULL) {

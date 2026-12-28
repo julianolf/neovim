@@ -120,6 +120,17 @@ typedef struct map_arguments MapArguments;
 #define MAP_ARGUMENTS_INIT { false, false, false, false, false, false, false, false, \
                              { 0 }, 0, { 0 }, 0, NULL, 0, LUA_NOREF, false, NULL, 0, NULL }
 
+/// Result of lookup_map().
+typedef struct {
+  mapblock_T *mp;     ///< mapping found, or NULL
+  char *rhs;          ///< its rhs, NULL for a Lua callback
+  LuaRef rhs_lua;     ///< its Lua callback, or LUA_NOREF
+  int local;          ///< buffer-local mapping
+  char *simplified;   ///< simplified keys when they differ, or NULL
+  char *keys_buf;
+  char *alt_keys_buf;
+} MapLookup;
+
 #include "mapping.c.generated.h"
 
 static const char e_global_abbreviation_already_exists_for_str[]
@@ -1112,13 +1123,13 @@ void map_clear_mode(buf_T *buf, int mode, bool local, bool abbr)
 /// @param[in]  abbr  true if checking abbreviations in place of mappings.
 ///
 /// @return true if there is at least one mapping with given parameters.
-bool map_to_exists(const char *const str, const char *const modechars, const bool abbr)
+bool map_to_exists(buf_T *buf, const char *const str, const char *const modechars, const bool abbr)
   FUNC_ATTR_NONNULL_ALL FUNC_ATTR_WARN_UNUSED_RESULT FUNC_ATTR_PURE
 {
   int mode = 0;
 
-  char *buf = NULL;
-  const char *const rhs = replace_termcodes(str, strlen(str), &buf, 0,
+  char *rhs_buf = NULL;
+  const char *const rhs = replace_termcodes(str, strlen(str), &rhs_buf, 0,
                                             REPTERM_DO_LT, NULL, p_cpo);
 
 #define MAPMODE(mode, modechars, chr, modeflags) \
@@ -1137,8 +1148,8 @@ bool map_to_exists(const char *const str, const char *const modechars, const boo
   MAPMODE(mode, modechars, 'c', MODE_CMDLINE);
 #undef MAPMODE
 
-  bool retval = map_to_exists_mode(rhs, mode, abbr);
-  xfree(buf);
+  bool retval = map_to_exists_mode(buf, rhs, mode, abbr);
+  xfree(rhs_buf);
 
   return retval;
 }
@@ -1153,7 +1164,7 @@ bool map_to_exists(const char *const str, const char *const modechars, const boo
 /// @param[in]  abbr  true if checking abbreviations in place of mappings.
 ///
 /// @return true if there is at least one mapping with given parameters.
-bool map_to_exists_mode(const char *const rhs, const int mode, const bool abbr)
+bool map_to_exists_mode(buf_T *buf, const char *const rhs, const int mode, const bool abbr)
 {
   bool exp_buffer = false;
 
@@ -1166,12 +1177,12 @@ bool map_to_exists_mode(const char *const rhs, const int mode, const bool abbr)
           break;
         }
         if (exp_buffer) {
-          mp = curbuf->b_first_abbr;
+          mp = buf->b_first_abbr;
         } else {
           mp = first_abbr;
         }
       } else if (exp_buffer) {
-        mp = curbuf->b_maphash[hash];
+        mp = buf->b_maphash[hash];
       } else {
         mp = maphash[hash];
       }
@@ -2024,8 +2035,8 @@ int put_escstr(FILE *fd, const char *strstart, int what)
 /// @param abbr  do abbreviations
 /// @param mp_ptr  return: pointer to mapblock or NULL
 /// @param local_ptr  return: buffer-local mapping or NULL
-char *check_map(char *keys, int mode, int exact, int ign_mod, int abbr, mapblock_T **mp_ptr,
-                int *local_ptr, int *rhs_lua)
+char *check_map(buf_T *buf, char *keys, int mode, int exact, int ign_mod, int abbr,
+                mapblock_T **mp_ptr, int *local_ptr, int *rhs_lua)
 {
   *rhs_lua = LUA_NOREF;
 
@@ -2039,12 +2050,12 @@ char *check_map(char *keys, int mode, int exact, int ign_mod, int abbr, mapblock
           break;
         }
         if (local) {
-          mp = curbuf->b_first_abbr;
+          mp = buf->b_first_abbr;
         } else {
           mp = first_abbr;
         }
       } else if (local) {
-        mp = curbuf->b_maphash[hash];
+        mp = buf->b_maphash[hash];
       } else {
         mp = maphash[hash];
       }
@@ -2093,7 +2104,7 @@ void f_hasmapto(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     }
   }
 
-  rettv->vval.v_number = map_to_exists(name, mode, abbr);
+  rettv->vval.v_number = map_to_exists(curbuf, name, mode, abbr);
 }
 
 /// Fill a Dict with all applicable maparg() like dictionaries
@@ -2162,6 +2173,36 @@ static Dict mapblock_fill_dict(const mapblock_T *const mp, const char *lhsrawalt
   return dict;
 }
 
+/// Finds the mapping for "keys" in mode "which", see check_map(). Free with lookup_map_free().
+static void lookup_map(buf_T *buf, const char *keys, const char *which, bool exact, bool abbr,
+                       MapLookup *ml)
+{
+  *ml = (MapLookup){ .rhs_lua = LUA_NOREF };
+  bool did_simplify = false;
+  const int flags = REPTERM_FROM_PART | REPTERM_DO_LT;
+  const int mode = get_map_mode((char **)&which, 0);
+
+  char *keys_simplified = replace_termcodes(keys, strlen(keys), &ml->keys_buf, 0,
+                                            flags, &did_simplify, p_cpo);
+  ml->rhs = check_map(buf, keys_simplified, mode, exact, false, abbr, &ml->mp, &ml->local,
+                      &ml->rhs_lua);
+  if (did_simplify) {
+    // When the lhs is being simplified the not-simplified keys are
+    // preferred for printing, like in do_map().
+    replace_termcodes(keys, strlen(keys), &ml->alt_keys_buf, 0,
+                      flags | REPTERM_NO_SIMPLIFY, NULL, p_cpo);
+    ml->rhs = check_map(buf, ml->alt_keys_buf, mode, exact, false, abbr, &ml->mp, &ml->local,
+                        &ml->rhs_lua);
+    ml->simplified = keys_simplified;
+  }
+}
+
+static void lookup_map_free(MapLookup *ml)
+{
+  xfree(ml->keys_buf);
+  xfree(ml->alt_keys_buf);
+}
+
 static void get_maparg(typval_T *argvars, typval_T *rettv, int exact)
 {
   // Return empty string for failure.
@@ -2193,26 +2234,11 @@ static void get_maparg(typval_T *argvars, typval_T *rettv, int exact)
     return;
   }
 
-  char *keys_buf = NULL;
-  char *alt_keys_buf = NULL;
-  bool did_simplify = false;
-  const int flags = REPTERM_FROM_PART | REPTERM_DO_LT;
-  const int mode = get_map_mode((char **)&which, 0);
-
-  char *keys_simplified = replace_termcodes(keys, strlen(keys), &keys_buf, 0,
-                                            flags, &did_simplify, p_cpo);
-  mapblock_T *mp = NULL;
-  int buffer_local;
-  LuaRef rhs_lua;
-  char *rhs = check_map(keys_simplified, mode, exact, false, abbr, &mp, &buffer_local,
-                        &rhs_lua);
-  if (did_simplify) {
-    // When the lhs is being simplified the not-simplified keys are
-    // preferred for printing, like in do_map().
-    replace_termcodes(keys, strlen(keys), &alt_keys_buf, 0,
-                      flags | REPTERM_NO_SIMPLIFY, NULL, p_cpo);
-    rhs = check_map(alt_keys_buf, mode, exact, false, abbr, &mp, &buffer_local, &rhs_lua);
-  }
+  MapLookup ml;
+  lookup_map(curbuf, keys, which, exact, abbr, &ml);
+  mapblock_T *mp = ml.mp;
+  char *rhs = ml.rhs;
+  LuaRef rhs_lua = ml.rhs_lua;
 
   if (!get_dict) {
     // Return a string.
@@ -2229,8 +2255,7 @@ static void get_maparg(typval_T *argvars, typval_T *rettv, int exact)
     // Return a dictionary.
     if (mp != NULL && (rhs != NULL || rhs_lua != LUA_NOREF)) {
       Arena arena = ARENA_EMPTY;
-      Dict dict = mapblock_fill_dict(mp, did_simplify ? keys_simplified : NULL,
-                                     buffer_local, abbr, true, &arena);
+      Dict dict = mapblock_fill_dict(mp, ml.simplified, ml.local, abbr, true, &arena);
       object_to_vim_take_luaref(&DICT_OBJ(dict), rettv, true, NULL);
       arena_mem_free(arena_finish(&arena));
     } else {
@@ -2239,8 +2264,27 @@ static void get_maparg(typval_T *argvars, typval_T *rettv, int exact)
     }
   }
 
-  xfree(keys_buf);
-  xfree(alt_keys_buf);
+  lookup_map_free(&ml);
+}
+
+/// Gets the mapping for "lhs", like |maparg()|, or with "exact" false like |mapcheck()|.
+/// Buffer-local mappings of "buf" come first.
+///
+/// @param mode  Mode name, like for |maparg()|.
+/// @return a dict like an entry of |nvim_get_keymap()|, empty when there is no mapping.
+Dict get_mapping(buf_T *buf, const char *mode, const char *lhs, bool exact, bool abbr, Arena *arena)
+{
+  if (*lhs == NUL) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  MapLookup ml;
+  lookup_map(buf, lhs, mode, exact, abbr, &ml);
+  Dict rv = ARRAY_DICT_INIT;
+  if (ml.mp != NULL && (ml.rhs != NULL || ml.rhs_lua != LUA_NOREF)) {
+    rv = mapblock_fill_dict(ml.mp, ml.simplified, ml.local ? buf->handle : 0, abbr, false, arena);
+  }
+  lookup_map_free(&ml);
+  return rv;
 }
 
 /// Get the mapping mode from the mode string.

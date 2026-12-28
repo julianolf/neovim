@@ -541,7 +541,7 @@ function M.signature_help(config)
         buf = fbuf,
         desc = 'Cycle next signature',
       })
-      if vim.fn.hasmapto('<Plug>(nvim.lsp.ctrl-s)', 'n') == 0 then
+      if not api.nvim_has_mapping_to('n', '<Plug>(nvim.lsp.ctrl-s)', {}) then
         vim.keymap.set('n', '<C-s>', '<Plug>(nvim.lsp.ctrl-s)', {
           buf = fbuf,
           desc = 'Cycle next signature',

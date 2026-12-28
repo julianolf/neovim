@@ -527,6 +527,19 @@ typedef struct {
 } Dict(buf_get_region);
 
 typedef struct {
+  OptionalKeys is_set__get_mapping_;
+  Boolean abbr;
+  Buffer buf;
+  Boolean prefix;
+} Dict(get_mapping);
+
+typedef struct {
+  OptionalKeys is_set__has_mapping_to_;
+  Boolean abbr;
+  Buffer buf;
+} Dict(has_mapping_to);
+
+typedef struct {
   OptionalKeys is_set__get_completion_;
   Boolean filtered;
 } Dict(get_completion);

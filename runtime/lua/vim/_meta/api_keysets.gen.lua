@@ -328,11 +328,20 @@ error('Cannot require a meta file')
 --- @field link? boolean
 --- @field name? string
 
+--- @class vim.api.keyset.get_mapping
+--- @field abbr? boolean
+--- @field buf? integer
+--- @field prefix? boolean
+
 --- @class vim.api.keyset.get_ns
 --- @field winid? integer
 
 --- @class vim.api.keyset.get_qflist
 --- @field win? integer
+
+--- @class vim.api.keyset.has_mapping_to
+--- @field abbr? boolean
+--- @field buf? integer
 
 --- @class vim.api.keyset.highlight
 --- @field altfont? boolean

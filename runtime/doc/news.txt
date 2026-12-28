@@ -90,6 +90,9 @@ API
   for command-line and Insert mode completion, |nvim_get_cmdline()| gets the
   command-line state, |nvim_add_history()| and |nvim_get_history()| use the
   histories, |nvim_keytrans()| turns keys into |key-notation|.
+• |nvim_get_mapping()| gets the mapping for a key sequence and
+  |nvim_has_mapping_to()| tells whether a mapping uses a given rhs, for any
+  buffer.
 
 BUILD
 

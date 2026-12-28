@@ -581,7 +581,7 @@ end
 ---@param buf integer
 function M.init(buf)
   api.nvim_set_option_value('filetype', 'zip', { buf = buf })
-  if vim.fn.hasmapto('<Plug>(nvim-zip-extract)', 'n') == 0 then
+  if not api.nvim_has_mapping_to('n', '<Plug>(nvim-zip-extract)', { buf = buf }) then
     vim.keymap.set('n', 'x', '<Plug>(nvim-zip-extract)', { buffer = buf, silent = true })
   end
   api.nvim_buf_call(buf, function()

@@ -171,11 +171,12 @@ end
 ---@param plug string
 ---@param force? boolean
 function M._map(buf, lhs, plug, force)
-  api.nvim_buf_call(buf, function()
-    if (force or vim.fn.mapcheck(lhs, 'n') == '') and vim.fn.hasmapto(plug, 'n') == 0 then
-      vim.keymap.set('n', lhs, plug, { buffer = buf, silent = true })
-    end
-  end)
+  if
+    (force or vim.tbl_isempty(api.nvim_get_mapping('n', lhs, { buf = buf, prefix = true })))
+    and not api.nvim_has_mapping_to('n', plug, { buf = buf })
+  then
+    vim.keymap.set('n', lhs, plug, { buffer = buf, silent = true })
+  end
 end
 
 --- Let handlers reshape the rendered listing. Unlocks the buffer for the duration and

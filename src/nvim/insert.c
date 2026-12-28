@@ -3077,7 +3077,7 @@ static void ins_ctrl_g(void)
 // CTRL-^ in Insert mode.
 static void ins_ctrl_hat(void)
 {
-  if (map_to_exists_mode("", MODE_LANGMAP, false)) {
+  if (map_to_exists_mode(curbuf, "", MODE_LANGMAP, false)) {
     // ":lmap" mappings exists, Toggle use of ":lmap" mappings.
     if (State & MODE_LANGMAP) {
       curbuf->b_p_iminsert = B_IMODE_NONE;

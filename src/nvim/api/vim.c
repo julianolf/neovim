@@ -1955,6 +1955,59 @@ ArrayOf(DictAs(get_keymap)) nvim_get_keymap(String mode, Arena *arena)
   return keymap_array(mode, NULL, arena);
 }
 
+/// Gets the mapping for {lhs}, like |maparg()|. Buffer-local mappings come before global ones.
+///
+/// Example:
+/// ```lua
+/// if vim.tbl_isempty(vim.api.nvim_get_mapping('n', 'K', {})) then
+///   vim.keymap.set('n', 'K', vim.lsp.buf.hover, { buf = 0 })
+/// end
+/// ```
+///
+/// @param mode  Mode short-name, like for |maparg()|: "n", "v", "x", "s", "o", "i", "c", "l", "t",
+///              or empty for |:map| modes.
+/// @param lhs   Left-hand side, in |key-notation|.
+/// @param opts  Optional parameters.
+///              - abbr: (boolean, default false) Get an abbreviation instead.
+///              - buf: (integer, default 0) Buffer whose local mappings are searched first, 0 for
+///                the current buffer.
+///              - prefix: (boolean, default false) Also match a mapping whose lhs starts with
+///                {lhs}, or that {lhs} starts with, like |mapcheck()|.
+/// @param[out] err Error details, if any
+/// @return Dict like an entry of |nvim_get_keymap()|, or empty when there is no mapping.
+DictAs(get_keymap) nvim_get_mapping(String mode, String lhs, Dict(get_mapping) *opts,
+                                    Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *buf = find_buffer_by_handle(opts->buf, err);
+  if (buf == NULL) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  return get_mapping(buf, mode.data, lhs.data, !opts->prefix, opts->abbr, arena);
+}
+
+/// Tells whether a mapping has {rhs} in its right-hand side, like |hasmapto()|. Buffer-local
+/// mappings are checked too.
+///
+/// @param mode  Mode short-names: one or more of "n", "v", "x", "s", "o", "i", "l", "c". Empty
+///              means "nvo".
+/// @param rhs   Text to look for, in |key-notation|.
+/// @param opts  Optional parameters.
+///              - abbr: (boolean, default false) Check abbreviations instead.
+///              - buf: (integer, default 0) Buffer whose local mappings are checked, 0 for the
+///                current buffer.
+/// @param[out] err Error details, if any
+/// @return true when there is such a mapping.
+Boolean nvim_has_mapping_to(String mode, String rhs, Dict(has_mapping_to) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *buf = find_buffer_by_handle(opts->buf, err);
+  if (buf == NULL) {
+    return false;
+  }
+  return map_to_exists(buf, rhs.data, mode.size > 0 ? mode.data : "nvo", opts->abbr);
+}
+
 /// Sets a global |mapping| for the given mode.
 ///
 /// To set a buffer-local mapping, use |nvim_buf_set_keymap()|.

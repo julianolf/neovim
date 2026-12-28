@@ -877,17 +877,15 @@ function lsp._set_defaults(client, bufnr)
   then
     vim.bo[bufnr].formatexpr = lsp.formatexpr
   end
-  vim._with({ buf = bufnr }, function()
-    if
-      client:supports_method('textDocument/hover')
-      and is_empty_or_default(bufnr, 'keywordprg')
-      and vim.fn.maparg('K', 'n', false, false) == ''
-    then
-      vim.keymap.set('n', 'K', function()
-        vim.lsp.buf.hover()
-      end, { buf = bufnr, desc = 'vim.lsp.buf.hover()' })
-    end
-  end)
+  if
+    client:supports_method('textDocument/hover')
+    and is_empty_or_default(bufnr, 'keywordprg')
+    and vim.tbl_isempty(api.nvim_get_mapping('n', 'K', { buf = bufnr }))
+  then
+    vim.keymap.set('n', 'K', function()
+      vim.lsp.buf.hover()
+    end, { buf = bufnr, desc = 'vim.lsp.buf.hover()' })
+  end
 end
 
 --- @deprecated

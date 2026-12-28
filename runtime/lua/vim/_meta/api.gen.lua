@@ -1682,6 +1682,27 @@ function vim.api.nvim_get_hl_ns(opts) end
 --- The "buf" key is always zero.
 function vim.api.nvim_get_keymap(mode) end
 
+--- Gets the mapping for {lhs}, like `maparg()`. Buffer-local mappings come before global ones.
+---
+--- Example:
+--- ```lua
+--- if vim.tbl_isempty(vim.api.nvim_get_mapping('n', 'K', {})) then
+---   vim.keymap.set('n', 'K', vim.lsp.buf.hover, { buf = 0 })
+--- end
+--- ```
+---
+--- @param mode string Mode short-name, like for `maparg()`: "n", "v", "x", "s", "o", "i", "c", "l", "t",
+--- or empty for `:map` modes.
+--- @param lhs string Left-hand side, in `key-notation`.
+--- @param opts vim.api.keyset.get_mapping? Optional parameters.
+--- - abbr: (boolean, default false) Get an abbreviation instead.
+--- - buf: (integer, default 0) Buffer whose local mappings are searched first, 0 for
+---   the current buffer.
+--- - prefix: (boolean, default false) Also match a mapping whose lhs starts with
+---   {lhs}, or that {lhs} starts with, like `mapcheck()`.
+--- @return vim.api.keyset.get_keymap # Dict like an entry of |nvim_get_keymap()|, or empty when there is no mapping.
+function vim.api.nvim_get_mapping(mode, lhs, opts) end
+
 --- Returns a `(row, col, buffer, buffername)` tuple representing the position
 --- of the uppercase/file named mark. "End of line" column position is returned
 --- as `v:maxcol` (big number). See `mark-motions`.
@@ -1877,6 +1898,19 @@ function vim.api.nvim_get_visual() end
 --- @param name string Variable name
 --- @return any # Variable value
 function vim.api.nvim_get_vvar(name) end
+
+--- Tells whether a mapping has {rhs} in its right-hand side, like `hasmapto()`. Buffer-local
+--- mappings are checked too.
+---
+--- @param mode string Mode short-names: one or more of "n", "v", "x", "s", "o", "i", "l", "c". Empty
+--- means "nvo".
+--- @param rhs string Text to look for, in `key-notation`.
+--- @param opts vim.api.keyset.has_mapping_to? Optional parameters.
+--- - abbr: (boolean, default false) Check abbreviations instead.
+--- - buf: (integer, default 0) Buffer whose local mappings are checked, 0 for the
+---   current buffer.
+--- @return boolean # true when there is such a mapping.
+function vim.api.nvim_has_mapping_to(mode, rhs, opts) end
 
 --- Queues raw user-input. Unlike `nvim_feedkeys()`, this uses a low-level input buffer and the call
 --- is non-blocking (input is processed asynchronously by the eventloop).
