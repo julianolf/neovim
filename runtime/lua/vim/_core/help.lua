@@ -235,7 +235,7 @@ function M.resolve_tag()
 
   -- In type annotations, "?" means nullable rather than a help-search wildcard.
   local nullable_type = tag:match('^%(`([%w_.]+)[%[%]]*%?`%)$')
-  if nullable_type and #vim.fn.getcompletion(nullable_type, 'help') > 0 then
+  if nullable_type and #vim.api.nvim_get_completion(nullable_type, 'help', {}) > 0 then
     return nullable_type
   end
 
@@ -245,13 +245,13 @@ function M.resolve_tag()
   local offset = #line:sub(1, col - 1):match('%S*$') -- 0-indexed offset within <cWORD>
 
   -- Try the original tag first.
-  if #vim.fn.getcompletion(tag, 'help') > 0 then
+  if #vim.api.nvim_get_completion(tag, 'help', {}) > 0 then
     return tag
   end
 
   -- Extract |tag| reference if the cursor is inside one (help's link syntax).
   local pipe_tag = tag:match('|(.+)|')
-  if pipe_tag and #vim.fn.getcompletion(pipe_tag, 'help') > 0 then
+  if pipe_tag and #vim.api.nvim_get_completion(pipe_tag, 'help', {}) > 0 then
     return pipe_tag
   end
 
@@ -266,7 +266,7 @@ function M.resolve_tag()
     -- After first trim, offset is no longer valid.
     offset = -1
 
-    if #vim.fn.getcompletion(candidate, 'help') > 0 then
+    if #vim.api.nvim_get_completion(candidate, 'help', {}) > 0 then
       return candidate
     end
   end
@@ -277,7 +277,7 @@ function M.resolve_tag()
   -- Note: we don't use <cword> because it depends on 'iskeyword'.
   local at = line:find('[%w_]', col) -- Cursor char, or nearest word char to the right.
   local cword = at and line:sub(1, at):match('[%w_]*$') .. line:sub(at + 1):match('^[%w_]*') or ''
-  if #cword > 1 and cword ~= tag and #vim.fn.getcompletion(cword, 'help') > 0 then
+  if #cword > 1 and cword ~= tag and #vim.api.nvim_get_completion(cword, 'help', {}) > 0 then
     return cword
   end
 
@@ -289,7 +289,7 @@ function M.resolve_tag()
     end
     candidate = trimmed
 
-    if #vim.fn.getcompletion(candidate, 'help') > 0 then
+    if #vim.api.nvim_get_completion(candidate, 'help', {}) > 0 then
       return candidate
     end
   end

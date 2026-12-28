@@ -939,6 +939,81 @@ describe('API', function()
     end)
   end)
 
+  describe('completion and command line', function()
+    it('nvim_get_completion', function()
+      eq({ 'fileencoding', 'fileencodings' }, api.nvim_get_completion('fileenc', 'option', {}))
+      eq(fn.getcompletion('ec', 'command'), api.nvim_get_completion('ec', 'command', {}))
+      eq({ 'fileencoding', 'fileencodings' }, api.nvim_get_completion('set fileenc', 'cmdline', {}))
+      eq('E475: Invalid argument: bogus', pcall_err(api.nvim_get_completion, 'x', 'bogus', {}))
+    end)
+
+    it('nvim_complete and nvim_get_complete_info', function()
+      eq(
+        { items = {}, mode = '', preinserted_text = '', pum_visible = false, selected = -1 },
+        api.nvim_get_complete_info({})
+      )
+      matches('E785:', pcall_err(api.nvim_complete, 0, { 'a' }))
+      Screen.new(30, 6)
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'x fo' })
+      exec_lua(function()
+        vim.keymap.set('i', '<F2>', function()
+          vim.api.nvim_complete(2, { 'foo', { word = 'four', menu = 'M' } })
+        end)
+      end)
+      feed('A<F2>')
+      local info = api.nvim_get_complete_info({ 'pum_visible', 'selected', 'items', 'mode' })
+      eq(true, info.pum_visible)
+      eq(0, info.selected)
+      eq('eval', info.mode)
+      eq({ 'foo', 'four' }, { info.items[1].word, info.items[2].word })
+      eq('M', info.items[2].menu)
+      eq('x foo', api.nvim_get_current_line())
+      eq(1, fn.pumvisible())
+      feed('<Esc>')
+    end)
+
+    it('nvim_get_cmdline', function()
+      eq(
+        { cmdwin_type = '', level = 0, pos = 0, text = '', type = '', wildmenu = false },
+        api.nvim_get_cmdline()
+      )
+      feed(':echo ab<Left>')
+      eq(
+        { cmdwin_type = '', level = 1, pos = 6, text = 'echo ab', type = ':', wildmenu = false },
+        api.nvim_get_cmdline()
+      )
+      feed('<Esc>/x')
+      eq('/', api.nvim_get_cmdline().type)
+      feed('<Esc>')
+      eq(
+        { cmdwin_type = '', level = 0, pos = 0, text = '', type = '', wildmenu = false },
+        api.nvim_get_cmdline()
+      )
+    end)
+
+    it('nvim_add_history and nvim_get_history', function()
+      api.nvim_add_history('cmd', 'echo 1')
+      api.nvim_add_history(':', 'echo 2')
+      api.nvim_add_history('cmd', 'echo 1')
+      eq({ 'echo 2', 'echo 1' }, api.nvim_get_history('cmd'))
+      eq(fn.histget('cmd', -1), 'echo 1')
+      api.nvim_add_history('/', 'pat')
+      eq({ 'pat' }, api.nvim_get_history('search'))
+      eq({}, api.nvim_get_history('input'))
+      eq("Invalid 'history': 'bogus'", pcall_err(api.nvim_add_history, 'bogus', 'x'))
+      eq("Invalid 'history': 'bogus'", pcall_err(api.nvim_get_history, 'bogus'))
+      eq("Required: 'line'", pcall_err(api.nvim_add_history, 'cmd', ''))
+    end)
+
+    it('nvim_keytrans', function()
+      eq(
+        '<C-A><Space>x<CR>',
+        api.nvim_keytrans(api.nvim_replace_termcodes('<C-a> x<CR>', true, true, true))
+      )
+      eq('', api.nvim_keytrans(''))
+    end)
+  end)
+
   describe('nvim_get_marks', function()
     it('gets the global marks that are set', function()
       api.nvim_buf_set_name(0, 'Xmarks')

@@ -26,7 +26,16 @@ local function win_config(win, hide, height)
   if cfg.hide ~= hide or (not hide and cfg.height ~= height) then
     api.nvim_win_set_config(win, { hide = hide, height = not hide and height or nil })
     ui.msg.set_pos()
-  elseif M.wmnumode ~= (M.dialog and fn.pumvisible() == 0 and fn.wildmenumode() or 0) then
+  elseif
+    M.wmnumode
+    ~= (
+      M.dialog
+        and api.nvim_get_cmdline().wildmenu
+        and not api.nvim_get_complete_info({ 'pum_visible' }).pum_visible
+        and 1
+      or 0
+    )
+  then
     M.wmnumode = (M.wmnumode == 1 and 0 or 1)
     ui.msg.set_pos()
   end
@@ -131,7 +140,7 @@ function M.cmdline_hide(level, abort)
       ui.check_targets()
       M.expand, M.srow = 0, 0
     end)
-  elseif M.srow > 0 or level > (fn.getcmdwintype() == '' and 1 or 2) then
+  elseif M.srow > 0 or level > (api.nvim_get_cmdline().cmdwin_type == '' and 1 or 2) then
     return -- No need to hide when still in nested cmdline or cmdline_block.
   end
 

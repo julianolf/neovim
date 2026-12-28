@@ -308,6 +308,9 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.get_commands
 --- @field builtin? boolean
 
+--- @class vim.api.keyset.get_completion
+--- @field filtered? boolean
+
 --- @class vim.api.keyset.get_extmark
 --- @field details? boolean
 --- @field hl_name? boolean

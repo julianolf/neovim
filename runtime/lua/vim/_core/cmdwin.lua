@@ -22,18 +22,10 @@ local cmdwin_types = { [':'] = true, ['/'] = true, ['?'] = true }
 --- @param buf integer
 --- @param type ':'|'/'|'?'
 local function fill_history(buf, type)
-  local histname = type == ':' and 'cmd' or 'search'
-  local n = vim.fn.histnr(histname)
-  if n <= 0 then -- May be -1 if history is empty.
-    return false
-  end
   local lines = {} --- @type string[]
-  for i = 1, n do
-    local h = vim.fn.histget(histname, i)
-    if h ~= '' then
-      -- One cmdwin line = one cmdline. Entry may have embedded newlines (e.g. via feedkeys or :execute).
-      lines[#lines + 1] = (h:gsub('\n', '\0'))
-    end
+  for _, h in ipairs(vim.api.nvim_get_history(type == ':' and 'cmd' or 'search')) do
+    -- One cmdwin line = one cmdline. Entry may have embedded newlines (e.g. via feedkeys or :execute).
+    lines[#lines + 1] = (h:gsub('\n', '\0'))
   end
   if #lines == 0 then
     return false

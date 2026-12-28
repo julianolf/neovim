@@ -87,7 +87,7 @@ do
       local search = [[\V]] .. esc_pat
 
       vim.fn.setreg('/', search)
-      vim.fn.histadd('/', search)
+      vim.api.nvim_add_history('/', search)
       vim.v.searchforward = forward
 
       -- The count has to be adjusted when searching backwards and the cursor

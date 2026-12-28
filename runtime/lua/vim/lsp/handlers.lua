@@ -378,7 +378,7 @@ RCS['textDocument/completion'] = function(_, result, _)
   local prefix = line_to_cursor:sub(textMatch + 1)
 
   local matches = completion._lsp_to_complete_items(result, prefix)
-  vim.fn.complete(textMatch + 1, matches)
+  api.nvim_complete(textMatch, matches)
 end
 
 --- @deprecated

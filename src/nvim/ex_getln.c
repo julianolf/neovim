@@ -4205,6 +4205,32 @@ void f_getcmdscreenpos(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   rettv->vval.v_number = p != NULL ? p->cmdspos + 1 : 0;
 }
 
+/// Gets the state of the command line, see |nvim_get_cmdline()|.
+///
+/// @return the state, allocated in "arena".
+Dict get_cmdline_state(Arena *arena)
+{
+  CmdlineInfo *p = get_ccline_ptr();
+  char *type = arena_alloc(arena, 2, false);
+  type[0] = (char)get_cmdline_type();
+  type[1] = NUL;
+  char *wintype = arena_alloc(arena, 2, false);
+  wintype[0] = (char)cmdwin_type;
+  wintype[1] = NUL;
+
+  Dict rv = arena_dict(arena, 6);
+  PUT_C(rv, "cmdwin_type", CSTR_AS_OBJ(wintype));
+  PUT_C(rv, "level", INTEGER_OBJ(p != NULL ? p->level : 0));
+  PUT_C(rv, "pos", INTEGER_OBJ(p != NULL ? p->cmdpos : 0));
+  PUT_C(rv, "text", STRING_OBJ(p != NULL && p->cmdbuff != NULL
+                               ? cbuf_as_string(p->cmdbuff, (size_t)p->cmdlen)
+                               : STATIC_CSTR_AS_STRING("")));
+  PUT_C(rv, "type", CSTR_AS_OBJ(type));
+  PUT_C(rv, "wildmenu", BOOLEAN_OBJ(wild_menu_showing
+                                    || ((State & MODE_CMDLINE) && cmdline_pum_active())));
+  return rv;
+}
+
 /// "getcmdtype()" function
 void f_getcmdtype(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {

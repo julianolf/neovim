@@ -137,7 +137,7 @@ function M.open()
     end
     local parse_ok, parsed = pcall(api.nvim_parse_cmd, assert(line:match('^[^\n]*')), {})
     if parse_ok and not line:find('\n') and exit_cmds[parsed.cmd] then
-      vim.fn.histadd('cmd', line)
+      api.nvim_add_history('cmd', line)
       cmdwin._cleanup() -- Focuses the caller window.
       vim.cmd.stopinsert()
       if parsed.cmd ~= 'visual' and parsed.cmd ~= 'view' or #parsed.args > 0 then
@@ -169,7 +169,7 @@ function M.open()
       else
         put(out, util.cmd_errmsg(tostring(res)))
       end
-      vim.fn.histadd('cmd', line)
+      api.nvim_add_history('cmd', line)
     end
 
     if not api.nvim_win_is_valid(caller) then

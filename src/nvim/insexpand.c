@@ -215,6 +215,7 @@ typedef enum {
 } cp_flags_T;
 
 static const char e_compldel[] = N_("E840: Completion function deleted text");
+static const char e_complete_insert[] = N_("E785: complete() can only be used in Insert mode");
 
 // All the current matches are stored in a list.
 // "compl_first_match" points to the start of the list.
@@ -3628,11 +3629,14 @@ static void set_completion(colnr_T startcol, Array items)
   ui_flush();
 }
 
-/// "complete()" function
-void f_complete(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
+/// Starts Insert mode completion of "items" at byte column "col" (0-based) of the cursor line,
+/// see |complete()|. Gives an error message when not possible.
+///
+/// @param items  the matches, not changed.
+void complete_items(colnr_T col, Array items)
 {
   if ((State & MODE_INSERT) == 0) {
-    emsg(_("E785: complete() can only be used in Insert mode"));
+    emsg(_(e_complete_insert));
     return;
   }
 
@@ -3642,15 +3646,27 @@ void f_complete(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     return;
   }
 
+  Array own = copy_array(items, NULL);
+  set_completion(col, own);
+  api_free_array(own);
+}
+
+/// "complete()" function
+void f_complete(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
+{
+  if ((State & MODE_INSERT) == 0) {
+    emsg(_(e_complete_insert));
+    return;
+  }
   if (argvars[1].v_type != VAR_LIST) {
     emsg(_(e_invarg));
-  } else {
-    const colnr_T startcol = (colnr_T)tv_get_number_chk(&argvars[0], NULL);
-    if (startcol > 0) {
-      Object items = vim_to_object(&argvars[1], NULL, false);
-      set_completion(startcol - 1, items.data.array);
-      api_free_object(items);
-    }
+    return;
+  }
+  const colnr_T startcol = (colnr_T)tv_get_number_chk(&argvars[0], NULL);
+  if (startcol > 0) {
+    Object items = vim_to_object(&argvars[1], NULL, false);
+    complete_items(startcol - 1, items.data.array);
+    api_free_object(items);
   }
 }
 
@@ -3734,7 +3750,9 @@ static void ins_compl_update_sequence_numbers(void)
 
 /// Get complete information: the items named in "what" (all but matches, completed and auto
 /// when NULL), allocated in "arena".
-static Dict get_complete_info(Array *what, Arena *arena)
+///
+/// @param booleans  "pum_visible" and "auto" are Booleans instead of 0 or 1.
+Dict get_complete_info(Array *what, bool booleans, Arena *arena)
 {
 #define CI_WHAT_MODE                0x01
 #define CI_WHAT_PUM_VISIBLE         0x02
@@ -3782,11 +3800,11 @@ static Dict get_complete_info(Array *what, Arena *arena)
   }
 
   if (what_flag & CI_WHAT_PUM_VISIBLE) {
-    PUT_C(ret, "pum_visible", INTEGER_OBJ(pum_visible()));
+    PUT_C(ret, "pum_visible", booleans ? BOOLEAN_OBJ(pum_visible()) : INTEGER_OBJ(pum_visible()));
   }
 
   if (what_flag & CI_WHAT_AUTO) {
-    PUT_C(ret, "auto", INTEGER_OBJ(compl_autostarted));
+    PUT_C(ret, "auto", booleans ? BOOLEAN_OBJ(compl_autostarted) : INTEGER_OBJ(compl_autostarted));
   }
 
   if (what_flag & CI_WHAT_PREINSERTED_TEXT) {
@@ -3867,7 +3885,8 @@ void f_complete_info(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     what = vim_to_object(&argvars[0], NULL, false);
   }
   Arena arena = ARENA_EMPTY;
-  Dict info = get_complete_info(what.type == kObjectTypeArray ? &what.data.array : NULL, &arena);
+  Dict info = get_complete_info(what.type == kObjectTypeArray ? &what.data.array : NULL, false,
+                                &arena);
   object_to_vim(DICT_OBJ(info), rettv, NULL);
   arena_mem_free(arena_finish(&arena));
   api_free_object(what);

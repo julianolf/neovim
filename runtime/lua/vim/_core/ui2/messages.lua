@@ -58,7 +58,7 @@ function M.on_option_changed()
   mopt.timeout = tonumber(v.timeout) or 4000
   -- Normalize to the keytrans() form that cmd_on_key() compares against: "<cr>" => "<CR>".
   local key = v.pager
-  mopt.pager = type(key) == 'string' and key ~= '' and fn.keytrans(vim.keycode(key)) or nil
+  mopt.pager = type(key) == 'string' and key ~= '' and api.nvim_keytrans(vim.keycode(key)) or nil
 end
 
 -- An external redraw indicates the start of a new batch of messages in the cmdline.
@@ -543,7 +543,9 @@ function M.msg_show(kind, content, replace_last, _, append, id, trigger)
     replace_last = api.nvim_win_get_config(ui.wins.dialog).hide or kind == 'wildlist'
     if kind == 'wildlist' then
       api.nvim_buf_set_lines(ui.bufs.dialog, 0, -1, false, {})
-      if ui.cmd.wmnumode ~= (fn.pumvisible() == 0 and fn.wildmenumode() or 0) then
+      local wmnu = api.nvim_get_cmdline().wildmenu
+        and not api.nvim_get_complete_info({ 'pum_visible' }).pum_visible
+      if ui.cmd.wmnumode ~= (wmnu and 1 or 0) then
         ui.cmd.wmnumode = (ui.cmd.wmnumode == 1 and 0 or 1)
       end
     end
@@ -657,14 +659,14 @@ local typed_g = false
 --- @param key string
 --- @param typed string
 local function cmd_on_key(key, typed)
-  typed = fn.keytrans(typed)
+  typed = api.nvim_keytrans(typed)
   -- Don't dismiss for non-typed keys and mouse movement. When 'g' is passed (typed
   -- or mapped), wait until the next key to avoid flickering when the pager is opened.
   if not typed_g and (typed == '' or (typed == '<MouseMove>' or typed == 'g' or key == 'g')) then
     typed_g = typed ~= '' and (typed == 'g' or key == 'g')
     return
   end
-  if typed == ':' or ui.cmd.level > 0 or fn.getcmdtype() ~= '' then
+  if typed == ':' or ui.cmd.level > 0 or api.nvim_get_cmdline().type ~= '' then
     -- Keep expanded messages open until the cmdline closes, including for the
     -- key that executes it. Stay armed: a command that emits no message would
     -- otherwise leave an unfocused pager without a handler.
@@ -708,7 +710,7 @@ end
 --- Allow paging in the dialog window, consume the key if the topline changes.
 --- @param typed string?
 local function dialog_on_key(_, typed)
-  typed = typed and fn.keytrans(typed)
+  typed = typed and api.nvim_keytrans(typed)
   if not typed then
     return
   end
@@ -771,7 +773,7 @@ local function enter_pager()
     id = nvim_on({ 'WinEnter', 'CmdwinEnter', 'WinResized' }, ui.augroup, {
       desc = 'Hide or reposition pager window.',
     }, function(ev)
-      if fn.getcmdtype() ~= '' then
+      if api.nvim_get_cmdline().type ~= '' then
         -- WinEnter fires before we can detect cmdwin will be entered: keep open.
         return
       elseif ev.event == 'WinResized' and (cmdwin_rows() or 0) == 0 then

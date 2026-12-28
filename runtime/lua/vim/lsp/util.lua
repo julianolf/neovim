@@ -1612,7 +1612,11 @@ function M.open_floating_preview(contents, syntax, opts)
       end
       do
         local win = find_window_by_var(opts.focus_id, bufnr)
-        if win and is_float(win) and vim.fn.pumvisible() == 0 then
+        if
+          win
+          and is_float(win)
+          and not api.nvim_get_complete_info({ 'pum_visible' }).pum_visible
+        then
           -- focus and return the existing buf, win
           api.nvim_set_current_win(win)
           api.nvim_command('stopinsert')

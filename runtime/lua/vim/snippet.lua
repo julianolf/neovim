@@ -329,7 +329,7 @@ local function display_choices(tabstop)
   local text = tabstop:get_text()
   local found_text = false
 
-  local start_col = tabstop:get_range()[2] + 1
+  local start_col = tabstop:get_range()[2]
   local matches = {} --- @type table[]
   for _, choice in ipairs(tabstop.choices) do
     if choice ~= text then
@@ -344,7 +344,7 @@ local function display_choices(tabstop)
   end
 
   vim.defer_fn(function()
-    vim.fn.complete(start_col, matches)
+    vim.api.nvim_complete(start_col, matches)
   end, 100)
 end
 
@@ -361,9 +361,9 @@ local function select_tabstop(tabstop)
   local range = tabstop:get_range()
   local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
 
-  if vim.fn.pumvisible() ~= 0 then
+  if vim.api.nvim_get_complete_info({ 'pum_visible' }).pum_visible then
     -- Close the choice completion menu if open.
-    vim.fn.complete(vim.api.nvim_win_get_cursor(0)[2] + 1, {})
+    vim.api.nvim_complete(vim.api.nvim_win_get_cursor(0)[2], {})
   end
 
   -- Move the cursor to the start of the tabstop.

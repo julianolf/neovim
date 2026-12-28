@@ -252,6 +252,26 @@ error('Cannot require a meta file')
 --- @field name string
 --- @field row integer
 
+--- @class vim.api.keyset.cmdline_info
+--- @field cmdwin_type string
+--- @field level integer
+--- @field pos integer
+--- @field text string
+--- @field type string
+--- @field wildmenu boolean
+
+--- @class vim.api.keyset.complete_info
+--- @field auto? boolean
+--- @field completed? table<string,any>
+--- @field items? table<string,any>[]
+--- @field matches? table<string,any>[]
+--- @field mode? string
+--- @field preinserted_text? string
+--- @field preview_bufnr? integer
+--- @field preview_winid? integer
+--- @field pum_visible? boolean
+--- @field selected? integer
+
 --- @class vim.api.keyset.mousepos
 --- @field coladd integer
 --- @field column integer

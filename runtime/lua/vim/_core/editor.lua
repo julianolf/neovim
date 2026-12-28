@@ -288,8 +288,8 @@ do
       -- so don't do anything unless it is the last chunk.
       return true
     end
-    -- Note: mode doesn't always start with "c" in cmdline mode, so use getcmdtype() instead.
-    if vim.fn.getcmdtype() ~= '' then -- cmdline-mode: paste only 1 line.
+    -- Note: mode doesn't always start with "c" in cmdline mode, so check the cmdline type.
+    if vim.api.nvim_get_cmdline().type ~= '' then -- cmdline-mode: paste only 1 line.
       if not got_line1 then
         got_line1 = (#lines > 1)
         -- Escape control characters
@@ -625,7 +625,7 @@ local on_key_cbs = {} --- @type table<integer,[function, table]>
 ---
 --- To parse [key-chord]s, see |vim.keycode()|. Example:
 --- ```lua
---- local keychords = vim.keycode(vim.fn.keytrans(key), true)
+--- local keychords = vim.keycode(vim.api.nvim_keytrans(key), true)
 --- ```
 ---
 ---@note If {fn} returns an empty string, {key} is discarded/ignored; if {key} is [<Cmd>] then the "[<Cmd>]…[<CR>]" sequence is discarded as a whole.
@@ -1015,7 +1015,7 @@ function vim._expand_pat(pat, env)
         or { nil, nil }
     )
     assert(prefix and type, "Can't resolve final_env")
-    local vars = vim.fn.getcompletion(prefix .. match_part, type) --- @type string[]
+    local vars = vim.api.nvim_get_completion(prefix .. match_part, type, {}) --- @type string[]
     insert_keys(vim
       .iter(vars)
       :map(function(s)
@@ -1220,7 +1220,7 @@ end
 --- assert(chords[1].key == 'w' and chords[1].mod[1] == 'C')
 ---
 --- -- keytrans() is the inverse: internal encoding => key-notation.
---- assert(vim.fn.keytrans(vim.keycode('<C-a>')) == '<C-A>')
+--- assert(vim.api.nvim_keytrans(vim.keycode('<C-a>')) == '<C-A>')
 --- ```
 ---
 ---

@@ -86,6 +86,10 @@ API
   and |nvim_win_get_closed_fold()| map text to the screen, |nvim_get_mousepos()|
   gets the mouse position, and |nvim_win_get_info()| gives the cursor's place in
   the window.
+• |nvim_get_completion()|, |nvim_complete()| and |nvim_get_complete_info()|
+  for command-line and Insert mode completion, |nvim_get_cmdline()| gets the
+  command-line state, |nvim_add_history()| and |nvim_get_history()| use the
+  histories, |nvim_keytrans()| turns keys into |key-notation|.
 
 BUILD
 

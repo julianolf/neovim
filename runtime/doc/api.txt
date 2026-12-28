@@ -597,6 +597,19 @@ nvim_ui_term_event({event}, {value})                      *nvim_ui_term_event*
 ==============================================================================
 Global Functions                                                  *api-global*
 
+nvim_add_history({type}, {line})                          *nvim_add_history()*
+    Adds an entry to a history, like |histadd()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {type}  (`string`) History: "cmd" or ":", "search" or "/", "expr" or
+                "=", "input" or "@", "debug" or ">". Empty means the history
+                of the current command line.
+      • {line}  (`string`) Entry to add. An entry with the same text is moved
+                to the end.
+
 nvim_chan_send({chan}, {data})                              *nvim_chan_send()*
     Sends raw data to channel `chan`. |channel-bytes|
     • For a job, it writes it to the stdin of the process.
@@ -640,6 +653,20 @@ nvim_chan_set({chan}, {config})                              *nvim_chan_set()*
                   • trust: (boolean, default: true) Trust the peer: allow its
                     incoming |RPC| |API| calls. Set to false for untrusted
                     (remote) peers.
+
+nvim_complete({col}, {items})                                *nvim_complete()*
+    Starts Insert mode completion with the given matches, like |complete()|.
+    Only works in Insert mode, e.g. from a |:map-cmd| mapping, not from an
+    |:map-expression| mapping (|textlock|).
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {col}    (`integer`) Byte column (0-based) of the cursor line where
+                 the completed text starts. Past the cursor means the cursor
+                 column.
+      • {items}  (`any[]`) Matches: strings, or dicts of |complete-items|.
 
 nvim_create_buf({listed}, {scratch})                       *nvim_create_buf()*
     Creates a new, empty, unnamed buffer.
@@ -924,6 +951,25 @@ nvim_get_chan_info({chan})                              *nvim_get_chan_info()*
         • "trust" (optional) Trust the peer: allow its incoming |RPC| |API|
           calls. |nvim_chan_set()|
 
+nvim_get_cmdline()                                        *nvim_get_cmdline()*
+    Gets the state of the command line.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Return: ~
+        (`vim.api.keyset.cmdline_info`) Dict with these keys:
+        • cmdwin_type: (string) Type of the |cmdwin| the cursor is in, or
+          empty.
+        • level: (integer) Nesting level of the command line, 0 when not
+          editing it.
+        • pos: (integer) Byte position (0-based) of the cursor in "text".
+        • text: (string) Text of the command line.
+        • type: (string) Type of the command line, like |getcmdtype()|, or
+          empty when not editing it.
+        • wildmenu: (boolean) The completion menu is showing, like
+          |wildmenumode()|.
+
 nvim_get_color_by_name({name})                      *nvim_get_color_by_name()*
     Returns the 24-bit RGB value of a |nvim_get_color_map()| color name or
     "#rrggbb" hexadecimal string.
@@ -953,6 +999,58 @@ nvim_get_color_map()                                    *nvim_get_color_map()*
 
     Return: ~
         (`table<string,integer>`) Map of color names and RGB values.
+
+nvim_get_complete_info({what})                      *nvim_get_complete_info()*
+    Gets information about Insert mode completion, like |complete_info()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {what}  (`string[]`) Keys to get. When empty: all but "auto",
+                "completed" and "matches".
+                • auto: (boolean) Completion was started by 'autocomplete'.
+                • completed: (dict) The selected item, like an entry of
+                  "items". Missing when nothing is selected.
+                • items: (dict[]) All items, see |complete-items|. With
+                  "matches" as well, each item has a "match" key telling
+                  whether it matches the typed text.
+                • matches: (dict[]) The items matching the typed text. With
+                  "items" as well, "items" holds all of them instead.
+                • mode: (string) Completion mode, see |complete_info_mode|.
+                • preinserted_text: (string) Text inserted by 'completeopt'
+                  "preinsert".
+                • pum_visible: (boolean) The popup menu is visible, see
+                  |pumvisible()|.
+                • selected: (integer) Index (0-based) of the selected item, or
+                  -1. Adds "preview_winid" and "preview_bufnr" when there is
+                  an info popup.
+
+    Return: ~
+        (`vim.api.keyset.complete_info`) Dict with the keys asked for.
+
+nvim_get_completion({pat}, {type}, {opts})             *nvim_get_completion()*
+    Gets the command-line completion matches for a pattern, like
+    |getcompletion()|.
+
+    Example: >lua
+        vim.print(vim.api.nvim_get_completion('fileenc', 'option', {}))
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {pat}   (`string`) Text to complete. For type "cmdline", the whole
+                command line.
+      • {type}  (`string`) Kind of completion: one of the |:command-complete|
+                names, or "cmdline" to complete like on the command line.
+      • {opts}  (`vim.api.keyset.get_completion?`) Optional parameters.
+                • filtered: (boolean, default false) Use 'wildignore' and
+                  'wildoptions'.
+
+    Return: ~
+        (`string[]`) The matches.
 
 nvim_get_context({opts})                                  *nvim_get_context()*
     Gets a map (msgpack encoding) of the current editor state:
@@ -1047,6 +1145,18 @@ nvim_get_env({name})                                          *nvim_get_env()*
 
     Return: ~
         (`any`) The value, or nil if the variable is not set.
+
+nvim_get_history({type})                                  *nvim_get_history()*
+    Gets the entries of a history, oldest first. See |cmdline-history|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {type}  (`string`) History, see |nvim_add_history()|.
+
+    Return: ~
+        (`string[]`) The entries.
 
 nvim_get_hl({ns_id}, {opts})                                   *nvim_get_hl()*
     Gets all or specific highlight groups in a namespace.
@@ -1381,6 +1491,23 @@ nvim_input_mouse({button}, {action}, {modifier}, {grid}, {row}, {col})  *nvim_in
                     events)
       • {col}       (`integer`) Mouse column-position (zero-based, like redraw
                     events)
+
+nvim_keytrans({str})                                         *nvim_keytrans()*
+    Turns the internal byte form of keys into |key-notation|, like
+    |keytrans()|. The opposite of |nvim_replace_termcodes()|.
+
+    Example: >lua
+        assert(vim.api.nvim_keytrans(vim.keycode('<C-a>')) == '<C-A>')
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {str}  (`string`) Keys.
+
+    Return: ~
+        (`string`) Keys in |key-notation|.
 
 nvim_list_bufs()                                            *nvim_list_bufs()*
     Gets the current list of buffers.

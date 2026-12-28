@@ -527,6 +527,11 @@ typedef struct {
 } Dict(buf_get_region);
 
 typedef struct {
+  OptionalKeys is_set__get_completion_;
+  Boolean filtered;
+} Dict(get_completion);
+
+typedef struct {
   OptionalKeys is_set__buf_get_region_pos_;
   Boolean bounds;
   Boolean eol;

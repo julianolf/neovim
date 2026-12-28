@@ -82,7 +82,7 @@ function M.highlight_matching_pair(win)
   M.remove_matches(win)
 
   -- Avoid that we remove the popup menu.
-  if fn.pumvisible() ~= 0 then
+  if api.nvim_get_complete_info({ 'pum_visible' }).pum_visible then
     return
   end
 

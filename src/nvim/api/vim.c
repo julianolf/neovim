@@ -25,6 +25,8 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/channel.h"
 #include "nvim/channel_defs.h"
+#include "nvim/cmdexpand.h"
+#include "nvim/cmdhist.h"
 #include "nvim/context.h"
 #include "nvim/cursor.h"
 #include "nvim/decoration.h"
@@ -38,6 +40,7 @@
 #include "nvim/ex_cmds.h"
 #include "nvim/ex_docmd.h"
 #include "nvim/ex_eval.h"
+#include "nvim/ex_getln.h"
 #include "nvim/file_search.h"
 #include "nvim/fileio.h"
 #include "nvim/fold.h"
@@ -2455,6 +2458,137 @@ Object nvim__unpack(String str, Arena *arena, Error *err)
   FUNC_API_FAST
 {
   return unpack(str.data, str.size, arena, err);
+}
+
+/// Gets the command-line completion matches for a pattern, like |getcompletion()|.
+///
+/// Example:
+/// ```lua
+/// vim.print(vim.api.nvim_get_completion('fileenc', 'option', {}))
+/// ```
+///
+/// @param pat   Text to complete. For type "cmdline", the whole command line.
+/// @param type  Kind of completion: one of the |:command-complete| names, or "cmdline" to
+///              complete like on the command line.
+/// @param opts  Optional parameters.
+///              - filtered: (boolean, default false) Use 'wildignore' and 'wildoptions'.
+/// @param[out] err Error details, if any
+/// @return The matches.
+ArrayOf(String) nvim_get_completion(String pat, String type, Dict(get_completion) *opts,
+                                    Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  return get_completion(pat.data, type.data, opts->filtered, arena, err);
+}
+
+/// Starts Insert mode completion with the given matches, like |complete()|. Only works in
+/// Insert mode, e.g. from a |:map-cmd| mapping, not from an |:map-expression| mapping (|textlock|).
+///
+/// @param col    Byte column (0-based) of the cursor line where the completed text starts.
+///               Past the cursor means the cursor column.
+/// @param items  Matches: strings, or dicts of |complete-items|.
+/// @param[out] err Error details, if any
+void nvim_complete(Integer col, Array items, Error *err)
+  FUNC_API_SINCE(16)
+{
+  VALIDATE_RANGE(col >= 0 && col < MAXCOL, "col", {
+    return;
+  });
+  TRY_WRAP(err, {
+    complete_items((colnr_T)col, items);
+  });
+}
+
+/// Gets information about Insert mode completion, like |complete_info()|.
+///
+/// @param what  Keys to get. When empty: all but "auto", "completed" and "matches".
+///              - auto: (boolean) Completion was started by 'autocomplete'.
+///              - completed: (dict) The selected item, like an entry of "items". Missing when
+///                nothing is selected.
+///              - items: (dict[]) All items, see |complete-items|. With "matches" as well, each
+///                item has a "match" key telling whether it matches the typed text.
+///              - matches: (dict[]) The items matching the typed text. With "items" as well,
+///                "items" holds all of them instead.
+///              - mode: (string) Completion mode, see |complete_info_mode|.
+///              - preinserted_text: (string) Text inserted by 'completeopt' "preinsert".
+///              - pum_visible: (boolean) The popup menu is visible, see |pumvisible()|.
+///              - selected: (integer) Index (0-based) of the selected item, or -1. Adds
+///                "preview_winid" and "preview_bufnr" when there is an info popup.
+/// @return Dict with the keys asked for.
+DictAs(complete_info) nvim_get_complete_info(ArrayOf(String) what, Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  return get_complete_info(what.size > 0 ? &what : NULL, true, arena);
+}
+
+/// Gets the state of the command line.
+///
+/// @return Dict with these keys:
+///         - cmdwin_type: (string) Type of the |cmdwin| the cursor is in, or empty.
+///         - level: (integer) Nesting level of the command line, 0 when not editing it.
+///         - pos: (integer) Byte position (0-based) of the cursor in "text".
+///         - text: (string) Text of the command line.
+///         - type: (string) Type of the command line, like |getcmdtype()|, or empty when not
+///           editing it.
+///         - wildmenu: (boolean) The completion menu is showing, like |wildmenumode()|.
+DictAs(cmdline_info) nvim_get_cmdline(Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  return get_cmdline_state(arena);
+}
+
+/// Adds an entry to a history, like |histadd()|.
+///
+/// @param type  History: "cmd" or ":", "search" or "/", "expr" or "=", "input" or "@",
+///              "debug" or ">". Empty means the history of the current command line.
+/// @param line  Entry to add. An entry with the same text is moved to the end.
+/// @param[out] err Error details, if any
+void nvim_add_history(String type, String line, Error *err)
+  FUNC_API_SINCE(16)
+{
+  VALIDATE_R(line.size > 0, "line", {
+    return;
+  });
+  VALIDATE_S(history_add(type, line), "history", type.data, {
+    return;
+  });
+}
+
+/// Gets the entries of a history, oldest first. See |cmdline-history|.
+///
+/// @param type  History, see |nvim_add_history()|.
+/// @param[out] err Error details, if any
+/// @return The entries.
+ArrayOf(String) nvim_get_history(String type, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  bool valid;
+  Array rv = history_entries(type, &valid, arena);
+  VALIDATE_S(valid, "history", type.data, {
+    return (Array)ARRAY_DICT_INIT;
+  });
+  return rv;
+}
+
+/// Turns the internal byte form of keys into |key-notation|, like |keytrans()|. The opposite
+/// of |nvim_replace_termcodes()|.
+///
+/// Example:
+/// ```lua
+/// assert(vim.api.nvim_keytrans(vim.keycode('<C-a>')) == '<C-A>')
+/// ```
+///
+/// @param str  Keys.
+/// @return Keys in |key-notation|.
+String nvim_keytrans(String str, Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  char *escaped = vim_strsave_escape_ks(str.data);
+  char *special = str2special_save(escaped, true, true);
+  String rv = arena_string(arena, cstr_as_string(special));
+  xfree(escaped);
+  xfree(special);
+  return rv;
 }
 
 /// Gets the last mouse position, like |getmousepos()|. Positions start at 1.

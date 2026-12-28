@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
@@ -506,6 +508,46 @@ static int del_history_idx(int histype, int idx)
   return true;
 }
 
+/// Adds "line" to the history named "name", see |histadd()|.
+///
+/// @return false when "name" is not a history name or "line" is empty.
+bool history_add(String name, String line)
+{
+  HistoryType histype = get_histtype(name.data, name.size, false);
+  if (histype == HIST_INVALID || line.size == 0) {
+    return false;
+  }
+  init_history();
+  add_to_history(histype, line.data, line.size, false, NUL);
+  return true;
+}
+
+/// Gets the entries of the history named "name", oldest first.
+///
+/// @param[out] valid  false when "name" is not a history name.
+/// @return the entries, allocated in "arena".
+Array history_entries(String name, bool *valid, Arena *arena)
+{
+  HistoryType histype = get_histtype(name.data, name.size, false);
+  *valid = histype != HIST_INVALID;
+  if (!*valid || hislen == 0 || hisidx[histype] < 0) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  histentry_T *hist = history[histype];
+  size_t n = 0;
+  for (int i = 0; i < hislen; i++) {
+    n += hist[i].hisstr != NULL;
+  }
+  Array rv = arena_array(arena, n);
+  for (int k = 1; k <= hislen; k++) {
+    histentry_T *h = &hist[(hisidx[histype] + k) % hislen];
+    if (h->hisstr != NULL) {
+      ADD_C(rv, STRING_OBJ(cbuf_as_string(h->hisstr, h->hisstrlen)));
+    }
+  }
+  return rv;
+}
+
 /// "histadd()" function
 void f_histadd(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
@@ -513,21 +555,13 @@ void f_histadd(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   if (check_secure()) {
     return;
   }
-  const char *str = tv_get_string_chk(&argvars[0]);  // NULL on type error
-  HistoryType histype = str != NULL ? get_histtype(str, strlen(str), false) : HIST_INVALID;
-  if (histype == HIST_INVALID) {
+  const char *name = tv_get_string_chk(&argvars[0]);  // NULL on type error
+  if (name == NULL) {
     return;
   }
-
   char buf[NUMBUFLEN];
-  str = tv_get_string_buf(&argvars[1], buf);
-  if (*str == NUL) {
-    return;
-  }
-
-  init_history();
-  add_to_history(histype, str, strlen(str), false, NUL);
-  rettv->vval.v_number = true;
+  const char *str = tv_get_string_buf(&argvars[1], buf);
+  rettv->vval.v_number = history_add(cstr_as_string(name), cstr_as_string(str));
 }
 
 /// "histdel()" function

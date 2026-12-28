@@ -4006,22 +4006,16 @@ void wildmenu_cleanup(CmdlineInfo *cclp)
   }
 }
 
-/// "getcompletion()" function
-void f_getcompletion(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
+/// Gets the command-line completion matches for "pattern" of kind "type", see |getcompletion()|.
+///
+/// @param filtered  Use 'wildignore' and 'wildoptions'.
+/// @return the matches, allocated in "arena".
+Array get_completion(const char *const pattern, const char *const type, bool filtered, Arena *arena,
+                     Error *err)
 {
   expand_T xpc;
-  bool filtered = false;
   int options = WILD_SILENT | WILD_USE_NL | WILD_ADD_SLASH
                 | WILD_NO_BEEP | WILD_HOME_REPLACE;
-
-  if (tv_check_for_string_arg(argvars, 1) == FAIL) {
-    return;
-  }
-  const char *const type = tv_get_string(&argvars[1]);
-
-  if (argvars[2].v_type != VAR_UNKNOWN) {
-    filtered = (bool)tv_get_bool_chk(&argvars[2], NULL);
-  }
 
   if (p_wic) {
     options |= WILD_ICASE;
@@ -4032,13 +4026,6 @@ void f_getcompletion(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     options |= WILD_KEEP_ALL;
   }
 
-  if (argvars[0].v_type != VAR_STRING) {
-    if (tv_get_string_chk(&argvars[0]) != NULL) {
-      emsg(_(e_invarg));
-    }
-    return;
-  }
-  const char *const pattern = tv_get_string(&argvars[0]);
   const char *pattern_start = pattern;
 
   if (strcmp(type, "cmdline") == 0) {
@@ -4058,14 +4045,14 @@ void f_getcompletion(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   xpc.xp_context = cmdcomplete_str_to_type(type);
   switch (xpc.xp_context) {
   case EXPAND_NOTHING:
-    semsg(_(e_invarg2), type);
-    return;
+    api_set_error(err, kErrorTypeValidation, _(e_invarg2), type);
+    return (Array)ARRAY_DICT_INIT;
 
   case EXPAND_USER_DEFINED:
     // Must be "custom,funcname" pattern
     if (strncmp(type, "custom,", 7) != 0) {
-      semsg(_(e_invarg2), type);
-      return;
+      api_set_error(err, kErrorTypeValidation, _(e_invarg2), type);
+      return (Array)ARRAY_DICT_INIT;
     }
 
     xpc.xp_arg = (char *)(type + 7);
@@ -4074,8 +4061,8 @@ void f_getcompletion(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   case EXPAND_USER_LIST:
     // Must be "customlist,funcname" pattern
     if (strncmp(type, "customlist,", 11) != 0) {
-      semsg(_(e_invarg2), type);
-      return;
+      api_set_error(err, kErrorTypeValidation, _(e_invarg2), type);
+      return (Array)ARRAY_DICT_INIT;
     }
 
     xpc.xp_arg = (char *)(type + 11);
@@ -4130,13 +4117,42 @@ theend:
   }
 
   ExpandOne(&xpc, pat, NULL, options, WILD_ALL_KEEP);
-  tv_list_alloc_ret(rettv, xpc.xp_numfiles);
-
+  Array rv = arena_array(arena, (size_t)MAX(xpc.xp_numfiles, 0));
   for (int i = 0; i < xpc.xp_numfiles; i++) {
-    tv_list_append_string(rettv->vval.v_list, xpc.xp_files[i], -1);
+    ADD_C(rv, CSTR_TO_ARENA_OBJ(arena, xpc.xp_files[i]));
   }
   xfree(pat);
   ExpandCleanup(&xpc);
+  return rv;
+}
+
+/// "getcompletion()" function
+void f_getcompletion(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
+{
+  if (tv_check_for_string_arg(argvars, 1) == FAIL) {
+    return;
+  }
+  const char *const type = tv_get_string(&argvars[1]);
+  bool filtered = false;
+  if (argvars[2].v_type != VAR_UNKNOWN) {
+    filtered = (bool)tv_get_bool_chk(&argvars[2], NULL);
+  }
+  if (argvars[0].v_type != VAR_STRING) {
+    if (tv_get_string_chk(&argvars[0]) != NULL) {
+      emsg(_(e_invarg));
+    }
+    return;
+  }
+  Arena arena = ARENA_EMPTY;
+  Error err = ERROR_INIT;
+  Array rv = get_completion(tv_get_string(&argvars[0]), type, filtered, &arena, &err);
+  if (ERROR_SET(&err)) {
+    emsg(err.msg);
+  } else {
+    object_to_vim(ARRAY_OBJ(rv), rettv, NULL);
+  }
+  api_clear_error(&err);
+  arena_mem_free(arena_finish(&arena));
 }
 
 /// "getcompletiontype()" function

@@ -532,7 +532,7 @@ describe('vim.lsp.completion: item conversion', function()
   it('prefers wordlike components for snippets', function()
     -- There are two goals here:
     --
-    -- 1. The `word` should match what the user started typing, so that vim.fn.complete() doesn't
+    -- 1. The `word` should match what the user started typing, so that nvim_complete() doesn't
     --    filter it away, preventing snippet expansion
     --
     -- For example, if they type `items@ins`, luals returns `table.insert(items, $0)` as
@@ -941,7 +941,7 @@ describe('vim.lsp.completion: protocol', function()
     exec_lua(function()
       _G.capture = {}
       --- @diagnostic disable-next-line:duplicate-set-field
-      vim.fn.complete = function(col, matches)
+      vim.api.nvim_complete = function(col, matches)
         _G.capture.col = col
         _G.capture.matches = matches
       end
@@ -1430,7 +1430,7 @@ describe('vim.lsp.completion: integration', function()
     clear()
     exec_lua(create_server_definition)
     exec_lua(function()
-      vim.fn.complete = vim.schedule_wrap(vim.fn.complete)
+      vim.api.nvim_complete = vim.schedule_wrap(vim.api.nvim_complete)
     end)
   end)
 

@@ -789,8 +789,8 @@ end
 --- Updates the completion preview popup: configures conceal level, applies Treesitter or
 --- fallback syntax, and resizes height to fit content
 ---
---- @param winid integer
---- @param bufnr integer
+--- @param winid integer?
+--- @param bufnr integer?
 --- @param kind? string
 local function update_popup_window(winid, bufnr, kind)
   if winid and api.nvim_win_is_valid(winid) and bufnr and api.nvim_buf_is_valid(bufnr) then
@@ -866,12 +866,12 @@ end
 ---
 --- @return boolean, table Validity of the request and the completion info
 function CompletionResolver:is_valid()
-  local cmp_info = vim.fn.complete_info({ 'selected', 'completed' })
+  local cmp_info = api.nvim_get_complete_info({ 'selected', 'completed', 'pum_visible' })
   return self.bufnr ~= nil
     and api.nvim_buf_is_valid(self.bufnr)
     and api.nvim_get_current_buf() == self.bufnr
     and vim.startswith(api.nvim_get_mode().mode, 'i')
-    and vim.fn.pumvisible() ~= 0
+    and cmp_info.pum_visible == true
     and (vim.tbl_get(cmp_info, 'completed', 'word') or '') == self.word,
     cmp_info
 end
@@ -951,7 +951,7 @@ local function on_completechanged(group, bufnr)
       return
     end
     if (completed_item.info or '') ~= '' then
-      local data = vim.fn.complete_info({ 'selected' })
+      local data = api.nvim_get_complete_info({ 'selected' })
       update_popup_window(data.preview_winid, data.preview_bufnr, user_data.info_kind)
     end
 
@@ -1095,7 +1095,7 @@ local function trigger(bufnr, clients, ctx)
   reset_timer()
   Context:cancel_pending()
 
-  if vim.fn.pumvisible() ~= 0 and not Context.isIncomplete then
+  if api.nvim_get_complete_info({ 'pum_visible' }).pum_visible and not Context.isIncomplete then
     return
   end
 
@@ -1172,7 +1172,7 @@ local function trigger(bufnr, clients, ctx)
     end
 
     --- @type table[]
-    local prev_matches = vim.fn.complete_info({ 'items', 'matches' })['items']
+    local prev_matches = api.nvim_get_complete_info({ 'items', 'matches' }).items or {}
 
     --- @param prev_match table
     prev_matches = vim.tbl_filter(function(prev_match)
@@ -1189,15 +1189,15 @@ local function trigger(bufnr, clients, ctx)
       table.sort(matches, user_cmp)
     end
 
-    local start_col = (server_start_boundary or word_boundary) + 1
-    Context.cursor = { cursor_row, start_col }
+    local start_col = server_start_boundary or word_boundary
+    Context.cursor = { cursor_row, start_col + 1 }
     if #matches > 0 and has_completeopt('popup') then
       local group = get_augroup(bufnr)
       if #api.nvim_get_autocmds({ buf = bufnr, event = 'CompleteChanged', group = group }) == 0 then
         on_completechanged(group, bufnr)
       end
     end
-    vim.fn.complete(start_col, matches)
+    api.nvim_complete(start_col, matches)
   end)
 
   table.insert(Context.pending_requests, cancel_request)
@@ -1229,7 +1229,7 @@ local function on_insert_char_pre(handle, char)
     return
   end
 
-  if vim.fn.pumvisible() ~= 0 then
+  if api.nvim_get_complete_info({ 'pum_visible' }).pum_visible then
     return
   end
 

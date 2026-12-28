@@ -218,6 +218,13 @@ function vim.api.nvim__unpack(str) end
 --- @return boolean
 function vim.api.nvim__win_is_bottom(win) end
 
+--- Adds an entry to a history, like `histadd()`.
+---
+--- @param type string History: "cmd" or ":", "search" or "/", "expr" or "=", "input" or "@",
+--- "debug" or ">". Empty means the history of the current command line.
+--- @param line string Entry to add. An entry with the same text is moved to the end.
+function vim.api.nvim_add_history(type, line) end
+
 --- @deprecated
 --- @param buffer integer
 --- @param ns_id integer
@@ -1038,6 +1045,14 @@ function vim.api.nvim_command(cmd) end
 --- @return string
 function vim.api.nvim_command_output(command) end
 
+--- Starts Insert mode completion with the given matches, like `complete()`. Only works in
+--- Insert mode, e.g. from a `:map-cmd` mapping, not from an `:map-expression` mapping (`textlock`).
+---
+--- @param col integer Byte column (0-based) of the cursor line where the completed text starts.
+--- Past the cursor means the cursor column.
+--- @param items any[] Matches: strings, or dicts of `complete-items`.
+function vim.api.nvim_complete(col, items) end
+
 --- Create or get an autocommand group `autocmd-groups`.
 ---
 --- To get an existing group id, do:
@@ -1470,6 +1485,18 @@ function vim.api.nvim_get_autocmds(opts) end
 --- - "trust"    (optional) Trust the peer: allow its incoming |RPC| |API| calls. |nvim_chan_set()|
 function vim.api.nvim_get_chan_info(chan) end
 
+--- Gets the state of the command line.
+---
+--- @return vim.api.keyset.cmdline_info # Dict with these keys:
+--- - cmdwin_type: (string) Type of the |cmdwin| the cursor is in, or empty.
+--- - level: (integer) Nesting level of the command line, 0 when not editing it.
+--- - pos: (integer) Byte position (0-based) of the cursor in "text".
+--- - text: (string) Text of the command line.
+--- - type: (string) Type of the command line, like |getcmdtype()|, or empty when not
+---   editing it.
+--- - wildmenu: (boolean) The completion menu is showing, like |wildmenumode()|.
+function vim.api.nvim_get_cmdline() end
+
 --- Returns the 24-bit RGB value of a `nvim_get_color_map()` color name or
 --- "#rrggbb" hexadecimal string.
 ---
@@ -1502,6 +1529,39 @@ function vim.api.nvim_get_color_map() end
 --- {"builtin":false}
 --- @return table<string,vim.api.keyset.command_info> # Map of maps describing commands.
 function vim.api.nvim_get_commands(opts) end
+
+--- Gets information about Insert mode completion, like `complete_info()`.
+---
+--- @param what string[] Keys to get. When empty: all but "auto", "completed" and "matches".
+--- - auto: (boolean) Completion was started by 'autocomplete'.
+--- - completed: (dict) The selected item, like an entry of "items". Missing when
+---   nothing is selected.
+--- - items: (dict[]) All items, see `complete-items`. With "matches" as well, each
+---   item has a "match" key telling whether it matches the typed text.
+--- - matches: (dict[]) The items matching the typed text. With "items" as well,
+---   "items" holds all of them instead.
+--- - mode: (string) Completion mode, see `complete_info_mode`.
+--- - preinserted_text: (string) Text inserted by 'completeopt' "preinsert".
+--- - pum_visible: (boolean) The popup menu is visible, see `pumvisible()`.
+--- - selected: (integer) Index (0-based) of the selected item, or -1. Adds
+---   "preview_winid" and "preview_bufnr" when there is an info popup.
+--- @return vim.api.keyset.complete_info # Dict with the keys asked for.
+function vim.api.nvim_get_complete_info(what) end
+
+--- Gets the command-line completion matches for a pattern, like `getcompletion()`.
+---
+--- Example:
+--- ```lua
+--- vim.print(vim.api.nvim_get_completion('fileenc', 'option', {}))
+--- ```
+---
+--- @param pat string Text to complete. For type "cmdline", the whole command line.
+--- @param type string Kind of completion: one of the `:command-complete` names, or "cmdline" to
+--- complete like on the command line.
+--- @param opts vim.api.keyset.get_completion? Optional parameters.
+--- - filtered: (boolean, default false) Use 'wildignore' and 'wildoptions'.
+--- @return string[] # The matches.
+function vim.api.nvim_get_completion(pat, type, opts) end
 
 --- Gets a map (msgpack encoding) of the current editor state:
 ---
@@ -1559,6 +1619,12 @@ function vim.api.nvim_get_cursor_text(kind) end
 --- @param name string Variable name
 --- @return any # The value, or nil if the variable is not set.
 function vim.api.nvim_get_env(name) end
+
+--- Gets the entries of a history, oldest first. See `cmdline-history`.
+---
+--- @param type string History, see `nvim_add_history()`.
+--- @return string[] # The entries.
+function vim.api.nvim_get_history(type) end
 
 --- Gets all or specific highlight groups in a namespace.
 ---
@@ -1858,6 +1924,18 @@ function vim.api.nvim_input(keys) end
 --- @param row integer Mouse row-position (zero-based, like redraw events)
 --- @param col integer Mouse column-position (zero-based, like redraw events)
 function vim.api.nvim_input_mouse(button, action, modifier, grid, row, col) end
+
+--- Turns the internal byte form of keys into `key-notation`, like `keytrans()`. The opposite
+--- of `nvim_replace_termcodes()`.
+---
+--- Example:
+--- ```lua
+--- assert(vim.api.nvim_keytrans(vim.keycode('<C-a>')) == '<C-A>')
+--- ```
+---
+--- @param str string Keys.
+--- @return string # Keys in |key-notation|.
+function vim.api.nvim_keytrans(str) end
 
 --- Gets the current list of buffers.
 ---

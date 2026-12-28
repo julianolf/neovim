@@ -1501,7 +1501,7 @@ vim.keycode({keys}, {info})                                    *vim.keycode()*
         assert(chords[1].key == 'w' and chords[1].mod[1] == 'C')
 
         -- keytrans() is the inverse: internal encoding => key-notation.
-        assert(vim.fn.keytrans(vim.keycode('<C-a>')) == '<C-A>')
+        assert(vim.api.nvim_keytrans(vim.keycode('<C-a>')) == '<C-A>')
 <
 
     Parameters: ~
@@ -1750,7 +1750,7 @@ vim.on_key({fn}, {ns_id}, {opts})                               *vim.on_key()*
     <Cmd> payload).
 
     To parse |key-chord|s, see |vim.keycode()|. Example: >lua
-        local keychords = vim.keycode(vim.fn.keytrans(key), true)
+        local keychords = vim.keycode(vim.api.nvim_keytrans(key), true)
 <
 
     Note: ~
@@ -3968,7 +3968,7 @@ vim.keymap.set({modes}, {lhs}, {rhs}, {opts})               *vim.keymap.set()*
         vim.keymap.set({'n', 'v'}, '<leader>x', vim.lsp.buf.references, { buf = 0 })
         -- Map <Tab> to an expression (|:map-<expr>|):
         vim.keymap.set('i', '<Tab>', function()
-          return vim.fn.pumvisible() == 1 and '<C-n>' or '<Tab>'
+          return vim.api.nvim_get_complete_info({ 'pum_visible' }).pum_visible and '<C-n>' or '<Tab>'
         end, { expr = true })
         -- Map "[%%" to a <Plug> mapping:
         vim.keymap.set('n', '[%%', '<Plug>(MatchitNormalMultiBackward)')
