@@ -2036,21 +2036,23 @@ static bool mouse_resolve(win_T *wp, int row, int col, linenr_T *lnump, colnr_T 
 /// "getmousepos()" function
 void f_getmousepos(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
+  Arena arena = ARENA_EMPTY;
+  object_to_vim(DICT_OBJ(get_mousepos(&arena)), rettv, NULL);
+  arena_mem_free(arena_finish(&arena));
+}
+
+/// The last mouse position, as nvim_get_mousepos() returns it.
+Dict get_mousepos(Arena *arena)
+{
   int row = mouse_row;
   int col = mouse_col;
   int grid = mouse_grid;
-  varnumber_T winid = 0;
-  varnumber_T winrow = 0;
-  varnumber_T wincol = 0;
+  Integer winid = 0;
+  Integer winrow = 0;
+  Integer wincol = 0;
   linenr_T lnum = 0;
-  varnumber_T column = 0;
+  Integer column = 0;
   colnr_T coladd = 0;
-
-  tv_dict_alloc_ret(rettv);
-  dict_T *d = rettv->vval.v_dict;
-
-  tv_dict_add_nr(d, S_LEN("screenrow"), (varnumber_T)mouse_row + 1);
-  tv_dict_add_nr(d, S_LEN("screencol"), (varnumber_T)mouse_col + 1);
 
   win_T *wp = mouse_find_win_inner(&grid, &row, &col);
   if (wp != NULL) {
@@ -2068,10 +2070,14 @@ void f_getmousepos(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       }
     }
   }
-  tv_dict_add_nr(d, S_LEN("winid"), winid);
-  tv_dict_add_nr(d, S_LEN("winrow"), winrow);
-  tv_dict_add_nr(d, S_LEN("wincol"), wincol);
-  tv_dict_add_nr(d, S_LEN("line"), (varnumber_T)lnum);
-  tv_dict_add_nr(d, S_LEN("column"), column);
-  tv_dict_add_nr(d, S_LEN("coladd"), coladd);
+  Dict rv = arena_dict(arena, 8);
+  PUT_C(rv, "coladd", INTEGER_OBJ(coladd));
+  PUT_C(rv, "column", INTEGER_OBJ(column));
+  PUT_C(rv, "line", INTEGER_OBJ(lnum));
+  PUT_C(rv, "screencol", INTEGER_OBJ(mouse_col + 1));
+  PUT_C(rv, "screenrow", INTEGER_OBJ(mouse_row + 1));
+  PUT_C(rv, "wincol", INTEGER_OBJ(wincol));
+  PUT_C(rv, "winid", INTEGER_OBJ(winid));
+  PUT_C(rv, "winrow", INTEGER_OBJ(winrow));
+  return rv;
 }

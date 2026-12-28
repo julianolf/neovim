@@ -252,6 +252,22 @@ error('Cannot require a meta file')
 --- @field name string
 --- @field row integer
 
+--- @class vim.api.keyset.mousepos
+--- @field coladd integer
+--- @field column integer
+--- @field line integer
+--- @field screencol integer
+--- @field screenrow integer
+--- @field wincol integer
+--- @field winid integer
+--- @field winrow integer
+
+--- @class vim.api.keyset.screenpos
+--- @field col integer
+--- @field curscol integer
+--- @field endcol integer
+--- @field row integer
+
 --- @class vim.api.keyset.visual_info
 --- @field last_mode string
 --- @field mode string
@@ -261,6 +277,8 @@ error('Cannot require a meta file')
 --- @field alt_buf integer
 --- @field bufnr integer
 --- @field botline integer
+--- @field cursor_wincol integer
+--- @field cursor_winrow integer
 --- @field height integer
 --- @field leftcol integer
 --- @field loclist boolean

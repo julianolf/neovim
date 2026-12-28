@@ -43,7 +43,7 @@ local function coords()
     for _, m in ipairs(marks) do
       -- Marks can be stale by the time the (scheduled) refresh runs.
       if m[2] < last then
-        local pos = vim.fn.screenpos(win, m[2] + 1, m[3] + 1)
+        local pos = vim.api.nvim_win_get_screenpos(win, m[2] + 1, m[3])
         if pos.row > 0 and pos.col > 0 then
           r[#r + 1] = ('2:%d:%d'):format(pos.row, pos.col)
         end

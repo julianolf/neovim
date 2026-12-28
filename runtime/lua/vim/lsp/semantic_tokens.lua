@@ -627,13 +627,13 @@ local function check_fold(lnum, foldend)
     return true, foldend
   end
 
-  local folded = vim.fn.foldclosed(lnum)
+  local fold = api.nvim_win_get_closed_fold(0, lnum)
 
-  if folded == -1 then
+  if not fold[1] then
     return false, nil
   end
 
-  return folded ~= lnum, vim.fn.foldclosedend(lnum)
+  return fold[1] ~= lnum, fold[2]
 end
 
 --- on_win handler for the decoration provider (see |nvim_set_decoration_provider|)

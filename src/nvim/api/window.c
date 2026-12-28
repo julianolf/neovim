@@ -18,9 +18,11 @@
 #include "nvim/errors.h"
 #include "nvim/eval/window.h"
 #include "nvim/ex_docmd.h"
+#include "nvim/fold.h"
 #include "nvim/gettext_defs.h"
 #include "nvim/globals.h"
 #include "nvim/lua/executor.h"
+#include "nvim/memline.h"
 #include "nvim/memory_defs.h"
 #include "nvim/message.h"
 #include "nvim/move.h"
@@ -623,6 +625,10 @@ void nvim_win_resize(Window win, Integer width, Integer height, Dict(win_resize)
 ///         - alt_buf: Alternate buffer (|alternate-file|), or 0 if there is none.
 ///         - bufnr: Buffer shown in the window.
 ///         - botline: Last complete displayed buffer line.
+///         - cursor_wincol: Screen column of the cursor in the window, starting at 1, like
+///           |wincol()|.
+///         - cursor_winrow: Screen line of the cursor in the window, starting at 1, like
+///           |winline()|.
 ///         - height: Height (excluding winbar and statusline).
 ///         - leftcol: First column displayed; only used when 'wrap' is off.
 ///         - loclist: true if showing a location list.
@@ -650,16 +656,19 @@ DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
   // Like line("w0") and line("w$"): the "w_valid" flags are not reset when moving the cursor.
   update_topline(wp);
   validate_botline_win(wp);
+  validate_cursor(wp);
   int tabnr = 0;
   int winnr = 0;
   win_get_tabwin(wp->handle, &tabnr, &winnr);
 
-  Dict rv = arena_dict(arena, 18);
+  Dict rv = arena_dict(arena, 20);
   buf_T *alt = buflist_findnr(wp->w_alt_fnum);
   PUT_C(rv, "alt_buf", INTEGER_OBJ(alt != NULL ? alt->handle : 0));
   PUT_C(rv, "bufnr", INTEGER_OBJ(wp->w_buffer->handle));
   // In silent Ex mode topline and botline are zero.
   PUT_C(rv, "botline", INTEGER_OBJ(wp->w_botline > 0 ? wp->w_botline - 1 : 0));
+  PUT_C(rv, "cursor_wincol", INTEGER_OBJ(wp->w_wcol + 1));
+  PUT_C(rv, "cursor_winrow", INTEGER_OBJ(wp->w_wrow + 1));
   PUT_C(rv, "height", INTEGER_OBJ(wp->w_view_height));
   PUT_C(rv, "leftcol", INTEGER_OBJ(wp->w_leftcol));
   PUT_C(rv, "loclist", BOOLEAN_OBJ(bt_quickfix(wp->w_buffer) && wp->w_llist_ref != NULL));
@@ -675,6 +684,127 @@ DictAs(win_info) nvim_win_get_info(Window win, Arena *arena, Error *err)
   PUT_C(rv, "wincol", INTEGER_OBJ(wp->w_wincol + 1));
   PUT_C(rv, "winnr", INTEGER_OBJ(winnr));
   PUT_C(rv, "winrow", INTEGER_OBJ(wp->w_winrow + 1));
+  return rv;
+}
+
+/// Gets the screen position of a character in a window, like |screenpos()|. Takes folds,
+/// concealed text and wrapping into account.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param row  Line, 1-based.
+/// @param col  Byte column, 0-based.
+/// @param[out] err Error details, if any
+/// @return Dict with these keys, 1-based screen positions, all 0 when the character is not
+///         shown (a closed fold shows its first character at the fold's line):
+///         - col: First screen column of the character.
+///         - curscol: Screen column where the cursor would be on the character.
+///         - endcol: Last screen column of the character.
+///         - row: Screen line.
+DictAs(screenpos) nvim_win_get_screenpos(Window win, Integer row, Integer col, Arena *arena,
+                                         Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  VALIDATE_RANGE(row >= 1 && row <= wp->w_buffer->b_ml.ml_line_count, "row", {
+    return (Dict)ARRAY_DICT_INIT;
+  });
+  VALIDATE_RANGE(col >= 0 && col <= MAXCOL, "col", {
+    return (Dict)ARRAY_DICT_INIT;
+  });
+  return screenpos_dict(wp, (pos_T){ .lnum = (linenr_T)row, .col = (colnr_T)col }, arena);
+}
+
+/// Gets the screen columns that a character takes in a window, like |virtcol()|: tabs, wide
+/// characters, 'list' and inline virtual text count.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param row  Line, 1-based.
+/// @param col  Byte column, 0-based. Past the end of the line means the end of the line.
+/// @param[out] err Error details, if any
+/// @return `[start, end]`: the first and last screen column of the character, 0-based, counted
+///         from the start of the line.
+/// @see |nvim_win_get_byte_col()|
+ArrayOf(Integer, 2) nvim_win_get_virtcol(Window win, Integer row, Integer col, Arena *arena,
+                                         Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  buf_T *buf = wp->w_buffer;
+  VALIDATE_RANGE(row >= 1 && row <= buf->b_ml.ml_line_count, "row", {
+    return (Array)ARRAY_DICT_INIT;
+  });
+  VALIDATE_RANGE(col >= 0, "col", {
+    return (Array)ARRAY_DICT_INIT;
+  });
+  const colnr_T len = ml_get_buf_len(buf, (linenr_T)row);
+  pos_T pos = { .lnum = (linenr_T)row, .col = col > len ? len : (colnr_T)col };
+  colnr_T start = 0;
+  colnr_T end = 0;
+  getvvcol(wp, &pos, &start, NULL, &end, 0);
+
+  Array rv = arena_array(arena, 2);
+  ADD_C(rv, INTEGER_OBJ(start));
+  ADD_C(rv, INTEGER_OBJ(end));
+  return rv;
+}
+
+/// Gets the byte column of the character at a screen column in a window, like
+/// |virtcol2col()|.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param row  Line, 1-based.
+/// @param virtcol  Screen column, 0-based, counted from the start of the line. Past the end of
+///                 the line means its last character.
+/// @param[out] err Error details, if any
+/// @return Byte column of the character's first byte, 0-based, or -1 for an empty line.
+/// @see |nvim_win_get_virtcol()|
+Integer nvim_win_get_byte_col(Window win, Integer row, Integer virtcol, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return -1;
+  }
+  VALIDATE_RANGE(row >= 1 && row <= wp->w_buffer->b_ml.ml_line_count, "row", {
+    return -1;
+  });
+  VALIDATE_RANGE(virtcol >= 0 && virtcol < MAXCOL, "virtcol", {
+    return -1;
+  });
+  return virtcol2col(wp, (linenr_T)row, (int)virtcol + 1) - 1;
+}
+
+/// Gets the closed fold that a line is in, like |foldclosed()| and |foldclosedend()|.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param row  Line, 1-based.
+/// @param[out] err Error details, if any
+/// @return `[first, last]` lines of the closed fold, or an empty array when the line is not in
+///         a closed fold.
+ArrayOf(Integer) nvim_win_get_closed_fold(Window win, Integer row, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  VALIDATE_RANGE(row >= 1 && row <= wp->w_buffer->b_ml.ml_line_count, "row", {
+    return (Array)ARRAY_DICT_INIT;
+  });
+  linenr_T first;
+  linenr_T last;
+  if (!hasFoldingWin(wp, (linenr_T)row, &first, &last, false, NULL)) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  Array rv = arena_array(arena, 2);
+  ADD_C(rv, INTEGER_OBJ(first));
+  ADD_C(rv, INTEGER_OBJ(last));
   return rv;
 }
 

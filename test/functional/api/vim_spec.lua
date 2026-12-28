@@ -918,6 +918,27 @@ describe('API', function()
     end)
   end)
 
+  describe('nvim_get_mousepos', function()
+    it('gets the last mouse position', function()
+      Screen.new(20, 5)
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'abcdef', 'ghi' })
+      api.nvim_input_mouse('left', 'press', '', 0, 1, 2)
+      api.nvim_input_mouse('left', 'release', '', 0, 1, 2)
+      local pos = api.nvim_get_mousepos()
+      eq({
+        coladd = 0,
+        column = 3,
+        line = 2,
+        screencol = 3,
+        screenrow = 2,
+        wincol = 3,
+        winid = api.nvim_get_current_win(),
+        winrow = 2,
+      }, pos)
+      eq(fn.getmousepos(), pos)
+    end)
+  end)
+
   describe('nvim_get_marks', function()
     it('gets the global marks that are set', function()
       api.nvim_buf_set_name(0, 'Xmarks')

@@ -1177,6 +1177,29 @@ nvim_get_mode()                                              *nvim_get_mode()*
     See also: ~
       • |state()|
 
+nvim_get_mousepos()                                      *nvim_get_mousepos()*
+    Gets the last mouse position, like |getmousepos()|. Positions start at 1.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Return: ~
+        (`vim.api.keyset.mousepos`) Dict with these keys:
+        • coladd: Screen columns past `column` when the mouse is after the end
+          of the line, or inside a multi-cell character.
+        • column: Byte column (1-based) of the text under the mouse, or 0 when
+          it is not over text. Past the end of the line, one more than the
+          line length.
+        • line: Buffer line under the mouse, or 0 when it is not over a buffer
+          line.
+        • screencol: Screen column.
+        • screenrow: Screen line.
+        • wincol: Column in the window, or 0 when the mouse is not over a
+          window.
+        • winid: |window-ID| of the window under the mouse, or 0 if none.
+        • winrow: Line in the window, or 0 when the mouse is not over a
+          window.
+
 nvim_get_proc({pid})                                         *nvim_get_proc()*
     Gets info describing process `pid`.
 
@@ -4542,6 +4565,42 @@ nvim_win_get_buf({win})                                   *nvim_win_get_buf()*
     Return: ~
         (`integer`) Buffer id
 
+nvim_win_get_byte_col({win}, {row}, {virtcol})       *nvim_win_get_byte_col()*
+    Gets the byte column of the character at a screen column in a window, like
+    |virtcol2col()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}      (`integer`) |window-ID|, or 0 for current window
+      • {row}      (`integer`) Line, 1-based.
+      • {virtcol}  (`integer`) Screen column, 0-based, counted from the start
+                   of the line. Past the end of the line means its last
+                   character.
+
+    Return: ~
+        (`integer`) Byte column of the character's first byte, 0-based, or -1
+        for an empty line.
+
+    See also: ~
+      • |nvim_win_get_virtcol()|
+
+nvim_win_get_closed_fold({win}, {row})            *nvim_win_get_closed_fold()*
+    Gets the closed fold that a line is in, like |foldclosed()| and
+    |foldclosedend()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+      • {row}  (`integer`) Line, 1-based.
+
+    Return: ~
+        (`integer[]`) `[first, last]` lines of the closed fold, or an empty
+        array when the line is not in a closed fold.
+
 nvim_win_get_cursor({win})                             *nvim_win_get_cursor()*
     Gets the (1,0)-indexed, buffer-relative cursor position for a given window
     (different windows showing the same buffer have independent cursor
@@ -4585,6 +4644,10 @@ nvim_win_get_info({win})                                 *nvim_win_get_info()*
         • alt_buf: Alternate buffer (|alternate-file|), or 0 if there is none.
         • bufnr: Buffer shown in the window.
         • botline: Last complete displayed buffer line.
+        • cursor_wincol: Screen column of the cursor in the window, starting
+          at 1, like |wincol()|.
+        • cursor_winrow: Screen line of the cursor in the window, starting at
+          1, like |winline()|.
         • height: Height (excluding winbar and statusline).
         • leftcol: First column displayed; only used when 'wrap' is off.
         • loclist: true if showing a location list.
@@ -4628,6 +4691,27 @@ nvim_win_get_position({win})                         *nvim_win_get_position()*
 
     Return: ~
         (`[integer, integer]`) (row, col) tuple with the window position
+
+nvim_win_get_screenpos({win}, {row}, {col})         *nvim_win_get_screenpos()*
+    Gets the screen position of a character in a window, like |screenpos()|.
+    Takes folds, concealed text and wrapping into account.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+      • {row}  (`integer`) Line, 1-based.
+      • {col}  (`integer`) Byte column, 0-based.
+
+    Return: ~
+        (`vim.api.keyset.screenpos`) Dict with these keys, 1-based screen
+        positions, all 0 when the character is not shown (a closed fold shows
+        its first character at the fold's line):
+        • col: First screen column of the character.
+        • curscol: Screen column where the cursor would be on the character.
+        • endcol: Last screen column of the character.
+        • row: Screen line.
 
 nvim_win_get_tabpage({win})                           *nvim_win_get_tabpage()*
     Gets the window tabpage
@@ -4680,6 +4764,26 @@ nvim_win_get_view({win})                                 *nvim_win_get_view()*
         • skipcol: Columns skipped at the start of the first displayed line.
         • topfill: Filler lines, for diff mode.
         • topline: First line in the window.
+
+nvim_win_get_virtcol({win}, {row}, {col})             *nvim_win_get_virtcol()*
+    Gets the screen columns that a character takes in a window, like
+    |virtcol()|: tabs, wide characters, 'list' and inline virtual text count.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+      • {row}  (`integer`) Line, 1-based.
+      • {col}  (`integer`) Byte column, 0-based. Past the end of the line
+               means the end of the line.
+
+    Return: ~
+        (`[integer, integer]`) `[start, end]`: the first and last screen
+        column of the character, 0-based, counted from the start of the line.
+
+    See also: ~
+      • |nvim_win_get_byte_col()|
 
 nvim_win_get_width({win})                               *nvim_win_get_width()*
     Gets the window width

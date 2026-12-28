@@ -111,6 +111,25 @@ function M.msg:start_timer(buf, id)
   end, mopt.timeout)
 end
 
+--- 1-based byte column (0 for an empty line) of the character at 1-based screen column {vcol},
+--- or -1 if {vcol} is negative.
+--- @param win integer
+--- @param row integer
+--- @param vcol integer
+--- @return integer
+local function byte_col(win, row, vcol)
+  return vcol < 0 and -1 or api.nvim_win_get_byte_col(win, row, math.max(vcol - 1, 0)) + 1
+end
+
+--- Last screen column of the character at 1-based byte column {col}.
+--- @param win integer
+--- @param row integer
+--- @param col integer
+--- @return integer
+local function end_screencol(win, row, col)
+  return api.nvim_win_get_screenpos(win, row, math.max(col - 1, 0)).endcol
+end
+
 --- Place or delete a virtual text mark in the cmdline or message window.
 ---
 ---@param type 'last'|'cmd'|'msg'|'top'|'bot'
@@ -146,8 +165,8 @@ local function set_virttext(type, tgt)
       end_row = erow or nil,
     })
     local row = texth.end_row
-    local col = fn.virtcol2col(win, row + 1, texth.end_vcol)
-    local scol = fn.screenpos(win, row + 1, col).endcol ---@type integer
+    local col = byte_col(win, row + 1, texth.end_vcol)
+    local scol = end_screencol(win, row + 1, col)
 
     if type ~= 'last' then
       -- Calculate at which column to place the virt_text such that it is at the end
@@ -166,7 +185,7 @@ local function set_virttext(type, tgt)
 
       local mwidth = tgt == 'msg' and M.msg.width or tgt == 'dialog' and o.columns or M.cmd.last_col
       if scol - offset + width > mwidth then
-        col = fn.virtcol2col(win, row + 1, texth.end_vcol - (scol - offset + width - mwidth))
+        col = byte_col(win, row + 1, texth.end_vcol - (scol - offset + width - mwidth))
       end
 
       -- Give virt_text without its own highlight the same highlight as the message tail.
@@ -208,8 +227,8 @@ local function set_virttext(type, tgt)
 
           -- Crop text on last screen row and find byte offset to place mark at.
           local vcol = texth.end_vcol - (scol - M.cmd.last_col)
-          col = vcol <= 0 and 0 or fn.virtcol2col(win, row + 1, vcol + 1) - 1
-          scol = fn.screenpos(win, row + 1, col).endcol
+          col = vcol <= 0 and 0 or byte_col(win, row + 1, vcol + 1) - 1
+          scol = end_screencol(win, row + 1, col)
           M.cmd.prev_msg = mode > 0 and '' or M.cmd.prev_msg
           M.virt.cmd = mode > 0 and { {}, {} } or M.virt.cmd
           api.nvim_buf_set_text(ui.bufs.cmd, row, col, row, -1, { mode > 0 and ' ' or '' })
@@ -657,7 +676,7 @@ local function cmd_on_key(key, typed)
   -- pager is dismissed instead; "g<" passes through to reopen and enter it.
   local can_enter = not insert_mode() and not pager_shown()
   local enter = can_enter and (typed == mopt.pager or typed_g and (typed == '<lt>' or key == '<'))
-    or (typed:find('LeftMouse') and fn.getmousepos().winid == ui.wins.cmd)
+    or (typed:find('LeftMouse') and api.nvim_get_mousepos().winid == ui.wins.cmd)
   if enter then
     M.expand_msg('cmd', 'pager', true)
   elseif not in_pager then

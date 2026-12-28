@@ -815,10 +815,11 @@ function M.make_floating_popup_options(width, height, opts)
   validate('opts.offset_x', opts.offset_x, 'number', true)
   validate('opts.offset_y', opts.offset_y, 'number', true)
 
-  local lines_above = vim.fn.winline() - 1
+  local info = api.nvim_win_get_info(0)
+  local lines_above = info.cursor_winrow - 1
   local lines_below = api.nvim_win_get_height(0) - lines_above
   if opts.relative == 'mouse' then
-    lines_above = vim.fn.getmousepos().line - 1
+    lines_above = api.nvim_get_mousepos().line - 1
     lines_below = api.nvim_win_get_height(0) - lines_above
   elseif opts.relative == 'editor' then
     -- No cursor to anchor against; treat the whole editor as space below.
@@ -849,9 +850,9 @@ function M.make_floating_popup_options(width, height, opts)
     row = 0
   end
 
-  local wincol = vim.fn.wincol()
+  local wincol = info.cursor_wincol
   if opts.relative == 'mouse' then
-    wincol = vim.fn.getmousepos().column
+    wincol = api.nvim_get_mousepos().column
   elseif opts.relative == 'editor' then
     wincol = 0
   end

@@ -633,11 +633,12 @@ local function styletable_folds(state)
   local styletable = state.style
   local has_folded = false
   for row = state.start, state.end_ do
-    if vim.fn.foldclosed(row) > 0 then
+    local fold = vim.api.nvim_win_get_closed_fold(0, row)
+    if fold[1] then
       has_folded = true
       styletable[row].hide = true
     end
-    if vim.fn.foldclosed(row) == row then
+    if fold[1] == row then
       local hlid = register_hl(state, 'Folded')
       ---TODO(altermo): Is there a way to get highlighted foldtext?
       local foldtext = vim.fn.foldtextresult(row)
@@ -860,7 +861,11 @@ local function styletable_listchars(state)
     for _, match in
       ipairs(vim.fn.matchbufline(state.bufnr, '\t', 1, '$') --[[@as (table[])]])
     do
-      local vcol = vim.fn.virtcol({ match.lnum, match.byteidx }, false, state.winid) --[[@as integer]]
+      -- Screen columns before the tab.
+      local lnum, byteidx =
+        match.lnum, --[[@as integer]]
+        match.byteidx --[[@as integer]]
+      local vcol = vim.api.nvim_win_get_virtcol(state.winid, lnum, math.max(byteidx - 1, 0))[2] + 1
       local tablen = #state.tabstop - (vcol % #state.tabstop)
       local text --- @type string
       if len(listchars.tab) == 3 then

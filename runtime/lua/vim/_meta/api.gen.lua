@@ -1650,6 +1650,21 @@ function vim.api.nvim_get_marks() end
 --- @return vim.api.keyset.get_mode # Dict { "mode": String, "blocking": Boolean }
 function vim.api.nvim_get_mode() end
 
+--- Gets the last mouse position, like `getmousepos()`. Positions start at 1.
+---
+--- @return vim.api.keyset.mousepos # Dict with these keys:
+--- - coladd: Screen columns past `column` when the mouse is after the end of the line,
+---   or inside a multi-cell character.
+--- - column: Byte column (1-based) of the text under the mouse, or 0 when it is not
+---   over text. Past the end of the line, one more than the line length.
+--- - line: Buffer line under the mouse, or 0 when it is not over a buffer line.
+--- - screencol: Screen column.
+--- - screenrow: Screen line.
+--- - wincol: Column in the window, or 0 when the mouse is not over a window.
+--- - winid: |window-ID| of the window under the mouse, or 0 if none.
+--- - winrow: Line in the window, or 0 when the mouse is not over a window.
+function vim.api.nvim_get_mousepos() end
+
 --- Gets existing, non-anonymous `namespace`s.
 ---
 --- @return table<string,integer> # dict that maps from names to namespace ids.
@@ -2717,6 +2732,25 @@ function vim.api.nvim_win_del_var(win, name) end
 --- @return integer # Buffer id
 function vim.api.nvim_win_get_buf(win) end
 
+--- Gets the byte column of the character at a screen column in a window, like
+--- `virtcol2col()`.
+---
+--- @see vim.api.nvim_win_get_virtcol
+--- @param win integer `window-ID`, or 0 for current window
+--- @param row integer Line, 1-based.
+--- @param virtcol integer Screen column, 0-based, counted from the start of the line. Past the end of
+--- the line means its last character.
+--- @return integer # Byte column of the character's first byte, 0-based, or -1 for an empty line.
+function vim.api.nvim_win_get_byte_col(win, row, virtcol) end
+
+--- Gets the closed fold that a line is in, like `foldclosed()` and `foldclosedend()`.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param row integer Line, 1-based.
+--- @return integer[] # `[first, last]` lines of the closed fold, or an empty array when the line is not in
+--- a closed fold.
+function vim.api.nvim_win_get_closed_fold(win, row) end
+
 --- Gets window config as a dict which can be passed to `nvim_open_win()` as the `config` parameter.
 ---
 --- For non-floating windows, `relative` is empty, thus you can check that field to detect if
@@ -2754,6 +2788,10 @@ function vim.api.nvim_win_get_height(win) end
 --- - alt_buf: Alternate buffer (|alternate-file|), or 0 if there is none.
 --- - bufnr: Buffer shown in the window.
 --- - botline: Last complete displayed buffer line.
+--- - cursor_wincol: Screen column of the cursor in the window, starting at 1, like
+---   |wincol()|.
+--- - cursor_winrow: Screen line of the cursor in the window, starting at 1, like
+---   |winline()|.
 --- - height: Height (excluding winbar and statusline).
 --- - leftcol: First column displayed; only used when 'wrap' is off.
 --- - loclist: true if showing a location list.
@@ -2791,6 +2829,20 @@ function vim.api.nvim_win_get_option(window, name) end
 --- @return [integer, integer] # (row, col) tuple with the window position
 function vim.api.nvim_win_get_position(win) end
 
+--- Gets the screen position of a character in a window, like `screenpos()`. Takes folds,
+--- concealed text and wrapping into account.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param row integer Line, 1-based.
+--- @param col integer Byte column, 0-based.
+--- @return vim.api.keyset.screenpos # Dict with these keys, 1-based screen positions, all 0 when the character is not
+--- shown (a closed fold shows its first character at the fold's line):
+--- - col: First screen column of the character.
+--- - curscol: Screen column where the cursor would be on the character.
+--- - endcol: Last screen column of the character.
+--- - row: Screen line.
+function vim.api.nvim_win_get_screenpos(win, row, col) end
+
 --- Gets the window tabpage
 ---
 --- @param win integer `window-ID`, or 0 for current window
@@ -2825,6 +2877,17 @@ function vim.api.nvim_win_get_var(win, name) end
 --- - topfill: Filler lines, for diff mode.
 --- - topline: First line in the window.
 function vim.api.nvim_win_get_view(win) end
+
+--- Gets the screen columns that a character takes in a window, like `virtcol()`: tabs, wide
+--- characters, 'list' and inline virtual text count.
+---
+--- @see vim.api.nvim_win_get_byte_col
+--- @param win integer `window-ID`, or 0 for current window
+--- @param row integer Line, 1-based.
+--- @param col integer Byte column, 0-based. Past the end of the line means the end of the line.
+--- @return [integer, integer] # `[start, end]`: the first and last screen column of the character, 0-based, counted
+--- from the start of the line.
+function vim.api.nvim_win_get_virtcol(win, row, col) end
 
 --- Gets the window width
 ---

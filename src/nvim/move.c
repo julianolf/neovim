@@ -13,6 +13,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include "nvim/api/private/defs.h"
+#include "nvim/api/private/helpers.h"
 #include "nvim/ascii_defs.h"
 #include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
@@ -1280,30 +1282,42 @@ void f_screenpos(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 
   pos_T pos = {
     .lnum = (linenr_T)tv_get_number(&argvars[1]),
-    .col = (colnr_T)tv_get_number(&argvars[2]) - 1,
+    .col = MAX((colnr_T)tv_get_number(&argvars[2]) - 1, 0),
     .coladd = 0
   };
   if (pos.lnum > wp->w_buffer->b_ml.ml_line_count) {
     semsg(_(e_invalid_line_number_nr), pos.lnum);
     return;
   }
-  pos.col = MAX(pos.col, 0);
+  Arena arena = ARENA_EMPTY;
+  Dict d = screenpos_dict(wp, pos, &arena);
+  for (size_t i = 0; i < d.size; i++) {
+    tv_dict_add_nr(dict, d.items[i].key.data, d.items[i].key.size, d.items[i].value.data.integer);
+  }
+  arena_mem_free(arena_finish(&arena));
+}
+
+/// Screen position of `pos` in `wp`, as nvim_win_get_screenpos() returns it.
+Dict screenpos_dict(win_T *wp, pos_T pos, Arena *arena)
+{
   int row = 0;
   int scol = 0;
   int ccol = 0;
   int ecol = 0;
   textpos2screenpos(wp, &pos, &row, &scol, &ccol, &ecol, false);
 
-  tv_dict_add_nr(dict, S_LEN("row"), row);
-  tv_dict_add_nr(dict, S_LEN("col"), scol);
-  tv_dict_add_nr(dict, S_LEN("curscol"), ccol);
-  tv_dict_add_nr(dict, S_LEN("endcol"), ecol);
+  Dict rv = arena_dict(arena, 4);
+  PUT_C(rv, "col", INTEGER_OBJ(scol));
+  PUT_C(rv, "curscol", INTEGER_OBJ(ccol));
+  PUT_C(rv, "endcol", INTEGER_OBJ(ecol));
+  PUT_C(rv, "row", INTEGER_OBJ(row));
+  return rv;
 }
 
 /// Convert a virtual (screen) column to a character column.  The first column
 /// is one.  For a multibyte character, the column number of the first byte is
 /// returned.
-static int virtcol2col(win_T *wp, linenr_T lnum, int vcol)
+int virtcol2col(win_T *wp, linenr_T lnum, int vcol)
 {
   int offset = vcol2col(wp, lnum, vcol - 1, NULL);
   char *line = ml_get_buf(wp->w_buffer, lnum);

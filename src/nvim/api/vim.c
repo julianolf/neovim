@@ -67,6 +67,7 @@
 #include "nvim/memory_defs.h"
 #include "nvim/message.h"
 #include "nvim/message_defs.h"
+#include "nvim/mouse.h"
 #include "nvim/move.h"
 #include "nvim/msgpack_rpc/channel.h"
 #include "nvim/msgpack_rpc/channel_defs.h"
@@ -2454,6 +2455,25 @@ Object nvim__unpack(String str, Arena *arena, Error *err)
   FUNC_API_FAST
 {
   return unpack(str.data, str.size, arena, err);
+}
+
+/// Gets the last mouse position, like |getmousepos()|. Positions start at 1.
+///
+/// @return Dict with these keys:
+///         - coladd: Screen columns past `column` when the mouse is after the end of the line,
+///           or inside a multi-cell character.
+///         - column: Byte column (1-based) of the text under the mouse, or 0 when it is not
+///           over text. Past the end of the line, one more than the line length.
+///         - line: Buffer line under the mouse, or 0 when it is not over a buffer line.
+///         - screencol: Screen column.
+///         - screenrow: Screen line.
+///         - wincol: Column in the window, or 0 when the mouse is not over a window.
+///         - winid: |window-ID| of the window under the mouse, or 0 if none.
+///         - winrow: Line in the window, or 0 when the mouse is not over a window.
+DictAs(mousepos) nvim_get_mousepos(Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  return get_mousepos(arena);
 }
 
 /// Gets the global marks: uppercase/file marks `A`-`Z` and `0`-`9`. Marks that are not set are

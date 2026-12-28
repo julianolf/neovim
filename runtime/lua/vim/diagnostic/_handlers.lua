@@ -475,9 +475,9 @@ end
 --- @return integer
 local function distance_between_cols(bufnr, lnum, start_col, end_col)
   return api.nvim_buf_call(bufnr, function()
-    local s = vim.fn.virtcol({ lnum + 1, start_col })
-    local e = vim.fn.virtcol({ lnum + 1, end_col + 1 })
-    return e - 1 - s
+    local s = api.nvim_win_get_virtcol(0, lnum + 1, start_col)[1]
+    local e = api.nvim_win_get_virtcol(0, lnum + 1, end_col)[2]
+    return e - s
   end)
 end
 
