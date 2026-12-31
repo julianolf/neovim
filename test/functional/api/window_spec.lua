@@ -566,6 +566,53 @@ describe('API/win', function()
     end)
   end)
 
+  describe('tag stack', function()
+    it('nvim_win_set_tagstack and nvim_win_get_tagstack', function()
+      local buf = api.nvim_get_current_buf()
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'abc def', 'ghi' })
+      eq({ curidx = 1, items = {}, length = 0 }, api.nvim_win_get_tagstack(0))
+      api.nvim_win_set_tagstack(0, { { tagname = 'one', from = { 0, 1, 4 } } }, {})
+      local ts = api.nvim_win_get_tagstack(0)
+      eq(1, ts.length)
+      eq(2, ts.curidx)
+      eq({ tagname = 'one', from = { buf, 1, 4, 0 }, buf = 0, matchnr = 1 }, ts.items[1])
+      eq(fn.gettagstack().items[1].from, { buf, 1, 5, 0 })
+
+      api.nvim_win_set_tagstack(
+        0,
+        { { tagname = 'two', from = { buf, 2, 0 } } },
+        { action = 'append' }
+      )
+      eq(
+        { 'one', 'two' },
+        vim.tbl_map(function(i)
+          return i.tagname
+        end, api.nvim_win_get_tagstack(0).items)
+      )
+      api.nvim_win_set_tagstack(
+        0,
+        { { tagname = 'three', from = { buf, 2, 1 } } },
+        { curidx = 2, action = 'truncate' }
+      )
+      eq(
+        { 'one', 'three' },
+        vim.tbl_map(function(i)
+          return i.tagname
+        end, api.nvim_win_get_tagstack(0).items)
+      )
+      api.nvim_win_set_tagstack(0, {}, {})
+      eq(0, api.nvim_win_get_tagstack(0).length)
+      eq(
+        "Invalid 'action': 'bogus'",
+        pcall_err(api.nvim_win_set_tagstack, 0, {}, { action = 'bogus' })
+      )
+      eq(
+        "Invalid 'from': expected [buf, row, col], got String",
+        pcall_err(api.nvim_win_set_tagstack, 0, { { tagname = 'x', from = 'y' } }, {})
+      )
+    end)
+  end)
+
   describe('screen and text positions', function()
     it('nvim_win_get_screenpos', function()
       api.nvim_buf_set_lines(0, 0, -1, true, { 'a\tb', 'xy' })

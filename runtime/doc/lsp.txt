@@ -1472,7 +1472,7 @@ vim.lsp.ListOpts                                            *vim.lsp.ListOpts*
                             and what.context.method ~= 'textDocument/references'
                           then
                             local tagstack = { { tagname = tagname, from = from } }
-                            vim.fn.settagstack(vim.fn.win_getid(win), { items = tagstack }, 't')
+                            vim.api.nvim_win_set_tagstack(win, tagstack, { action = 'truncate' })
                             vim.cmd('cfirst')
                           else
                             vim.cmd('botright copen')

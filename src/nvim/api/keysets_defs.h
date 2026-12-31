@@ -527,6 +527,18 @@ typedef struct {
 } Dict(buf_get_region);
 
 typedef struct {
+  OptionalKeys is_set__set_tagstack_;
+  String action;
+  Integer curidx;
+} Dict(set_tagstack);
+
+typedef struct {
+  OptionalKeys is_set__set_reg_;
+  Boolean append;
+  String type;
+} Dict(set_reg);
+
+typedef struct {
   OptionalKeys is_set__connect_;
   Boolean tcp;
   Boolean trust;

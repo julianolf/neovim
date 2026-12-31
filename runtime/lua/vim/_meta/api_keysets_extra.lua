@@ -282,6 +282,22 @@ error('Cannot require a meta file')
 --- @field own boolean
 --- @field pid integer
 
+--- @class vim.api.keyset.macro_state
+--- @field executing string
+--- @field recording string
+
+--- @class vim.api.keyset.tagstack_item
+--- @field buf integer
+--- @field from integer[]
+--- @field matchnr integer
+--- @field tagname string
+--- @field user_data? string
+
+--- @class vim.api.keyset.tagstack
+--- @field curidx integer
+--- @field items vim.api.keyset.tagstack_item[]
+--- @field length integer
+
 --- @class vim.api.keyset.mousepos
 --- @field coladd integer
 --- @field column integer

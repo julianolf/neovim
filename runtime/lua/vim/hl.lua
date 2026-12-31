@@ -175,7 +175,7 @@ function M.hl_op(opts)
   local on_macro = opts.on_macro or false
   local on_visual = (opts.on_visual ~= false)
 
-  if not on_macro and vim.fn.reg_executing() ~= '' then
+  if not on_macro and api.nvim_get_macro_state().executing ~= '' then
     return
   elseif
     event.regtype == ''

@@ -86,7 +86,7 @@ do
       end
       local search = [[\V]] .. esc_pat
 
-      vim.fn.setreg('/', search)
+      vim.api.nvim_set_reg('/', { search }, {})
       vim.api.nvim_add_history('/', search)
       vim.v.searchforward = forward
 

@@ -28,6 +28,7 @@
 #include "nvim/move.h"
 #include "nvim/plines.h"
 #include "nvim/pos_defs.h"
+#include "nvim/tag.h"
 #include "nvim/types_defs.h"
 #include "nvim/window.h"
 
@@ -778,6 +779,108 @@ Integer nvim_win_get_byte_col(Window win, Integer row, Integer virtcol, Error *e
     return -1;
   });
   return virtcol2col(wp, (linenr_T)row, (int)virtcol + 1) - 1;
+}
+
+/// Gets the |tag-stack| of a window, like |gettagstack()|. Positions are (1,0)-indexed.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param[out] err Error details, if any
+/// @return Dict with these keys:
+///         - curidx: (integer) Index (1-based) of the current entry, one past the last when at
+///           the top.
+///         - items: (dict[]) Entries, oldest first:
+///           - buf: (integer) Buffer of the tag match.
+///           - from: (integer[]) `[buf, row, col, coladd]` of the cursor before the jump.
+///           - matchnr: (integer) Number of the tag match.
+///           - tagname: (string) Name of the tag.
+///           - user_data: (string) Data set by 'tagfunc', if any.
+///         - length: (integer) Number of entries.
+DictAs(tagstack) nvim_win_get_tagstack(Window win, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  Dict d = get_tagstack(wp, arena);
+  Array items = d.items[2].value.data.array;  // "length", "curidx", "items"
+  for (size_t i = 0; i < items.size; i++) {
+    Dict item = items.items[i].data.dict;
+    for (size_t j = 0; j < item.size; j++) {
+      if (strequal(item.items[j].key.data, "bufnr")) {
+        item.items[j].key = STATIC_CSTR_AS_STRING("buf");
+      } else if (strequal(item.items[j].key.data, "from")) {
+        Object *col = &item.items[j].value.data.array.items[2];
+        if (col->data.integer != MAXCOL) {
+          col->data.integer--;
+        }
+      }
+    }
+  }
+  return d;
+}
+
+/// Sets the |tag-stack| of a window, like |settagstack()|. Positions are (1,0)-indexed.
+///
+/// @param win    |window-ID|, or 0 for current window
+/// @param items  Entries to add, dicts with the keys of the "items" of
+///               |nvim_win_get_tagstack()|; `tagname` and `from` are required. A `from` buffer
+///               of 0 is the current buffer.
+/// @param opts   Optional parameters.
+///               - action: (string, default "replace") How to add {items}: "replace" the whole
+///                 stack, "append" them, or "truncate" the stack after the current entry
+///                 first.
+///               - curidx: (integer) Set the current entry (1-based) before adding {items}.
+/// @param[out] err Error details, if any
+void nvim_win_set_tagstack(Window win, ArrayOf(Dict) items, Dict(set_tagstack) *opts, Arena *arena,
+                           Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return;
+  }
+  int action = 'r';
+  if (HAS_KEY(opts, set_tagstack, action)) {
+    const char *a = opts->action.data;
+    if (strequal(a, "append")) {
+      action = 'a';
+    } else if (strequal(a, "truncate")) {
+      action = 't';
+    } else {
+      VALIDATE_S(strequal(a, "replace"), "action", a, {
+        return;
+      });
+    }
+  }
+  for (size_t i = 0; i < items.size; i++) {
+    VALIDATE_EXP(items.items[i].type == kObjectTypeDict, "items item", "Dict",
+                 api_typename(items.items[i].type), {
+      return;
+    });
+    Dict item = items.items[i].data.dict;
+    for (size_t j = 0; j < item.size; j++) {
+      if (strequal(item.items[j].key.data, "buf")) {
+        item.items[j].key = STATIC_CSTR_AS_STRING("bufnr");
+      } else if (strequal(item.items[j].key.data, "from")) {
+        Object *from = &item.items[j].value;
+        VALIDATE_EXP(from->type == kObjectTypeArray && from->data.array.size >= 3
+                     && from->data.array.items[2].type == kObjectTypeInteger,
+                     "from", "[buf, row, col]", api_typename(from->type), {
+          return;
+        });
+        from->data.array.items[2].data.integer++;
+      }
+    }
+  }
+  Dict d = arena_dict(arena, 2);
+  PUT_C(d, "items", ARRAY_OBJ(items));
+  if (HAS_KEY(opts, set_tagstack, curidx)) {
+    PUT_C(d, "curidx", INTEGER_OBJ(opts->curidx));
+  }
+  TRY_WRAP(err, {
+    set_tagstack(wp, d, action);
+  });
 }
 
 /// Gets the closed fold that a line is in, like |foldclosed()| and |foldclosedend()|.

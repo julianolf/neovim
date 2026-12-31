@@ -101,6 +101,9 @@ API
 • |nvim_connect()| and |nvim_chan_close()| open and close |RPC| channels,
   |nvim_server_start()|, |nvim_server_stop()| and |nvim_get_servers()| manage
   the servers.
+• |nvim_win_get_tagstack()| and |nvim_win_set_tagstack()| use the |tag-stack|,
+  |nvim_set_reg()| sets a register and |nvim_get_macro_state()| tells which
+  register is being recorded or executed.
 
 BUILD
 

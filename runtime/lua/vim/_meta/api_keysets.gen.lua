@@ -521,6 +521,14 @@ error('Cannot require a meta file')
 --- @field action? string
 --- @field win? integer
 
+--- @class vim.api.keyset.set_reg
+--- @field append? boolean
+--- @field type? string
+
+--- @class vim.api.keyset.set_tagstack
+--- @field action? string
+--- @field curidx? integer
+
 --- @class vim.api.keyset.str_display_width
 --- @field col? integer
 

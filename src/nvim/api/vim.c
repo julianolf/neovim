@@ -3006,6 +3006,72 @@ Integer nvim_prompt_number(ArrayOf(String) lines, Error *err)
   return rv;
 }
 
+/// Sets the contents of a register (|registers|), like |setreg()|.
+///
+/// Example:
+/// ```lua
+/// vim.api.nvim_set_reg('a', { 'one', 'two' }, { type = 'l' })
+/// vim.api.nvim_set_reg('/', { [[\<word\>]] }, {})  -- Sets the last search pattern.
+/// ```
+///
+/// @param name   Register name, like "a" or "+". Empty means the unnamed register.
+/// @param lines  Lines of the contents. The "/" and "=" registers take one line.
+/// @param opts   Optional parameters.
+///               - append: (boolean, default false) Append to the register.
+///               - type: (string, default "l") "c" (charwise), "l" (linewise) or "b"
+///                 (blockwise, "b" and a width like "b10").
+/// @param[out] err Error details, if any
+void nvim_set_reg(String name, ArrayOf(String) lines, Dict(set_reg) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  VALIDATE_S(name.size <= 1, "name", name.data, {
+    return;
+  });
+  int regname = name.size == 0 || name.data[0] == '@' ? '"' : (uint8_t)name.data[0];
+  MotionType yank_type = kMTUnknown;
+  int block_len = -1;
+  if (HAS_KEY(opts, set_reg, type)) {
+    char *p = opts->type.data;
+    VALIDATE_S(get_yank_type(&p, &yank_type, &block_len) == OK && p[1] == NUL, "type",
+               opts->type.data, {
+      return;
+    });
+  }
+  char **strs = xcalloc(lines.size + 1, sizeof(char *));
+  for (size_t i = 0; i < lines.size; i++) {
+    VALIDATE_T("lines item", kObjectTypeString, lines.items[i].type, {
+      xfree(strs);
+      return;
+    });
+    strs[i] = lines.items[i].data.string.data;
+  }
+  TRY_WRAP(err, {
+    write_reg_contents_lst(regname, strs, opts->append, yank_type, (colnr_T)block_len);
+  });
+  xfree(strs);
+}
+
+/// Gets the state of |recording| and executing macros.
+///
+/// @return Dict with these keys:
+///         - executing: (string) Register being executed, like |reg_executing()|, or empty.
+///         - recording: (string) Register being recorded into, like |reg_recording()|, or
+///           empty.
+DictAs(macro_state) nvim_get_macro_state(Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  char *exec = arena_alloc(arena, 2, false);
+  exec[0] = (char)reg_executing;
+  exec[1] = NUL;
+  char *rec = arena_alloc(arena, 2, false);
+  rec[0] = (char)reg_recording;
+  rec[1] = NUL;
+  Dict rv = arena_dict(arena, 2);
+  PUT_C(rv, "executing", CSTR_AS_OBJ(exec));
+  PUT_C(rv, "recording", CSTR_AS_OBJ(rec));
+  return rv;
+}
+
 /// Gets the last mouse position, like |getmousepos()|. Positions start at 1.
 ///
 /// @return Dict with these keys:

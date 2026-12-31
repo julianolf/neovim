@@ -2722,6 +2722,36 @@ void write_reg_contents_lst(int name, char **strings, bool must_append, MotionTy
   finish_write_reg(name, reg, old_y_previous);
 }
 
+/// Translate a register type string to the yank type and block length
+int get_yank_type(char **const pp, MotionType *const yank_type, int *const block_len)
+  FUNC_ATTR_NONNULL_ALL
+{
+  char *stropt = *pp;
+  switch (*stropt) {
+  case 'v':
+  case 'c':  // character-wise selection
+    *yank_type = kMTCharWise;
+    break;
+  case 'V':
+  case 'l':  // line-wise selection
+    *yank_type = kMTLineWise;
+    break;
+  case 'b':
+  case Ctrl_V:  // block-wise selection
+    *yank_type = kMTBlockWise;
+    if (ascii_isdigit(stropt[1])) {
+      stropt++;
+      *block_len = getdigits_int(&stropt, false, 0) - 1;
+      stropt--;
+    }
+    break;
+  default:
+    return FAIL;
+  }
+  *pp = stropt;
+  return OK;
+}
+
 /// write_reg_contents_ex - store `str` in register `name`
 ///
 /// If `str` ends in '\n' or '\r', use linewise, otherwise use charwise.

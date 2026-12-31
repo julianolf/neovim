@@ -1324,6 +1324,19 @@ nvim_get_keymap({mode})                                    *nvim_get_keymap()*
         (`vim.api.keyset.get_keymap[]`) Array of |maparg()|-like dictionaries
         describing mappings. The "buf" key is always zero.
 
+nvim_get_macro_state()                                *nvim_get_macro_state()*
+    Gets the state of |recording| and executing macros.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Return: ~
+        (`vim.api.keyset.macro_state`) Dict with these keys:
+        • executing: (string) Register being executed, like |reg_executing()|,
+          or empty.
+        • recording: (string) Register being recorded into, like
+          |reg_recording()|, or empty.
+
 nvim_get_mapping({mode}, {lhs}, {opts})                   *nvim_get_mapping()*
     Gets the mapping for {lhs}, like |maparg()|. Buffer-local mappings come
     before global ones.
@@ -2257,6 +2270,27 @@ nvim_set_qflist({what}, {opts})                            *nvim_set_qflist()*
                   frees all the lists.
                 • win: Set the location list of this window (0 for the current
                   one) instead of the quickfix list.
+
+nvim_set_reg({name}, {lines}, {opts})                         *nvim_set_reg()*
+    Sets the contents of a register (|registers|), like |setreg()|.
+
+    Example: >lua
+        vim.api.nvim_set_reg('a', { 'one', 'two' }, { type = 'l' })
+        vim.api.nvim_set_reg('/', { [[\<word\>]] }, {})  -- Sets the last search pattern.
+<
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {name}   (`string`) Register name, like "a" or "+". Empty means the
+                 unnamed register.
+      • {lines}  (`string[]`) Lines of the contents. The "/" and "=" registers
+                 take one line.
+      • {opts}   (`vim.api.keyset.set_reg?`) Optional parameters.
+                 • append: (boolean, default false) Append to the register.
+                 • type: (string, default "l") "c" (charwise), "l" (linewise)
+                   or "b" (blockwise, "b" and a width like "b10").
 
 nvim_set_var({name}, {value})                                 *nvim_set_var()*
     Sets a global (g:) variable.
@@ -5136,6 +5170,29 @@ nvim_win_get_tabpage({win})                           *nvim_win_get_tabpage()*
     Return: ~
         (`integer`) Tabpage that contains the window
 
+nvim_win_get_tagstack({win})                         *nvim_win_get_tagstack()*
+    Gets the |tag-stack| of a window, like |gettagstack()|. Positions are
+    (1,0)-indexed.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+
+    Return: ~
+        (`vim.api.keyset.tagstack`) Dict with these keys:
+        • curidx: (integer) Index (1-based) of the current entry, one past the
+          last when at the top.
+        • items: (dict[]) Entries, oldest first:
+          • buf: (integer) Buffer of the tag match.
+          • from: (integer[]) `[buf, row, col, coladd]` of the cursor before
+            the jump.
+          • matchnr: (integer) Number of the tag match.
+          • tagname: (string) Name of the tag.
+          • user_data: (string) Data set by 'tagfunc', if any.
+        • length: (integer) Number of entries.
+
 nvim_win_get_var({win}, {name})                           *nvim_win_get_var()*
     Gets a window-scoped (w:) variable
 
@@ -5299,6 +5356,26 @@ nvim_win_set_hl_ns({win}, {ns_id})                      *nvim_win_set_hl_ns()*
     Parameters: ~
       • {win}    (`integer`)
       • {ns_id}  (`integer`) the namespace to use
+
+nvim_win_set_tagstack({win}, {items}, {opts})        *nvim_win_set_tagstack()*
+    Sets the |tag-stack| of a window, like |settagstack()|. Positions are
+    (1,0)-indexed.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}    (`integer`) |window-ID|, or 0 for current window
+      • {items}  (`table<string,any>[]`) Entries to add, dicts with the keys
+                 of the "items" of |nvim_win_get_tagstack()|; `tagname` and
+                 `from` are required. A `from` buffer of 0 is the current
+                 buffer.
+      • {opts}   (`vim.api.keyset.set_tagstack?`) Optional parameters.
+                 • action: (string, default "replace") How to add {items}:
+                   "replace" the whole stack, "append" them, or "truncate" the
+                   stack after the current entry first.
+                 • curidx: (integer) Set the current entry (1-based) before
+                   adding {items}.
 
 nvim_win_set_var({win}, {name}, {value})                  *nvim_win_set_var()*
     Sets a window-scoped (w:) variable

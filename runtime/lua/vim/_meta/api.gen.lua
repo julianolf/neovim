@@ -1742,6 +1742,14 @@ function vim.api.nvim_get_hl_ns(opts) end
 --- The "buf" key is always zero.
 function vim.api.nvim_get_keymap(mode) end
 
+--- Gets the state of `recording` and executing macros.
+---
+--- @return vim.api.keyset.macro_state # Dict with these keys:
+--- - executing: (string) Register being executed, like |reg_executing()|, or empty.
+--- - recording: (string) Register being recorded into, like |reg_recording()|, or
+---   empty.
+function vim.api.nvim_get_macro_state() end
+
 --- Gets the mapping for {lhs}, like `maparg()`. Buffer-local mappings come before global ones.
 ---
 --- Example:
@@ -2807,6 +2815,22 @@ function vim.api.nvim_set_option_value(name, value, opts) end
 ---   the quickfix list.
 function vim.api.nvim_set_qflist(what, opts) end
 
+--- Sets the contents of a register (`registers`), like `setreg()`.
+---
+--- Example:
+--- ```lua
+--- vim.api.nvim_set_reg('a', { 'one', 'two' }, { type = 'l' })
+--- vim.api.nvim_set_reg('/', { [[\<word\>]] }, {})  -- Sets the last search pattern.
+--- ```
+---
+--- @param name string Register name, like "a" or "+". Empty means the unnamed register.
+--- @param lines string[] Lines of the contents. The "/" and "=" registers take one line.
+--- @param opts vim.api.keyset.set_reg? Optional parameters.
+--- - append: (boolean, default false) Append to the register.
+--- - type: (string, default "l") "c" (charwise), "l" (linewise) or "b"
+---   (blockwise, "b" and a width like "b10").
+function vim.api.nvim_set_reg(name, lines, opts) end
+
 --- Sets a global (g:) variable.
 ---
 --- @param name string Variable name
@@ -3102,6 +3126,21 @@ function vim.api.nvim_win_get_screenpos(win, row, col) end
 --- @return integer # Tabpage that contains the window
 function vim.api.nvim_win_get_tabpage(win) end
 
+--- Gets the `tag-stack` of a window, like `gettagstack()`. Positions are (1,0)-indexed.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @return vim.api.keyset.tagstack # Dict with these keys:
+--- - curidx: (integer) Index (1-based) of the current entry, one past the last when at
+---   the top.
+--- - items: (dict[]) Entries, oldest first:
+---   - buf: (integer) Buffer of the tag match.
+---   - from: (integer[]) `[buf, row, col, coladd]` of the cursor before the jump.
+---   - matchnr: (integer) Number of the tag match.
+---   - tagname: (string) Name of the tag.
+---   - user_data: (string) Data set by 'tagfunc', if any.
+--- - length: (integer) Number of entries.
+function vim.api.nvim_win_get_tagstack(win) end
+
 --- Gets a window-scoped (w:) variable
 ---
 --- @param win integer `window-ID`, or 0 for current window
@@ -3234,6 +3273,19 @@ function vim.api.nvim_win_set_hl_ns(win, ns_id) end
 --- @param name string
 --- @param value any
 function vim.api.nvim_win_set_option(window, name, value) end
+
+--- Sets the `tag-stack` of a window, like `settagstack()`. Positions are (1,0)-indexed.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param items table<string,any>[] Entries to add, dicts with the keys of the "items" of
+--- `nvim_win_get_tagstack()`; `tagname` and `from` are required. A `from` buffer
+--- of 0 is the current buffer.
+--- @param opts vim.api.keyset.set_tagstack? Optional parameters.
+--- - action: (string, default "replace") How to add {items}: "replace" the whole
+---   stack, "append" them, or "truncate" the stack after the current entry
+---   first.
+--- - curidx: (integer) Set the current entry (1-based) before adding {items}.
+function vim.api.nvim_win_set_tagstack(win, items, opts) end
 
 --- Sets a window-scoped (w:) variable
 ---

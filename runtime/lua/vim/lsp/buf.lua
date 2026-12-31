@@ -248,8 +248,8 @@ local function get_locations(method, context, opts)
     return
   end
 
-  local from = vim.fn.getpos('.')
-  from[1] = buf
+  local cursor = api.nvim_win_get_cursor(0)
+  local from = { buf, cursor[1], cursor[2] }
   local tagname = api.nvim_get_cursor_text('word')
 
   lsp.buf_request_all(buf, method, function(client)
@@ -304,12 +304,11 @@ local function get_locations(method, context, opts)
         and method ~= 'textDocument/implementation'
         and method ~= 'textDocument/references'
       then
-        local tagstack = { { tagname = tagname, from = from } }
-        vim.fn.settagstack(
-          api.nvim_buf_get_wins(buf, { tabpage = 0 })[1] or -1,
-          { items = tagstack },
-          't'
-        )
+        local tagwin = api.nvim_buf_get_wins(buf, { tabpage = 0 })[1]
+        if tagwin then
+          local tagstack = { { tagname = tagname, from = from } }
+          api.nvim_win_set_tagstack(tagwin, tagstack, { action = 'truncate' })
+        end
         if opts.loclist then
           vim.cmd('lfirst')
         else
@@ -343,7 +342,7 @@ end
 ---     and what.context.method ~= 'textDocument/references'
 ---   then
 ---     local tagstack = { { tagname = tagname, from = from } }
----     vim.fn.settagstack(vim.fn.win_getid(win), { items = tagstack }, 't')
+---     vim.api.nvim_win_set_tagstack(win, tagstack, { action = 'truncate' })
 ---     vim.cmd('cfirst')
 ---   else
 ---     vim.cmd('botright copen')
