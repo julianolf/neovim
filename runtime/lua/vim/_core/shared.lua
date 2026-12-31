@@ -1636,15 +1636,19 @@ function vim._with(context, f)
       end
     end
 
-    --- @type string
+    --- @type string?
     local state_cwd
-    if context.cwd then
-      -- NOTE: triggers `DirChanged{Pre,}` events
-      state_cwd = vim.fn.chdir(context.cwd)
-    end
 
     -- Execute
-    local res = { pcall(f) }
+    local res = {
+      pcall(function()
+        if context.cwd then
+          -- NOTE: triggers `DirChanged{Pre,}` events
+          state_cwd = vim.api.nvim_set_cwd(context.cwd, {})
+        end
+        return f()
+      end),
+    }
 
     -- Restore relevant cached values in specific order, global scope last
     -- NOTE: triggers `OptionSet` event
@@ -1659,7 +1663,7 @@ function vim._with(context, f)
 
     if state_cwd then
       -- NOTE: triggers `DirChanged{Pre,}` events
-      vim.fn.chdir(state_cwd)
+      vim.api.nvim_set_cwd(state_cwd, {})
     end
 
     -- Return

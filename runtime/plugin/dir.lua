@@ -15,7 +15,7 @@ vim.keymap.set('n', '<Plug>(nvim-dir-up)', function()
     -- Edits global CWD
     api.nvim_cmd({
       cmd = 'edit',
-      args = { vim.fn.getcwd(-1, -1, -1) },
+      args = { api.nvim_get_cwd({ scope = 'global' }).dir },
       mods = { keepalt = vim.b.nvim_dir ~= nil },
       magic = { file = false, bar = false },
     }, {})
@@ -44,7 +44,7 @@ local function should_open(buf, path)
   if vim.bo[buf].filetype == 'netrw' or vim.b[buf].netrw_curdir ~= nil then
     return false
   end
-  return vim.fn.isdirectory(path) == 1
+  return (vim.uv.fs_stat(path) or {}).type == 'directory'
 end
 
 api.nvim_create_augroup('FileExplorer', { clear = true })

@@ -6777,7 +6777,7 @@ static void f_swapfilelist(typval_T *argvars, typval_T *rettv, EvalFuncData fptr
 static void f_swapinfo(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
   Arena arena = ARENA_EMPTY;
-  object_to_vim(DICT_OBJ(swapfile_dict(tv_get_string(argvars), &arena)), rettv, NULL);
+  object_to_vim(DICT_OBJ(swapfile_dict(tv_get_string(argvars), false, &arena)), rettv, NULL);
   arena_mem_free(arena_finish(&arena));
 }
 

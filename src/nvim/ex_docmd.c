@@ -6361,6 +6361,75 @@ bool do_chdir(char *new_dir, CdScope scope)
   return true;
 }
 
+/// Gets the narrowest scope with a local directory for the current buffer, window and tab page:
+/// the scope `chdir()` changes when none is given.
+CdScope cd_scope_current(void)
+{
+  if (curbuf->b_localdir != NULL) {
+    return kCdScopeBuffer;
+  } else if (curwin->w_localdir != NULL) {
+    return kCdScopeWindow;
+  } else if (curtab->tp_localdir != NULL) {
+    return kCdScopeTabpage;
+  }
+  return kCdScopeGlobal;
+}
+
+/// Gets the working directory of `scope`. A window falls back to its tab page, a tab page and a
+/// buffer to the global directory. kCdScopeInvalid gets the effective (OS) directory.
+///
+/// @param[out] from  Scope the directory comes from (kCdScopeInvalid for the effective one).
+/// @return  allocated directory, "" on failure.
+char *cd_scope_dir(CdScope scope, win_T *win, tabpage_T *tp, buf_T *buf, CdScope *from)
+{
+  char *dir = NULL;  // The local directory to copy.
+  char *cwd = xmalloc(MAXPATHL);
+  *from = scope;
+
+  switch (scope) {
+  case kCdScopeWindow:
+    dir = win->w_localdir;
+    if (dir) {
+      break;
+    }
+    *from = kCdScopeTabpage;
+    FALLTHROUGH;
+  case kCdScopeTabpage:
+    dir = tp->tp_localdir;
+    if (dir) {
+      break;
+    }
+    FALLTHROUGH;
+  case kCdScopeBuffer:
+    // Only a buffer target reaches this with `scope` unchanged: a buffer belongs to no particular
+    // window or tabpage, so it skips those and falls back to `globaldir`.
+    dir = scope == kCdScopeBuffer ? buf->b_localdir : NULL;
+    if (dir) {
+      break;
+    }
+    *from = kCdScopeGlobal;
+    FALLTHROUGH;
+  case kCdScopeGlobal:
+    if (os_dirname(cwd, MAXPATHL) == OK && !fnames_relative_to(cwd)) {
+      break;  // A raw chdir is the new `globaldir` (see refresh_cwd()).
+    }
+    if (globaldir) {        // `globaldir` is not always set.
+      dir = globaldir;
+      break;
+    }
+    FALLTHROUGH;            // In global directory, just need to get OS CWD.
+  case kCdScopeInvalid:     // Effective directory: the OS CWD.
+    if (os_dirname(cwd, MAXPATHL) == FAIL) {
+      dir = "";  // Return empty string on failure.
+    }
+  }
+
+  if (dir) {
+    xstrlcpy(cwd, dir, MAXPATHL);
+  }
+  return cwd;
+}
+
 /// ":lcd!", ":tcd!", ":bcd!": Clears the scope-local directory. No-op if scope has no local dir.
 static void chdir_clear(CdScope scope)
 {

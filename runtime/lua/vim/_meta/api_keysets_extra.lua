@@ -282,6 +282,21 @@ error('Cannot require a meta file')
 --- @field own boolean
 --- @field pid integer
 
+--- @class vim.api.keyset.cwd_info
+--- @field dir string
+--- @field scope 'buffer'|'window'|'tabpage'|'global'
+
+--- @class vim.api.keyset.swapinfo
+--- @field dirty? boolean
+--- @field error? string
+--- @field fname? string
+--- @field host? string
+--- @field inode? integer
+--- @field mtime? integer
+--- @field pid? integer
+--- @field user? string
+--- @field version? string
+
 --- @class vim.api.keyset.macro_state
 --- @field executing string
 --- @field recording string

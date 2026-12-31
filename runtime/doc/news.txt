@@ -104,6 +104,9 @@ API
 • |nvim_win_get_tagstack()| and |nvim_win_set_tagstack()| use the |tag-stack|,
   |nvim_set_reg()| sets a register and |nvim_get_macro_state()| tells which
   register is being recorded or executed.
+• |nvim_get_cwd()| and |nvim_set_cwd()| get and change the working directory
+  of a scope, |nvim_get_undofile()| gives the undo file of a file and
+  |nvim_get_swapinfo()| reads a swap file.
 
 BUILD
 

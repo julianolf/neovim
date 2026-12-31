@@ -324,6 +324,9 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.get_completion
 --- @field filtered? boolean
 
+--- @class vim.api.keyset.get_cwd
+--- @field scope? string
+
 --- @class vim.api.keyset.get_extmark
 --- @field details? boolean
 --- @field hl_name? boolean
@@ -466,6 +469,9 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.runtime
 --- @field do_source? boolean
 --- @field is_lua? boolean
+
+--- @class vim.api.keyset.set_cwd
+--- @field scope? string
 
 --- @class vim.api.keyset.set_decoration_provider
 --- @field on_buf? fun(_: "buf", bufnr: integer, tick: integer)

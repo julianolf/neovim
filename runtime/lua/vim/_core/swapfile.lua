@@ -15,7 +15,7 @@ local M = {}
 --- @param path string
 --- @return string
 local function format_swap(path)
-  local info = vim.fn.swapinfo(path)
+  local info = api.nvim_get_swapinfo(path)
   local mtime = info.mtime and os.date('%a %b %d %H:%M:%S %Y', info.mtime) or '?'
   local lines = {
     vim.fs.basename(path),
@@ -27,7 +27,7 @@ local function format_swap(path)
     lines[#lines + 1] = ('         file name: %s'):format(
       info.fname == '' and '[No Name]' or info.fname
     )
-    lines[#lines + 1] = ('          modified: %s'):format(info.dirty == 1 and 'YES' or 'no')
+    lines[#lines + 1] = ('          modified: %s'):format(info.dirty and 'YES' or 'no')
     if info.user ~= '' or info.host ~= '' then
       local parts = {} ---@type string[]
       if info.user ~= '' then

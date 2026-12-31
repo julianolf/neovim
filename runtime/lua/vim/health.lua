@@ -414,7 +414,7 @@ function M._check(eap)
 
   local bufs = vim.api.nvim_list_bufs()
   local emptybuf = bufs[#bufs] == 1
-    and vim.fn.getline(1) == ''
+    and vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == ''
     and 1 == vim.api.nvim_buf_line_count(0)
 
   local bufnr ---@type integer

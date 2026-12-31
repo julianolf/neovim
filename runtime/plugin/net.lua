@@ -34,7 +34,7 @@ vim.api.nvim_create_autocmd('BufReadCmd', {
   pattern = url_patterns,
   desc = 'Edit remote files (:edit https://example.com)',
   callback = function(ev)
-    if vim.fn.executable('curl') ~= 1 then
+    if vim.api.nvim_exepath('curl') == '' then
       vim.notify('vim.net.request: curl not found', vim.log.levels.WARN)
       return
     end
@@ -46,7 +46,7 @@ vim.api.nvim_create_autocmd('BufReadCmd', {
 
     if archive_kind then
       -- XXX: zipPlugin.vim, tarPlugin.vim don't work with non-file buffers.
-      local tmpfile = vim.fn.tempname()
+      local tmpfile = vim.api.nvim_tempname()
 
       vim.net.request(url, { outpath = tmpfile }, function(err)
         if err then
@@ -94,7 +94,7 @@ vim.api.nvim_create_autocmd('FileReadCmd', {
   pattern = url_patterns,
   desc = 'Read remote files (:read https://example.com)',
   callback = function(ev)
-    if vim.fn.executable('curl') ~= 1 then
+    if vim.api.nvim_exepath('curl') == '' then
       vim.notify('vim.net.request: curl not found', vim.log.levels.WARN)
       return
     end

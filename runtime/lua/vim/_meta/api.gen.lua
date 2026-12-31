@@ -1672,6 +1672,26 @@ function vim.api.nvim_get_current_win() end
 --- @return string # The text, or "" if there is none.
 function vim.api.nvim_get_cursor_text(kind) end
 
+--- Gets a working directory: the effective one, or that of a scope (`:cd`, `:tcd`, `:lcd`,
+--- `:bcd`).
+---
+--- Example:
+--- ```lua
+--- -- Global directory, whatever :tcd, :lcd or :bcd set.
+--- local dir = vim.api.nvim_get_cwd({ scope = 'global' }).dir
+--- ```
+---
+--- @param opts vim.api.keyset.get_cwd? Optional parameters.
+--- - scope: "buffer", "window", "tabpage" or "global", for the current buffer,
+---   window or tab page. A window without a local directory gets its tab page's, a
+---   tab page or buffer without one the global directory. Default: the effective
+---   directory.
+--- @return vim.api.keyset.cwd_info # Dict with these keys:
+--- - dir: (string) Directory.
+--- - scope: (string) Scope the directory comes from: "buffer", "window", "tabpage" or
+---   "global".
+function vim.api.nvim_get_cwd(opts) end
+
 --- Gets an environment variable, like `$NAME` in an option or `expand()`: for `$VIM`,
 --- `$VIMRUNTIME` and `$HOME` it also gives the value Nvim computes when the variable is not set.
 --- Lua code can use `vim.env` instead.
@@ -1948,6 +1968,28 @@ function vim.api.nvim_get_runtime_file(name, all) end
 --- - own: (boolean) The server belongs to this Nvim.
 --- - pid: (integer) Process ID of the Nvim that owns it.
 function vim.api.nvim_get_servers(opts) end
+
+--- Gets information about a swap file, like `swapinfo()`.
+---
+--- @param fname string Swap file name.
+--- @return vim.api.keyset.swapinfo # Dict with these keys, or only "error" (string, the reason) if {fname} is not a
+--- readable swap file:
+--- - dirty: (boolean) Whether the file was modified.
+--- - fname: (string) Original file name.
+--- - host: (string) Host name.
+--- - inode: (integer) Inode number of the original file.
+--- - mtime: (integer) Modification time, in seconds.
+--- - pid: (integer) Process ID of the Nvim that owns it, 0 if it is not running.
+--- - user: (string) User name.
+--- - version: (string) Version of the Nvim that wrote it.
+function vim.api.nvim_get_swapinfo(fname) end
+
+--- Gets the undo file name for a file, the one 'undofile' writes (first usable 'undodir' entry).
+--- Like `undofile()`, creates the last 'undodir' directory when none of them exists.
+---
+--- @param fname string File name.
+--- @return string # Undo file name, or "" if {fname} is empty.
+function vim.api.nvim_get_undofile(fname) end
 
 --- Gets a global (g:) variable.
 ---
@@ -2579,6 +2621,24 @@ function vim.api.nvim_set_current_tabpage(tabpage) end
 ---
 --- @param win integer `window-ID` to focus
 function vim.api.nvim_set_current_win(win) end
+
+--- Changes the working directory of a scope, like `chdir()`. Triggers `DirChangedPre` and
+--- `DirChanged`.
+---
+--- Example:
+--- ```lua
+--- local prev = vim.api.nvim_set_cwd('/tmp', {})
+--- -- …
+--- vim.api.nvim_set_cwd(prev, {})
+--- ```
+---
+--- @param dir string Directory. "-" is the previous directory of the scope, "" the home directory.
+--- @param opts vim.api.keyset.set_cwd? Optional parameters.
+--- - scope: "buffer", "window", "tabpage" or "global". Default: the narrowest
+---   scope with a local directory for the current buffer, window and tab page,
+---   else "global".
+--- @return string # Effective directory before the change.
+function vim.api.nvim_set_cwd(dir, opts) end
 
 --- Set or change decoration provider for a `namespace`
 ---

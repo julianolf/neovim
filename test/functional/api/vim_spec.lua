@@ -1225,6 +1225,97 @@ describe('API', function()
     end)
   end)
 
+  describe('working directory', function()
+    local cwd --- @type string
+    before_each(function()
+      cwd = fn.getcwd()
+      mkdir_p('Xcwd/a')
+      mkdir_p('Xcwd/b')
+    end)
+    after_each(function()
+      rmdir('Xcwd')
+    end)
+
+    it('nvim_get_cwd', function()
+      eq({ dir = cwd, scope = 'global' }, api.nvim_get_cwd({}))
+      command('tcd Xcwd/a')
+      eq({ dir = cwd .. '/Xcwd/a', scope = 'tabpage' }, api.nvim_get_cwd({}))
+      eq({ dir = cwd .. '/Xcwd/a', scope = 'tabpage' }, api.nvim_get_cwd({ scope = 'window' }))
+      eq({ dir = cwd, scope = 'global' }, api.nvim_get_cwd({ scope = 'global' }))
+      eq({ dir = cwd, scope = 'global' }, api.nvim_get_cwd({ scope = 'buffer' }))
+      command('lcd ../b')
+      eq({ dir = cwd .. '/Xcwd/b', scope = 'window' }, api.nvim_get_cwd({}))
+      eq({ dir = cwd .. '/Xcwd/a', scope = 'tabpage' }, api.nvim_get_cwd({ scope = 'tabpage' }))
+      eq("Invalid 'scope': 'tab'", pcall_err(api.nvim_get_cwd, { scope = 'tab' }))
+    end)
+
+    it('nvim_set_cwd', function()
+      exec_lua(function()
+        _G.ev = {}
+        vim.api.nvim_create_autocmd('DirChanged', {
+          callback = function(e)
+            table.insert(_G.ev, e.match)
+          end,
+        })
+      end)
+      eq(cwd, api.nvim_set_cwd('Xcwd', {}))
+      eq({ dir = cwd .. '/Xcwd', scope = 'global' }, api.nvim_get_cwd({}))
+      command('lcd a')
+      -- Default scope: the narrowest one with a local directory.
+      eq(cwd .. '/Xcwd/a', api.nvim_set_cwd('../b', {}))
+      eq({ dir = cwd .. '/Xcwd/b', scope = 'window' }, api.nvim_get_cwd({}))
+      eq({ dir = cwd .. '/Xcwd', scope = 'global' }, api.nvim_get_cwd({ scope = 'global' }))
+      api.nvim_set_cwd(cwd, { scope = 'global' })
+      eq({ dir = cwd, scope = 'global' }, api.nvim_get_cwd({}))
+      eq({ 'global', 'window', 'window', 'global' }, exec_lua('return _G.ev'))
+      matches('E344:', pcall_err(api.nvim_set_cwd, 'Xnonexistent', {}))
+      eq("Invalid 'scope': 'tab'", pcall_err(api.nvim_set_cwd, '.', { scope = 'tab' }))
+    end)
+
+    it('vim._with() restores options when cwd fails', function()
+      eq(
+        { false, 0, cwd },
+        exec_lua(function()
+          local ok = pcall(
+            vim._with,
+            { cwd = 'Xnonexistent', o = { textwidth = 7 } },
+            function() end
+          )
+          return { ok, vim.o.textwidth, vim.uv.cwd() }
+        end)
+      )
+    end)
+  end)
+
+  it('nvim_get_undofile', function()
+    finally(function()
+      rmdir('Xundodir')
+    end)
+    command('set undodir=Xundodir')
+    local cwd = fn.getcwd()
+    eq(fn.undofile('Xfile'), api.nvim_get_undofile('Xfile'))
+    eq('Xundodir/' .. (cwd .. '/Xfile'):gsub('/', '%%'), api.nvim_get_undofile('Xfile'))
+    eq('', api.nvim_get_undofile(''))
+  end)
+
+  it('nvim_get_swapinfo', function()
+    local swap --- @type string
+    finally(function()
+      command('bwipe!')
+      os.remove(swap)
+    end)
+    eq({ error = 'Cannot open file' }, api.nvim_get_swapinfo('Xnonexistent'))
+    command('set swapfile directory=.')
+    command('edit! Xswapinfo')
+    api.nvim_buf_set_lines(0, 0, -1, true, { 'x' })
+    command('preserve')
+    swap = fn.fnamemodify(fn.swapname('%'), ':p')
+    local info = api.nvim_get_swapinfo(swap)
+    eq(true, info.dirty)
+    eq(fn.getpid(), info.pid)
+    eq(1, fn.swapinfo(swap).dirty)
+  end)
+
   describe('nvim_get_marks', function()
     it('gets the global marks that are set', function()
       api.nvim_buf_set_name(0, 'Xmarks')

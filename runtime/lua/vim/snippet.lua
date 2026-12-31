@@ -378,7 +378,7 @@ local function select_tabstop(tabstop)
       vim.cmd.startinsert({ bang = range[4] >= #vim.api.nvim_get_current_line() })
     end
     if tabstop.choices then
-      vim.fn.cursor(range[3] + 1, range[4] + 1)
+      vim.api.nvim_win_set_cursor(0, { range[3] + 1, range[4] })
       display_choices(tabstop)
     end
   else

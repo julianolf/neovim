@@ -20,9 +20,9 @@ end, { buf = 0, silent = false, desc = 'Jump to previous section' })
 -- Look for tags in help tags files
 vim.bo.tags = vim
   .iter(vim.api.nvim_get_runtime_file('doc/tags doc/tags-??', true))
-  :map(vim.fn.fnameescape)
+  :map(vim.api.nvim_fnameescape)
   :map(function(path)
-    return vim.fn.escape(path, ',')
+    return (path:gsub(',', '\\,'))
   end)
   :join(',')
 

@@ -1476,10 +1476,11 @@ char *make_percent_swname(char *dir, char *dir_end, const char *name)
 // PID of swapfile owner, or zero if not running.
 static int proc_running;
 
-/// For Vimscript "swapinfo()".
+/// For "swapinfo()" and nvim_get_swapinfo().
 ///
+/// @param booleans  "dirty" as a Boolean instead of 0 or 1.
 /// @return  information found in swapfile "fname", allocated in "arena".
-Dict swapfile_dict(const char *fname, Arena *arena)
+Dict swapfile_dict(const char *fname, bool booleans, Arena *arena)
 {
   int fd;
   ZeroBlock b0;
@@ -1502,7 +1503,7 @@ Dict swapfile_dict(const char *fname, Arena *arena)
 
         PUT_C(d, "pid", INTEGER_OBJ(swapfile_proc_running(&b0, fname)));
         PUT_C(d, "mtime", INTEGER_OBJ(char_to_long(b0.b0_mtime)));
-        PUT_C(d, "dirty", INTEGER_OBJ(b0.b0_dirty ? 1 : 0));
+        PUT_C(d, "dirty", booleans ? BOOLEAN_OBJ(b0.b0_dirty) : INTEGER_OBJ(b0.b0_dirty ? 1 : 0));
         PUT_C(d, "inode", INTEGER_OBJ(char_to_long(b0.b0_ino)));
       }
     } else {

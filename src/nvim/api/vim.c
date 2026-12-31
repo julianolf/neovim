@@ -107,6 +107,7 @@
 #include "nvim/terminal.h"
 #include "nvim/types_defs.h"
 #include "nvim/ui.h"
+#include "nvim/undo.h"
 #include "nvim/vim_defs.h"
 #include "nvim/window.h"
 
@@ -821,6 +822,149 @@ void nvim_set_current_dir(String dir, Error *err)
   TRY_WRAP(err, {
     do_chdir(dir.data, kCdScopeGlobal);
   });
+}
+
+static const char *const cd_scope_names[] = {
+  [kCdScopeBuffer] = "buffer",
+  [kCdScopeWindow] = "window",
+  [kCdScopeTabpage] = "tabpage",
+  [kCdScopeGlobal] = "global",
+};
+
+/// Parses a working-directory scope name; kCdScopeInvalid (and sets `err`) if it is unknown.
+static CdScope cd_scope_arg(String name, Error *err)
+{
+  for (size_t i = 0; i < ARRAY_SIZE(cd_scope_names); i++) {
+    if (strequal(name.data, cd_scope_names[i])) {
+      return (CdScope)i;
+    }
+  }
+  VALIDATE_S(false, "scope", name.data, {});
+  return kCdScopeInvalid;
+}
+
+/// Gets a working directory: the effective one, or that of a scope (|:cd|, |:tcd|, |:lcd|,
+/// |:bcd|).
+///
+/// Example:
+/// ```lua
+/// -- Global directory, whatever :tcd, :lcd or :bcd set.
+/// local dir = vim.api.nvim_get_cwd({ scope = 'global' }).dir
+/// ```
+///
+/// @param opts  Optional parameters.
+///              - scope: "buffer", "window", "tabpage" or "global", for the current buffer,
+///                window or tab page. A window without a local directory gets its tab page's, a
+///                tab page or buffer without one the global directory. Default: the effective
+///                directory.
+/// @param[out] err Error details, if any
+/// @return Dict with these keys:
+///         - dir: (string) Directory.
+///         - scope: (string) Scope the directory comes from: "buffer", "window", "tabpage" or
+///           "global".
+DictAs(cwd_info) nvim_get_cwd(Dict(get_cwd) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  CdScope scope = kCdScopeInvalid;
+  if (HAS_KEY(opts, get_cwd, scope)) {
+    scope = cd_scope_arg(opts->scope, err);
+    if (ERROR_SET(err)) {
+      return (Dict)ARRAY_DICT_INIT;
+    }
+  }
+
+  CdScope from;
+  char *dir = cd_scope_dir(scope, curwin, curtab, curbuf, &from);
+  Dict rv = arena_dict(arena, 2);
+  PUT_C(rv, "dir", CSTR_TO_ARENA_OBJ(arena, dir));
+  PUT_C(rv, "scope", CSTR_AS_OBJ(cd_scope_names[from == kCdScopeInvalid ? cd_scope_current()
+                                                                        : from]));
+  xfree(dir);
+  return rv;
+}
+
+/// Changes the working directory of a scope, like |chdir()|. Triggers |DirChangedPre| and
+/// |DirChanged|.
+///
+/// Example:
+/// ```lua
+/// local prev = vim.api.nvim_set_cwd('/tmp', {})
+/// -- …
+/// vim.api.nvim_set_cwd(prev, {})
+/// ```
+///
+/// @param dir  Directory. "-" is the previous directory of the scope, "" the home directory.
+/// @param opts  Optional parameters.
+///              - scope: "buffer", "window", "tabpage" or "global". Default: the narrowest
+///                scope with a local directory for the current buffer, window and tab page,
+///                else "global".
+/// @param[out] err Error details, if any
+/// @return Effective directory before the change.
+String nvim_set_cwd(String dir, Dict(set_cwd) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  VALIDATE_S((dir.size < MAXPATHL), "directory name", "(too long)", {
+    return (String)STRING_INIT;
+  });
+  CdScope scope = cd_scope_current();
+  if (HAS_KEY(opts, set_cwd, scope)) {
+    scope = cd_scope_arg(opts->scope, err);
+    if (ERROR_SET(err)) {
+      return (String)STRING_INIT;
+    }
+  }
+
+  CdScope from;
+  char *prev = cd_scope_dir(kCdScopeInvalid, curwin, curtab, curbuf, &from);
+  String rv = CSTR_TO_ARENA_STR(arena, prev);
+  xfree(prev);
+
+  bool ok = false;
+  TRY_WRAP(err, {
+    ok = !check_secure() && do_chdir(dir.data, scope);
+  });
+  if (!ok && !ERROR_SET(err)) {
+    api_set_error(err, kErrorTypeException, "Cannot change directory to %s", dir.data);
+  }
+  return rv;
+}
+
+/// Gets the undo file name for a file, the one 'undofile' writes (first usable 'undodir' entry).
+/// Like |undofile()|, creates the last 'undodir' directory when none of them exists.
+///
+/// @param fname  File name.
+/// @return Undo file name, or "" if {fname} is empty.
+String nvim_get_undofile(String fname, Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  if (fname.size == 0) {
+    return (String)STRING_INIT;
+  }
+  char *ffname = FullName_save(fname.data, true);
+  char *undofile = ffname == NULL ? NULL : u_get_undo_file_name(ffname, false);
+  String rv = undofile == NULL ? (String)STRING_INIT : CSTR_TO_ARENA_STR(arena, undofile);
+  xfree(undofile);
+  xfree(ffname);
+  return rv;
+}
+
+/// Gets information about a swap file, like |swapinfo()|.
+///
+/// @param fname  Swap file name.
+/// @return Dict with these keys, or only "error" (string, the reason) if {fname} is not a
+///         readable swap file:
+///         - dirty: (boolean) Whether the file was modified.
+///         - fname: (string) Original file name.
+///         - host: (string) Host name.
+///         - inode: (integer) Inode number of the original file.
+///         - mtime: (integer) Modification time, in seconds.
+///         - pid: (integer) Process ID of the Nvim that owns it, 0 if it is not running.
+///         - user: (string) User name.
+///         - version: (string) Version of the Nvim that wrote it.
+DictAs(swapinfo) nvim_get_swapinfo(String fname, Arena *arena)
+  FUNC_API_SINCE(16)
+{
+  return swapfile_dict(fname.data, true, arena);
 }
 
 /// Gets the full path of an executable, searched in $PATH like a shell does (a {name} with a

@@ -118,6 +118,15 @@ setup(function()
     [negated_[!a].txt]
     max_line_length = 42
 
+    [range_{1..12}.txt]
+    max_line_length = 43
+
+    [{alt,ern}.md]
+    max_line_length = 44
+
+    [sub/**/deep.txt]
+    max_line_length = 45
+
     [short_spelling_language.txt]
     spelling_language = de
 
@@ -293,6 +302,24 @@ But not this one
   it('"[!seq]" glob excludes seq', function()
     test_case('negated_b.txt', { textwidth = 42 })
     test_case('negated_a.txt', { textwidth = 0 })
+  end)
+
+  it('"{n..m}" glob matches a number range', function()
+    test_case('range_1.txt', { textwidth = 43 })
+    test_case('range_12.txt', { textwidth = 43 })
+    test_case('range_13.txt', { textwidth = 0 })
+  end)
+
+  it('"{a,b}" glob matches alternatives', function()
+    test_case('alt.md', { textwidth = 44 })
+    test_case('ern.md', { textwidth = 44 })
+    test_case('other.md', { textwidth = 0 })
+  end)
+
+  it('"**" glob matches zero or more directories', function()
+    test_case('sub/deep.txt', { textwidth = 45 })
+    test_case('sub/a/b/deep.txt', { textwidth = 45 })
+    test_case('deep.txt', { textwidth = 0 })
   end)
 
   it('can be disabled globally', function()

@@ -743,7 +743,7 @@ do
     pattern = '*',
     desc = 'Skip the swapfile prompt when the swapfile is owned by a running Nvim process',
   }, function(ev)
-    local info = vim.fn.swapinfo(ev.data.swapname)
+    local info = vim.api.nvim_get_swapinfo(ev.data.swapname)
     local passwd = vim.uv.os_get_passwd()
     local user = passwd and passwd.username
     if info.error or info.pid <= 0 or not user or info.user ~= user then

@@ -539,6 +539,16 @@ typedef struct {
 } Dict(set_reg);
 
 typedef struct {
+  OptionalKeys is_set__get_cwd_;
+  String scope;
+} Dict(get_cwd);
+
+typedef struct {
+  OptionalKeys is_set__set_cwd_;
+  String scope;
+} Dict(set_cwd);
+
+typedef struct {
   OptionalKeys is_set__connect_;
   Boolean tcp;
   Boolean trust;

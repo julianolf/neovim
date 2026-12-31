@@ -401,12 +401,8 @@ void f_chdir(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       semsg(_(e_invargNval), "scope", s);
       return;
     }
-  } else if (curbuf->b_localdir != NULL) {
-    scope = kCdScopeBuffer;
-  } else if (curwin->w_localdir != NULL) {
-    scope = kCdScopeWindow;
-  } else if (curtab->tp_localdir != NULL) {
-    scope = kCdScopeTabpage;
+  } else {
+    scope = cd_scope_current();
   }
 
   if (!do_chdir(argvars[0].vval.v_string, scope)) {
@@ -758,52 +754,8 @@ void f_getcwd(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     return;
   }
 
-  char *from = NULL;  // The local directory to copy.
-  char *cwd = xmalloc(MAXPATHL);
-
-  switch (scope) {
-  case kCdScopeWindow:
-    from = win->w_localdir;
-    if (from) {
-      break;
-    }
-    FALLTHROUGH;
-  case kCdScopeTabpage:
-    from = tp->tp_localdir;
-    if (from) {
-      break;
-    }
-    FALLTHROUGH;
-  case kCdScopeBuffer:
-    // Only a buffer target reaches this with `scope` unchanged: a buffer belongs to no particular
-    // window or tabpage, so it skips those and falls back to `globaldir`.
-    from = scope == kCdScopeBuffer ? buf->b_localdir : NULL;
-    if (from) {
-      break;
-    }
-    FALLTHROUGH;
-  case kCdScopeGlobal:
-    if (os_dirname(cwd, MAXPATHL) == OK && !fnames_relative_to(cwd)) {
-      break;  // A raw chdir is the new `globaldir` (see refresh_cwd()).
-    }
-    if (globaldir) {        // `globaldir` is not always set.
-      from = globaldir;
-      break;
-    }
-    FALLTHROUGH;            // In global directory, just need to get OS CWD.
-  case kCdScopeInvalid:     // If called without any arguments, get OS CWD.
-    if (os_dirname(cwd, MAXPATHL) == FAIL) {
-      from = "";  // Return empty string on failure.
-    }
-  }
-
-  if (from) {
-    xstrlcpy(cwd, from, MAXPATHL);
-  }
-
-  rettv->vval.v_string = xstrdup(cwd);
-
-  xfree(cwd);
+  CdScope from;
+  rettv->vval.v_string = cd_scope_dir(scope, win, tp, buf, &from);
 }
 
 /// "getfperm({fname})" function

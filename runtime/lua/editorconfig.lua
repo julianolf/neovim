@@ -222,33 +222,75 @@ function properties.spelling_language(bufnr, val)
   end
 end
 
---- Modified version of [glob2regpat()] that does not match path separators on `*` or `?`.
+--- Converts an EditorConfig glob to a Vim regex matching a path relative to the directory of the
+--- `.editorconfig` file. `*` and `?` stay within a path segment, `**` matches across segments.
 ---
---- This function replaces single instances of `*` with the regex pattern `[^/]*`.
---- However, the star in the replacement pattern also gets interpreted by glob2regpat,
---- so we insert a placeholder, pass it through glob2regpat, then replace the
---- placeholder with the actual regex pattern. `?` becomes `[^/]` the same way.
----
---- @param glob string Glob to convert into a regular expression
+--- @param glob string EditorConfig glob
 --- @return string regex Regular expression
 local function glob2regpat(glob)
-  local placeholder = '@@PLACEHOLDER@@'
-  local qplaceholder = '@@QUESTION@@'
-  glob = glob:gsub([=[(\?)%?]=], function(esc)
-    return esc == '' and qplaceholder or nil
-  end)
-  local glob1 = vim.api.nvim_str_substitute(
-    (glob:gsub('{(%d+)%.%.(%d+)}', '[%1-%2]')),
-    '\\*\\@<!\\*\\*\\@!',
-    placeholder,
-    { all = true }
-  )
-  -- EditorConfig negates a character class with "[!seq]", Vim with "[^seq]".
-  glob1 = glob1:gsub([=[(\?)%[!]=], function(esc)
-    return esc == '' and '[^' or nil
-  end)
-  local regpat = vim.fn.glob2regpat(glob1)
-  return (regpat:gsub(placeholder, '[^/]*'):gsub(qplaceholder, '[^/]'))
+  if not glob:find('/') then
+    glob = '**/' .. glob
+  end
+  glob = glob:gsub('^/', '')
+  local out = { '^' } ---@type string[]
+  local nested = 0
+  local i = 1
+  while i <= #glob do
+    local c = glob:sub(i, i)
+    if c == '*' then
+      local stars = glob:match('^%*+', i)
+      i = i + #stars - 1
+      if #stars == 1 then
+        out[#out + 1] = '[^/]*'
+      elseif
+        glob:sub(i + 1, i + 1) == '/' and (i == #stars or glob:sub(i - #stars, i - #stars) == '/')
+      then
+        -- "**/" matches zero or more whole directories.
+        out[#out + 1] = '\\%(.*/\\)\\='
+        i = i + 1
+      else
+        out[#out + 1] = '.*'
+      end
+    elseif c == '?' then
+      out[#out + 1] = '[^/]'
+    elseif c == '[' and glob:find(']', i + 1, true) then
+      local close = glob:find(']', i + 1, true) --[[@as integer]]
+      local class = glob:sub(i + 1, close - 1):gsub('^!', '^')
+      out[#out + 1] = '[' .. class:gsub('\\', '\\\\') .. ']'
+      i = close
+    elseif c == '{' then
+      local _, close, a, b = glob:find('^{(%-?%d+)%.%.(%-?%d+)}', i)
+      if close then
+        -- "{a..b}" matches the integers from a to b.
+        local na, nb = tonumber(a) or 0, tonumber(b) or 0
+        local lo, hi = math.min(na, nb), math.max(na, nb)
+        assert(hi - lo <= 1000, 'number range too large')
+        local nums = {} ---@type string[]
+        for num = lo, hi do
+          nums[#nums + 1] = tostring(num)
+        end
+        out[#out + 1] = '\\%(' .. table.concat(nums, '\\|') .. '\\)'
+        i = close
+      else
+        nested = nested + 1
+        out[#out + 1] = '\\%('
+      end
+    elseif c == '}' and nested > 0 then
+      nested = nested - 1
+      out[#out + 1] = '\\)'
+    elseif c == ',' and nested > 0 then
+      out[#out + 1] = '\\|'
+    else
+      if c == '\\' and i < #glob then
+        i = i + 1
+        c = glob:sub(i, i)
+      end
+      out[#out + 1] = c:find('[\\.*[~^$]') and ('\\' .. c) or c
+    end
+    i = i + 1
+  end
+  assert(nested == 0, 'unbalanced "{"')
+  return table.concat(out) .. '$'
 end
 
 --- Parse a single line in an EditorConfig file
@@ -281,6 +323,8 @@ end
 local function parse(filepath, dir)
   local pat --- @type vim.regex?
   local opts = {} --- @type table<string,string>
+  local base = dir:gsub('/$', '')
+  local relpath = filepath:sub(#base + 2)
   local is_root = false
   local f = io.open(dir .. '/.editorconfig')
   if f then
@@ -288,7 +332,6 @@ local function parse(filepath, dir)
       --- @cast line string
       local glob, key, val = parse_line(line)
       if glob then
-        glob = glob:find('/') and (dir .. '/' .. glob:gsub('^/', '')) or ('**/' .. glob)
         local ok, regex = pcall(function()
           return vim.regex(glob2regpat(glob))
         end)
@@ -302,7 +345,7 @@ local function parse(filepath, dir)
         if key == 'root' then
           assert(val == 'true' or val == 'false', 'root must be either "true" or "false"')
           is_root = val == 'true'
-        elseif pat and pat:match_str(filepath) then
+        elseif pat and pat:match_str(relpath) then
           opts[key] = val
         end
       end

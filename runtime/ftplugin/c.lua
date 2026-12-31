@@ -3,7 +3,7 @@ vim.bo.commentstring = '// %s'
 vim.bo.define = '^\\s*#\\s*define'
 vim.bo.include = '^\\s*#\\s*include'
 
-if vim.fn.isdirectory('/usr/include') == 1 then
+if (vim.uv.fs_stat('/usr/include') or {}).type == 'directory' then
   vim.cmd([[
     setlocal path^=/usr/include
     setlocal path-=.

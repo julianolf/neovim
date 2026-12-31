@@ -533,9 +533,9 @@ function M.rename(old_fname, new_fname, opts)
 
   assert(os.rename(old_fname_full, new_fname))
 
-  local old_undofile = vim.fn.undofile(old_fname_full)
+  local old_undofile = api.nvim_get_undofile(old_fname_full)
   if uv.fs_stat(old_undofile) ~= nil then
-    local new_undofile = vim.fn.undofile(new_fname)
+    local new_undofile = api.nvim_get_undofile(new_fname)
     vim.fs.mkdir(vim.fs.dirname(new_undofile), { parents = true })
     os.rename(old_undofile, new_undofile)
   end
@@ -929,7 +929,7 @@ function M._show_document(uri, range, position_encoding, opts)
   local bufnr = vim.uri.to_buf(uri)
 
   -- Return early if the buffer fails to load, to avoid partial setup.
-  local loaded, err = pcall(vim.fn.bufload, bufnr)
+  local loaded, err = pcall(api.nvim_buf_load, bufnr)
   if not loaded then
     vim.notify(tostring(err), vim.log.levels.ERROR)
     return false
