@@ -2489,7 +2489,15 @@ String nvim_server_start(String address, Arena *arena, Error *err)
 Boolean nvim_server_stop(String address)
   FUNC_API_SINCE(16)
 {
-  return address.size > 0 && server_stop(address.data, false);
+  size_t n;
+  char **addrs = server_address_list(&n);
+  bool found = false;
+  for (size_t i = 0; i < n; i++) {
+    found = found || strequal(addrs[i], address.data);
+    xfree(addrs[i]);
+  }
+  xfree(addrs);
+  return found && server_stop(address.data, false);
 }
 
 /// Gets the |RPC| servers of this Nvim and, with `peer`, of the other Nvim instances of this
