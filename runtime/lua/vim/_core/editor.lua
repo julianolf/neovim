@@ -1376,8 +1376,7 @@ function vim.deprecate(name, alternative, version, plugin, backtrace)
       return -- Always soft-deprecation (see MAINTAIN.md).
     end
 
-    local hard_deprecated_since = string.format('nvim-%d.%d', major, minor - 1)
-    if major == nvim_major and vim.fn.has(hard_deprecated_since) == 0 then
+    if major == nvim_major and vim.version().minor < minor - 1 then
       return
     end
 

@@ -2,7 +2,8 @@ local t = require('test.testutil')
 local n = require('test.functional.testnvim')()
 local Screen = require('test.functional.ui.screen')
 
-local describe, it, before_each, pending = t.describe, t.it, t.before_each, t.pending
+local describe, it, before_each, pending, finally =
+  t.describe, t.it, t.before_each, t.pending, t.finally
 local command, feed = n.command, n.feed
 local dedent = t.dedent
 local clear = n.clear
@@ -378,6 +379,28 @@ describe(':Man', function()
       true,
       exec_lua(function()
         return #require('man').man_complete('f', 'Man f') > 0
+      end)
+    )
+  end)
+
+  it('completes file paths', function()
+    t.mkdir('Xmancomp')
+    finally(function()
+      n.rmdir('Xmancomp')
+    end)
+    t.write_file('Xmancomp/foo.1', '')
+    t.write_file('Xmancomp/bar.1', '')
+    t.write_file('Xmancomp/.hidden.1', '')
+    eq(
+      { 'Xmancomp/bar.1', 'Xmancomp/foo.1' },
+      exec_lua(function()
+        return require('man').man_complete('Xmancomp/', 'Man Xmancomp/')
+      end)
+    )
+    eq(
+      { 'Xmancomp/foo.1' },
+      exec_lua(function()
+        return require('man').man_complete('Xmancomp/f', 'Man Xmancomp/f')
       end)
     )
   end)

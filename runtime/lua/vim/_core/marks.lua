@@ -3,7 +3,6 @@
 
 local api = vim.api
 local util = require('vim._core.util')
-local N_ = vim.fn.gettext
 
 local M = {}
 
@@ -151,12 +150,12 @@ function M.ex_marks(args)
 
   if #chunks == 0 then
     if arg then
-      util.echo_err(N_('E283: No marks matching "%s"'):format(arg))
+      util.echo_err(('E283: No marks matching "%s"'):format(arg))
       return
     end
-    api.nvim_echo({ { N_('No marks set') } }, false, {})
+    api.nvim_echo({ { 'No marks set' } }, false, {})
   else
-    table.insert(chunks, 1, { N_('\nmark line  col file/text'), 'Title' })
+    table.insert(chunks, 1, { '\nmark line  col file/text', 'Title' })
     api.nvim_echo(chunks, false, { kind = 'list_cmd' })
   end
 

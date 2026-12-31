@@ -21,7 +21,7 @@ local function colorize_hl_groups(patterns)
     for lnum = start_lnum, end_lnum do
       local line = assert(vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, true)[1])
       local word = line:match(pat.match)
-      if vim.fn.hlexists(word) ~= 0 then
+      if word and next(vim.api.nvim_get_hl(0, { name = word, create = false })) then
         vim.api.nvim_buf_set_extmark(0, ns, lnum - 1, 0, { end_col = #word, hl_group = word })
       end
     end

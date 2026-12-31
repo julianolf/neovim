@@ -1,4 +1,4 @@
-if vim.g.loaded_nvim_zip_plugin ~= nil or vim.fn.exists('#zip') == 1 then
+if vim.g.loaded_nvim_zip_plugin ~= nil or pcall(vim.api.nvim_get_autocmds, { group = 'zip' }) then
   return
 end
 vim.g.loaded_nvim_zip_plugin = true
@@ -81,7 +81,7 @@ local group = api.nvim_create_augroup('nvim.zip', { clear = true })
 
 ---@return boolean
 local function legacy_loaded()
-  return vim.fn.exists('#zip') == 1
+  return (pcall(api.nvim_get_autocmds, { group = 'zip' }))
 end
 
 api.nvim_create_autocmd('BufReadCmd', {

@@ -2,13 +2,34 @@ local api, fn = vim.api, vim.fn
 
 local M = {}
 
+--- Paths of the entries of `dir` whose name starts with `prefix`, sorted. Hidden entries only
+--- when `prefix` starts with a dot.
+--- @param dir string
+--- @param prefix string
+--- @return string[]
+local function list_dir(dir, prefix)
+  local paths = {} --- @type string[]
+  for name in vim.fs.dir(dir) do
+    if vim.startswith(name, prefix) and (prefix ~= '' or name:sub(1, 1) ~= '.') then
+      paths[#paths + 1] = vim.fs.joinpath(dir, name)
+    end
+  end
+  table.sort(paths)
+  return paths
+end
+
+--- @return string
+local function first_line()
+  return assert(api.nvim_buf_get_lines(0, 0, 1, true)[1])
+end
+
 --- Run a system command and timeout after 10 seconds.
 --- @param cmd string[]
 --- @param silent boolean?
 --- @param env? table<string,string|number>
 --- @return string
 local function system(cmd, silent, env)
-  if fn.executable(assert(cmd[1])) == 0 then
+  if api.nvim_exepath(assert(cmd[1])) == '' then
     error(string.format('executable not found: "%s"', cmd[1]), 0)
   end
 
@@ -286,15 +307,15 @@ function M._match_manpage_path(paths, name, sect)
       -- On some systems, there are multiple extensions, e.g. strlen.3.gz
       -- We must test all of the extensions to make sure we get the correct match.
       -- Limit to 3 tests to avoid the risk of getting stuck.
-      local root = v
+      local root = vim.fs.basename(v)
       for _ = 1, 3 do
-        local extension = fn.fnamemodify(root, ':e')
+        local rest, extension = root:match('^(.+)%.([^.]*)$')
         if extension == sect then
           return true
-        elseif extension == '' then
+        elseif not rest or extension == '' then
           return false
         end
-        root = fn.fnamemodify(root, ':r')
+        root = rest
       end
       return false
     end, namematches)
@@ -397,7 +418,7 @@ local function parse_path(path)
     or path:match('%.lzma$')
     or path:match('%.Z$')
   then
-    tail = fn.fnamemodify(tail, ':r')
+    tail = tail:match('^(.+)%.[^.]*$') or tail
   end
   return tail:match('^(.+)%.([^.]+)$')
 end
@@ -408,14 +429,11 @@ local function find_man()
     return true
   end
 
-  local win = 1
-  while win <= fn.winnr('$') do
-    local buf = fn.winbufnr(win)
-    if vim.bo[buf].filetype == 'man' then
-      vim.cmd(win .. 'wincmd w')
+  for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+    if vim.bo[api.nvim_win_get_buf(win)].filetype == 'man' then
+      api.nvim_set_current_win(win)
       return true
     end
-    win = win + 1
   end
   return false
 end
@@ -525,12 +543,22 @@ local function get_paths(name, sect)
     return {}, "Could not determine man directories from: 'man -w', 'manpath' or $MANPATH"
   end
 
-  local mandirs = table.concat(vim.split(mandirs_raw, '[:\n]', { trimempty = true }), ',')
-
   sect = sect or ''
 
-  --- @type string[]
-  local paths = fn.globpath(mandirs, 'man[^\\/]*/' .. name .. '*.' .. sect .. '*', false, true)
+  -- Like globpath(mandirs, 'man*/' .. name .. '*.' .. sect .. '*').
+  local paths = {} --- @type string[]
+  for _, mandir in ipairs(vim.split(mandirs_raw, '[:\n]', { trimempty = true })) do
+    local found = {} --- @type string[]
+    for _, subdir in ipairs(list_dir(mandir, 'man')) do
+      for _, page in ipairs(list_dir(subdir, name)) do
+        if vim.fs.basename(page):find('.' .. sect, #name + 1, true) then
+          found[#found + 1] = page
+        end
+      end
+    end
+    table.sort(found)
+    vim.list_extend(paths, found)
+  end
 
   -- Prioritize the result from find_path as it obeys b:man_default_sects.
   local first = M._find_path(name, sect)
@@ -550,13 +578,16 @@ end
 --- @return string? sect
 --- @return string? psect
 --- @return string? name
+--- @return string[]? files File completions, when the name is a path.
 local function parse_cmdline(arg_lead, cmd_line)
   local args = vim.split(cmd_line, '%s+', { trimempty = true })
-  local cmd_offset = fn.index(args, 'Man')
-  if cmd_offset > 0 then
-    -- Prune all arguments up to :Man itself. Otherwise modifier commands like
-    -- :tab, :vertical, etc. would lead to a wrong length.
-    args = vim.list_slice(args, cmd_offset + 1)
+  for i = 2, #args do
+    if args[i] == 'Man' then
+      -- Prune all arguments up to :Man itself. Otherwise modifier commands like
+      -- :tab, :vertical, etc. would lead to a wrong length.
+      args = vim.list_slice(args, i)
+      break
+    end
   end
 
   if #args > 3 then
@@ -598,8 +629,14 @@ local function parse_cmdline(arg_lead, cmd_line)
       -- cursor (|) is at ':Man pri|'
       if arg_lead:match('/') then
         -- if the name is a path, complete files
-        -- TODO(nhooyr) why does this complete the last one automatically
-        return fn.glob(arg_lead .. '*', false, true)
+        local prefix = arg_lead:match('[^/]*$') --[[@as string]]
+        local dir = arg_lead:sub(1, #arg_lead - #prefix)
+        return nil,
+          nil,
+          nil,
+          vim.tbl_map(function(path)
+            return dir .. vim.fs.basename(path)
+          end, list_dir(vim.fs.normalize(dir), prefix))
       end
       name = arg_lead
       sect = ''
@@ -620,8 +657,10 @@ end
 --- @param arg_lead string
 --- @param cmd_line string
 function M.man_complete(arg_lead, cmd_line)
-  local sect, psect, name = parse_cmdline(arg_lead, cmd_line)
-  if not (sect and psect and name) then
+  local sect, psect, name, files = parse_cmdline(arg_lead, cmd_line)
+  if files then
+    return files
+  elseif not (sect and psect and name) then
     return {}
   end
 
@@ -679,7 +718,7 @@ end
 
 --- Called when Nvim is invoked as $MANPAGER.
 function M.init_pager()
-  if fn.getline(1):match('^%s*$') then
+  if first_line():match('^%s*$') then
     api.nvim_buf_set_lines(0, 0, 1, false, {})
   else
     vim.cmd('keepjumps 1')
@@ -688,7 +727,7 @@ function M.init_pager()
   -- Guess the ref from the heading (which is usually uppercase, so we cannot
   -- know the correct casing, cf. `man glDrawArraysInstanced`).
   --- @type string
-  local ref = (fn.getline(1):match('^[^)]+%)') or ''):gsub(' ', '_')
+  local ref = (first_line():match('^[^)]+%)') or ''):gsub(' ', '_')
   local ok, _, sect = pcall(parse_ref, ref)
   vim.b.man_sect = ok and (sect or '') or ''
 
@@ -696,16 +735,16 @@ function M.init_pager()
 
   -- Raw manpage into (:Man!) overlooks `match('man://')` condition,
   -- so if the buffer already exists, create new with a non existing name.
-  if fn.bufexists(man_bufname) == 1 then
+  if api.nvim_buf_find(man_bufname, {}) ~= 0 then
     local new_bufname = man_bufname
     for i = 1, 100 do
-      if fn.bufexists(new_bufname) == 0 then
+      if api.nvim_buf_find(new_bufname, {}) == 0 then
         break
       end
       new_bufname = ('%s?new=%s'):format(man_bufname, i)
     end
     vim.cmd.file({ new_bufname, mods = { silent = true } })
-  elseif not fn.bufname('%'):match('man://') then -- Avoid duplicate buffers, E95.
+  elseif not api.nvim_buf_get_name(0):match('man://') then -- Avoid duplicate buffers, E95.
     vim.cmd.file({ man_bufname, mods = { silent = true } })
   end
 
@@ -827,21 +866,15 @@ function M.read_page(ref)
   vim.bo.readonly = false
   vim.bo.swapfile = false
 
-  api.nvim_buf_set_lines(0, 0, -1, false, page)
-
-  while fn.getline(1):match('^%s*$') and api.nvim_buf_line_count(0) > 1 do
-    api.nvim_buf_set_lines(0, 0, 1, false, {})
-  end
   -- XXX: nroff justifies text by filling it with whitespace.  That interacts
   -- badly with our use of $MANWIDTH=999.  Hack around this by using a fixed
   -- size for those whitespace regions.
-  -- Use try/catch to avoid setting v:errmsg.
-  vim.cmd([[
-    try
-      keeppatterns keepjumps %s/\s\{199,}/\=repeat(' ', 10)/g
-    catch
-    endtry
-  ]])
+  page = page:gsub(('[ \t]'):rep(199) .. '[ \t]*', (' '):rep(10))
+  api.nvim_buf_set_lines(0, 0, -1, false, page)
+
+  while first_line():match('^%s*$') and api.nvim_buf_line_count(0) > 1 do
+    api.nvim_buf_set_lines(0, 0, 1, false, {})
+  end
   vim.cmd('1') -- Move cursor to first line
   highlight_man_page()
   set_options()
@@ -873,10 +906,9 @@ function M.show_toc()
   --- @type {bufnr:integer, lnum:integer, text:string}[]
   local toc = {}
 
-  local lnum = 2
-  local last_line = api.nvim_buf_line_count(0) - 1
-  while lnum > 0 and lnum < last_line do
-    local text = fn.getline(lnum)
+  local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+  for lnum = 2, #lines - 2 do
+    local text = assert(lines[lnum])
     if text:match('^%s+[-+]%S') or text:match('^   %S') or text:match('^%S') then
       toc[#toc + 1] = {
         bufnr = bufnr,
@@ -884,7 +916,6 @@ function M.show_toc()
         text = text:gsub('^%s+', ''):gsub('%s+$', ''),
       }
     end
-    lnum = fn.nextnonblank(lnum + 1)
   end
 
   api.nvim_set_qflist({ items = toc, title = 'Table of contents' }, { win = 0 })

@@ -57,9 +57,9 @@ vim.api.nvim_create_autocmd('BufReadCmd', {
         end
 
         if archive_kind == 'zip' then
-          if vim.fn.exists('#zip') == 1 then
+          if pcall(vim.api.nvim_get_autocmds, { group = 'zip' }) then
             vim.fn['zip#Browse'](tmpfile)
-          elseif vim.fn.exists('#nvim.zip') == 1 then
+          elseif pcall(vim.api.nvim_get_autocmds, { group = 'nvim.zip' }) then
             require('nvim.zip').browse(ev.buf, tmpfile)
           end
         else

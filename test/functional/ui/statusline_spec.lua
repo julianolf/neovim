@@ -1290,6 +1290,35 @@ describe('default statusline', function()
     ]])
   end)
 
+  it('shows the remote host only in the bottom-left window', function()
+    eq(
+      { left_top = false, left_bot = true, right = false, float = false },
+      exec_lua(function()
+        vim.env.SSH_CONNECTION = '1.2.3.4 1 5.6.7.8 22'
+        vim.o.laststatus = 2
+        local right = vim.api.nvim_get_current_win()
+        vim.cmd('leftabove vsplit | split')
+        local left_top = vim.api.nvim_get_current_win()
+        vim.cmd('wincmd j')
+        local left_bot = vim.api.nvim_get_current_win()
+        local float = vim.api.nvim_open_win(0, false, {
+          relative = 'editor',
+          row = 10,
+          col = 0,
+          width = 5,
+          height = 1,
+        })
+        local util = require('vim._core.util')
+        local wins = { left_top = left_top, left_bot = left_bot, right = right, float = float }
+        local res = {} --- @type table<string,boolean>
+        for k, win in pairs(wins) do
+          res[k] = vim.api.nvim_win_call(win, util.remote_host) ~= ''
+        end
+        return res
+      end)
+    )
+  end)
+
   it('shows busy status when buffer is set to be busy', function()
     exec_lua("vim.o.statusline = ''")
 

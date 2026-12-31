@@ -211,7 +211,7 @@ end
 --- @return string[]|nil # Command, or nil if not found.
 --- @return nil|string # Error message on failure, or nil on success.
 function M._get_open_cmd()
-  if vim.fn.has('mac') == 1 then
+  if assert(vim.uv.os_uname()).sysname == 'Darwin' then
     return { 'open' }, nil
   elseif vim.api.nvim_exepath('xdg-open') ~= '' then
     return { 'xdg-open' }, nil

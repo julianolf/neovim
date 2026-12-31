@@ -3,7 +3,6 @@ local fs = vim.fs
 local time = require('vim._core.time')
 local util = require('vim._core.util')
 local uv = vim.uv
-local N_ = vim.fn.gettext
 
 --- Parsed ex command arguments for builtin commands, passed from C via `nlua_call_excmd`.
 --- Inherits fields from user command args: name, args, bang, line1, line2, range, count, reg, smods.
@@ -63,7 +62,7 @@ local function checked_enable(names, enable)
     if name:find('*') == nil and vim.lsp.config[name] ~= nil then
       vim.lsp.enable(name, enable)
     else
-      util.echo_err(N_('E5801: No client config named: %s'):format(name))
+      util.echo_err(('E5801: No client config named: %s'):format(name))
     end
   end
 end
@@ -81,9 +80,9 @@ local function ex_lsp_enable(config_names)
     end
     if #config_names == 0 then
       if filetype == '' then
-        util.echo_err(N_('E5802: Current buffer has no filetype'))
+        util.echo_err('E5802: Current buffer has no filetype')
       else
-        util.echo_err(N_('E5803: No configs for filetype: %s'):format(filetype))
+        util.echo_err(('E5803: No configs for filetype: %s'):format(filetype))
       end
       return
     end
@@ -106,7 +105,7 @@ local function ex_lsp_disable(config_names)
       end)
       :totable()
     if #config_names == 0 then
-      util.echo_err(N_('E5804: No configs with clients attached to current buffer'))
+      util.echo_err('E5804: No configs with clients attached to current buffer')
       return
     end
   end
@@ -122,7 +121,7 @@ local function get_clients_from_names(client_names)
     local clients =
       vim.lsp.get_clients { bufnr = api.nvim_get_current_buf(), _uninitialized = true }
     if #clients == 0 then
-      util.echo_err(N_('E5805: No clients attached to current buffer'))
+      util.echo_err('E5805: No clients attached to current buffer')
     end
     return clients
   else
@@ -131,7 +130,7 @@ local function get_clients_from_names(client_names)
       :map(function(name)
         local clients = vim.lsp.get_clients { name = name, _uninitialized = true }
         if #clients == 0 then
-          util.echo_err(N_('E5806: No active clients matching name: %s'):format(name))
+          util.echo_err(('E5806: No active clients matching name: %s'):format(name))
         end
         return clients
       end)
@@ -172,7 +171,7 @@ local available_subcmds = vim.tbl_keys(actions)
 function M.ex_lsp(eap)
   local subcmd = eap.fargs[1]
   if not vim.list_contains(available_subcmds, subcmd) then
-    util.echo_err(N_('E5800: Invalid :lsp subcommand: %s'):format(subcmd))
+    util.echo_err(('E5800: Invalid :lsp subcommand: %s'):format(subcmd))
     return
   end
 
@@ -217,7 +216,7 @@ function M.ex_log(eap)
       path = fs.joinpath(log_dir, filename .. '.log')
     end
     if not uv.fs_stat(path) then
-      util.echo_err(N_('E5200: No such log file: %s'):format(path))
+      util.echo_err(('E5200: No such log file: %s'):format(path))
       return
     end
     util.wrapped_edit(path, eap.smods)
@@ -269,7 +268,7 @@ function M.ex_uptime()
   local now = assert(uv.clock_gettime('realtime'))
   local uptime = math.floor((now.sec * 1e9 + now.nsec - vim.v.starttime) / 1e9)
   local uptime_display = time.fmt_rtime(uptime)
-  api.nvim_echo({ { N_('Up %s'):format(uptime_display) } }, true)
+  api.nvim_echo({ { ('Up %s'):format(uptime_display) } }, true)
 end
 
 --- `:oldfiles` and `:browse oldfiles`. Lists v:oldfiles (plain `:oldfiles`) or shows (async)
@@ -278,13 +277,13 @@ end
 function M.ex_oldfiles(eap)
   local files = vim.v.oldfiles
   if not files or #files == 0 then
-    api.nvim_echo({ { N_('No old files') } }, false)
+    api.nvim_echo({ { 'No old files' } }, false)
     return
   end
 
   if eap.smods.browse then
     vim.ui.select(files, {
-      prompt = N_('Select an oldfile:'),
+      prompt = 'Select an oldfile:',
       kind = 'oldfiles',
     }, function(_, idx)
       if idx then
@@ -323,7 +322,7 @@ local function verify_plugin_list(names)
     end
   end
   if #not_found ~= 0 then
-    util.echo_err(N_('E5807: Plugin not installed: %s'):format(table.concat(not_found, ', ')))
+    util.echo_err(('E5807: Plugin not installed: %s'):format(table.concat(not_found, ', ')))
     return false
   end
   return true
@@ -342,7 +341,7 @@ function M.ex_packupdate(eap)
     elseif arg == '++lockfile' then
       target = 'lockfile'
     else
-      util.echo_err(N_('E474: Invalid argument'))
+      util.echo_err('E474: Invalid argument')
       return
     end
   end
@@ -373,13 +372,13 @@ function M.ex_packdel(eap)
     elseif arg == '++all' then
       all = true
     else
-      util.echo_err(N_('E474: Invalid argument'))
+      util.echo_err('E474: Invalid argument')
       return
     end
   end
   if all then
     if #plugins ~= 0 then
-      util.echo_err(N_('E5811: Cannot specify plugin names when using ++all'))
+      util.echo_err('E5811: Cannot specify plugin names when using ++all')
       return
     end
     plugins = vim.pack._get_names(not eap.bang)

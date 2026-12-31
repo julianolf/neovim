@@ -75,7 +75,7 @@ function M.app(path, bufnr)
     -- skip Erlang comments, might be something else
     if not findany(line, { '^%s*%%', '^%s*$' }) then
       if line:find('^%s*{') then
-        local name = fn.fnamemodify(path, ':t:r:r')
+        local name = fs.basename(path):gsub('(.)%.[^.]*$', '%1'):gsub('(.)%.[^.]*$', '%1')
         local lines = vim
           .iter(getlines(bufnr, lnum, lnum + 9))
           :filter(function(v)
@@ -1242,8 +1242,8 @@ function M.m4(path, bufnr)
 
   -- Repo heuristic for Autoconf M4 (nearby configure.ac)
   if
-    fn.filereadable(path .. '/../configure.ac') ~= 0
-    or fn.filereadable(path .. '/configure.ac') ~= 0
+    (vim.uv.fs_stat(path .. '/../configure.ac') or {}).type == 'file'
+    or (vim.uv.fs_stat(path .. '/configure.ac') or {}).type == 'file'
   then
     return 'config'
   end
@@ -1461,8 +1461,8 @@ end
 --- (Slow test) If a file contains a 'use' statement then it is almost certainly a Perl file.
 --- @type vim.filetype.mapfn
 function M.perl(path, bufnr)
-  local dir_name = fs.dirname(path)
-  if fn.fnamemodify(path, '%:e') == 't' and (dir_name == 't' or dir_name == 'xt') then
+  local dir_name = fs.basename(fs.dirname(path))
+  if path:find('[^/]%.t$') and (dir_name == 't' or dir_name == 'xt') then
     return 'perl'
   end
   local first_line = getline(bufnr, 1)
@@ -1689,11 +1689,12 @@ function M.rules(path)
   elseif findany(path, { '^/etc/polkit%-1/rules%.d', '/usr/share/polkit%-1/rules%.d' }) then
     return 'javascript'
   else
-    local ok, config_lines = pcall(fn.readfile, '/etc/udev/udev.conf')
-    if not ok then
+    local file = io.open('/etc/udev/udev.conf')
+    if not file then
       return 'hog'
     end
-    --- @cast config_lines -string
+    local config_lines = vim.split(file:read('*a'), '\n')
+    file:close()
     local dir = fs.dirname(path)
     for _, line in ipairs(config_lines) do
       local match = line:match(udev_rules_pattern)

@@ -540,8 +540,9 @@ function M.expand(input)
   ---
   --- @param text string|string[]
   local function append_to_snippet(text)
-    local shiftwidth = vim.fn.shiftwidth()
     local curbuf = vim.api.nvim_get_current_buf()
+    local shiftwidth = vim.bo[curbuf].shiftwidth
+    shiftwidth = shiftwidth ~= 0 and shiftwidth or vim.bo[curbuf].tabstop
     local expandtab = vim.bo[curbuf].expandtab
 
     local lines = {} --- @type string[]

@@ -1,5 +1,3 @@
-local N_ = vim.fn.gettext
-
 local M = {}
 
 --- @class vim._core.tag.Match
@@ -30,7 +28,7 @@ function M.select_tag(eap, extra)
   end
 
   vim.ui.select(items, {
-    prompt = N_('Select a tag:'),
+    prompt = 'Select a tag:',
     kind = 'tag',
     format_item = function(m)
       local marker = m.cur and '>' or ' '

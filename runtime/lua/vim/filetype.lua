@@ -1,5 +1,4 @@
 local api = vim.api
-local fn = vim.fn
 local is_url = vim._core.path_is_url
 
 local M = {}
@@ -194,10 +193,12 @@ end
 --- @param path string
 --- @param bufnr integer
 local function detect_noext(path, bufnr)
-  local root = fn.fnamemodify(path, ':r')
-  if root == path then
+  local tail = path:match('[^/]*$') --[[@as string]]
+  local root = tail:match('^(.+)%.[^.]*$')
+  if not root then
     return
   end
+  root = path:sub(1, #path - #tail) .. root
   return M.match({ buf = bufnr, filename = root })
 end
 
@@ -2175,7 +2176,7 @@ local pattern = {
     ['/etc/modules%.conf$'] = 'modconf',
     ['/etc/modules$'] = 'modconf',
     ['/etc/modutils/'] = starsetf(function(path, _bufnr)
-      if fn.executable(fn.expand(path)) ~= 1 then
+      if api.nvim_exepath(path) == '' then
         return 'modconf'
       end
     end),

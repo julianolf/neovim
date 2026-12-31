@@ -289,7 +289,6 @@ local uv = vim.uv
 local async = require('vim.async')
 local util = require('vim._core.util')
 local nvim_on = util.nvim_on
-local N_ = vim.fn.gettext
 
 local M = {}
 
@@ -1526,7 +1525,7 @@ function M.update(names, opts)
   local plug_list = plug_list_from_names(names)
   if #plug_list == 0 then
     if opts._ex then
-      util.echo_err(N_('E5808: Nothing to update'))
+      util.echo_err('E5808: Nothing to update')
     end
     return
   end
@@ -1616,7 +1615,7 @@ function M.del(names, opts)
   local plug_list = plug_list_from_names(names)
   if #plug_list == 0 then
     if opts._ex then
-      util.echo_err(N_('E5809: Nothing to remove'))
+      util.echo_err('E5809: Nothing to remove')
     end
     return
   end
@@ -1653,7 +1652,7 @@ function M.del(names, opts)
   if #not_deleted_names > 0 then
     local plugs = table.concat(not_deleted_names, ', ')
     if opts._ex then
-      util.echo_err(N_('E5810: Some plugins are active and were not deleted: %s'):format(plugs))
+      util.echo_err(('E5810: Some plugins are active and were not deleted: %s'):format(plugs))
       return
     else
       local msg = ('Some plugins are active and were not deleted: %s.'):format(plugs)

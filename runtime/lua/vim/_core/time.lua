@@ -1,5 +1,3 @@
-local N_ = vim.fn.gettext
-
 local M = {}
 
 --- @param seconds integer Time in seconds.
@@ -18,13 +16,13 @@ end
 --- @return string time Pretty representation of the time.
 function M.fmt_rtime(seconds)
   if seconds >= 86400 then
-    return fmt_unit(seconds, 86400, N_('1 day'), N_('%s days'))
+    return fmt_unit(seconds, 86400, '1 day', '%s days')
   elseif seconds >= 3600 then
-    return fmt_unit(seconds, 3600, N_('1 hour'), N_('%s hours'))
+    return fmt_unit(seconds, 3600, '1 hour', '%s hours')
   elseif seconds >= 60 then
-    return fmt_unit(seconds, 60, N_('1 minute'), N_('%s minutes'))
+    return fmt_unit(seconds, 60, '1 minute', '%s minutes')
   end
-  return fmt_unit(seconds, 1, N_('1 second'), N_('%s seconds'))
+  return fmt_unit(seconds, 1, '1 second', '%s seconds')
 end
 
 --- Display a timestamp relative to now (e.g. "3 minutes ago", or "just now" within a minute).
@@ -33,7 +31,7 @@ end
 --- @return string time Human-readable representation of the relative time.
 function M.fmt_ago(ns)
   local seconds = os.time() - math.floor(ns / 1e9)
-  return seconds < 60 and N_('just now') or N_('%s ago'):format(M.fmt_rtime(seconds))
+  return seconds < 60 and 'just now' or ('%s ago'):format(M.fmt_rtime(seconds))
 end
 
 return M

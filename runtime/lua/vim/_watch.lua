@@ -550,7 +550,7 @@ local function inotify(path, opts, callback)
       end
 
       if data and #vim.trim(data) > 0 then
-        if vim.fn.has('linux') == 1 and vim.startswith(data, 'Failed to watch') then
+        if assert(uv.os_uname()).sysname == 'Linux' and vim.startswith(data, 'Failed to watch') then
           data = 'inotify(7) limit reached, see :h inotify-limitations for more info.'
         end
         on_error(data)

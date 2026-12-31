@@ -3,7 +3,6 @@
 local nvim_on = require('vim._core.util').nvim_on
 local echo_err = require('vim._core.util').echo_err
 local autoinstall = require('vim.net._autoinstall')
-local N_ = vim.fn.gettext
 
 local M = {}
 
@@ -751,7 +750,7 @@ end
 ---   unaffected.
 function M.connect(uri_str, chan)
   if vim.api.nvim_exepath(M.ssh_cmd[1]) == '' then
-    echo_err(N_('E6101: SSH connection failed: Not found on $PATH: %s'):format(M.ssh_cmd[1]))
+    echo_err(('E6101: SSH connection failed: Not found on $PATH: %s'):format(M.ssh_cmd[1]))
     return nil
   end
   local lines = {
@@ -782,7 +781,7 @@ function M.connect(uri_str, chan)
     return nil
   elseif not ok then
     report('failed', ('Failed to connect to %s'):format(uri_str))
-    echo_err(N_('E6101: SSH connection failed: %s'):format(local_sock))
+    echo_err(('E6101: SSH connection failed: %s'):format(local_sock))
     return nil
   end
   return local_sock, teardown

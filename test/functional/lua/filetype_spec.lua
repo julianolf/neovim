@@ -243,6 +243,20 @@ describe('vim.filetype', function()
     eq(buf, api.nvim_get_current_buf())
   end)
 
+  it('detects Perl test files in a t/ or xt/ directory', function()
+    eq(
+      { 'perl', 'perl', 'tads' },
+      exec_lua(function()
+        local contents = { 'ok(1);' }
+        return {
+          vim.filetype.match({ filename = '/proj/t/basic.t', contents = contents }),
+          vim.filetype.match({ filename = '/proj/xt/basic.t', contents = contents }),
+          vim.filetype.match({ filename = '/proj/lib/basic.t', contents = contents }),
+        }
+      end)
+    )
+  end)
+
   it('matches full paths', function()
     mkdir('Xfiletype')
     command('lcd Xfiletype')

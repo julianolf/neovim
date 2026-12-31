@@ -285,7 +285,7 @@ local function check_performance()
   health.start('Performance')
 
   -- Check buildtype
-  local version = vim.fn.execute('version')
+  local version = vim.api.nvim_exec2('version', { output = true }).output
   local bt_start, bt_end = vim.regex([[\v\cbuild type:?\s*[^\n\r\t]+]]):match_str(version)
   local buildtype = bt_start and version:sub(bt_start + 1, bt_end) or ''
   if buildtype == '' then
@@ -303,8 +303,10 @@ local function check_performance()
   -- check for slow shell invocation
   local slow_cmd_time = 1.5e9
   local start_time = vim.uv.hrtime()
-  -- Vimscript's system() is used to actually invoke a shell
-  vim.fn.system('echo 1')
+  local shell = vim.split(vim.o.shell, ' ', { trimempty = true })
+  vim.list_extend(shell, vim.split(vim.o.shellcmdflag, ' ', { trimempty = true }))
+  table.insert(shell, 'echo 1')
+  vim.system(shell):wait()
   local elapsed_time = vim.uv.hrtime() - start_time
   if elapsed_time > slow_cmd_time then
     health.warn(

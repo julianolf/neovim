@@ -26,8 +26,8 @@ end
 local function check_active()
   health.start('nvim.zip: active implementation')
 
-  local legacy = vim.fn.exists('#zip') == 1
-  local builtin = vim.fn.exists('#nvim.zip') == 1
+  local legacy = pcall(vim.api.nvim_get_autocmds, { group = 'zip' })
+  local builtin = pcall(vim.api.nvim_get_autocmds, { group = 'nvim.zip' })
 
   if legacy then
     health.info('`old-zip` is loaded, so it handles archives instead of zip.lua')

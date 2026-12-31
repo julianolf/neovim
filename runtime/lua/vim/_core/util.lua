@@ -175,9 +175,15 @@ function M.remote_host()
   if not vim.env.SSH_CONNECTION then
     return ''
   end
-  local win = vim.fn.winnr()
   -- No window below or left of it (floats always have one).
-  local bottom_left = vim.fn.winnr('j') == win and vim.fn.winnr('h') == win
+  local row, col = unpack(vim.api.nvim_win_get_position(0))
+  local bottom_left = col == 0 and vim.api.nvim_win_get_config(0).relative == ''
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local pos = vim.api.nvim_win_get_position(win)
+    if vim.api.nvim_win_get_config(win).relative == '' and pos[2] == 0 and pos[1] > row then
+      bottom_left = false
+    end
+  end
   return (vim.o.laststatus == 3 or bottom_left) and vim.uv.os_gethostname() or ''
 end
 

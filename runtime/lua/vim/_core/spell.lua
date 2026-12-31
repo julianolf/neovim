@@ -1,5 +1,3 @@
-local N_ = vim.fn.gettext
-
 local M = {}
 
 --- @class vim._core.spell.Suggestion
@@ -18,7 +16,7 @@ local M = {}
 --- @param bad string The misspelled word being replaced.
 function M.select_suggest(items, bad)
   vim.ui.select(items, {
-    prompt = N_('Change "%s" to:'):format(bad),
+    prompt = ('Change "%s" to:'):format(bad),
     kind = 'spell',
     format_item = function(s)
       local extra = s.extra and (' < "' .. s.extra .. '"') or ''

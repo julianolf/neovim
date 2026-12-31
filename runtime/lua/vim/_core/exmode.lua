@@ -3,7 +3,6 @@
 --- - `open()`: interactive (`[count]q:`, `nvim -e`), a keep-open "cmdwin" REPL.
 
 local api = vim.api
-local N_ = vim.fn.gettext
 local util = require('vim._core.util')
 
 local M = {}
@@ -101,7 +100,7 @@ function M.open()
     return -- cmdwin failed to open (E1292 already echoed).
   end
   local buf = api.nvim_get_current_buf()
-  api.nvim_buf_set_name(buf, N_('[Ex mode]'))
+  api.nvim_buf_set_name(buf, '[Ex mode]')
   local block_start = api.nvim_buf_line_count(buf)
   cont_lines = {}
   vim.wo[0][0].statuscolumn = '%#NonText#%{v:lua.require("vim._core.exmode")._statuscolumn()}'
@@ -115,7 +114,7 @@ function M.open()
     end
   end
 
-  api.nvim_echo({ { N_('Entering Ex mode.  Type "visual" to go to Normal mode.') } }, true, {})
+  api.nvim_echo({ { 'Entering Ex mode.  Type "visual" to go to Normal mode.' } }, true, {})
 
   local function run()
     if not api.nvim_win_is_valid(caller) then
@@ -156,7 +155,7 @@ function M.open()
     if line == '' then
       -- Empty line: advance one line (POSIX ex "+"); auto-print below shows it.
       if prev_lnum >= api.nvim_buf_line_count(api.nvim_win_get_buf(caller)) then
-        put(out, N_('E501: At end-of-file'))
+        put(out, 'E501: At end-of-file')
       else
         api.nvim_win_set_cursor(caller, { prev_lnum + 1, 0 })
       end

@@ -368,8 +368,10 @@ function M.show_msg(tgt, kind, content, replace_last, append, id)
 
   local function set_target_pos()
     if tgt == 'msg' then
-      local width_cmd = [[echo max(map(range(1, line('$')), 'virtcol([v:val, "$"])'))]]
-      local width = vim._assert_integer(fn.win_execute(ui.wins.msg, width_cmd)) - 1
+      local width = 0
+      for i, line in ipairs(api.nvim_buf_get_lines(ui.bufs.msg, 0, -1, false)) do
+        width = math.max(width, api.nvim_win_get_virtcol(ui.wins.msg, i, #line)[1])
+      end
       api.nvim_win_resize(ui.wins.msg, width, -1)
       local texth = api.nvim_win_text_height(ui.wins.msg, { start_row = start_row, end_row = row })
       if texth.all > math.ceil(lines * 0.5) then
@@ -578,7 +580,9 @@ function M.msg_show(kind, content, replace_last, _, append, id, trigger)
       -- Position cursor at start of first or last message at bottom of window.
       -- Keep Normal commands: nvim_win_set_cursor() only ensures visibility, while zb
       -- reliably places the final message at the bottom. :noautocmd avoids #40780.
-      fn.win_execute(ui.wins.pager, 'noautocmd norm! ' .. (open_pager and 'gg0' or 'G0zb'))
+      api.nvim_win_call(ui.wins.pager, function()
+        vim.cmd('noautocmd norm! ' .. (open_pager and 'gg0' or 'G0zb'))
+      end)
     end
   end
 end
@@ -720,21 +724,24 @@ local function dialog_on_key(_, typed)
   map['<Home>'], map['<End>'] = 'gg', 'G'
   map['<Up>'], map['<C-Y>'] = 'Hk', 'Hk'
   map['<Down>'], map['<C-E>'] = 'Lj', 'Lj'
-  map['<PageUp>'], map['<S-PageUp>'] = [[\<C-B>]], [[\<C-B>]]
-  map['<PageDown>'], map['<S-PageDown>'] = [[\<C-F>]], [[\<C-F>]]
+  map['<PageUp>'], map['<S-PageUp>'] = vim.keycode('<C-B>'), vim.keycode('<C-B>')
+  map['<PageDown>'], map['<S-PageDown>'] = vim.keycode('<C-F>'), vim.keycode('<C-F>')
 
   local ver = tonumber(o.mousescroll:match('ver:(%d+)')) or 3
   if ver > 0 then
-    map['<ScrollWheelUp>'], map['<ScrollWheelDown>'] = ver .. [[\<C-Y>]], ver .. [[\<C-E>]]
+    map['<ScrollWheelUp>'] = ver .. vim.keycode('<C-Y>')
+    map['<ScrollWheelDown>'] = ver .. vim.keycode('<C-E>')
   end
 
-  local info = map[typed] and fn.getwininfo(ui.wins.dialog)[1]
+  local info = map[typed] and api.nvim_win_get_info(ui.wins.dialog)
   if info and (not eob or info.botline < api.nvim_buf_line_count(ui.bufs.dialog)) then
     -- Keep Normal commands for screen-relative H/L and page scrolling behavior.
-    fn.win_execute(ui.wins.dialog, ('exe "norm! %s"'):format(map[typed]))
+    api.nvim_win_call(ui.wins.dialog, function()
+      vim.cmd.normal({ map[typed], bang = true })
+    end)
     set_top_bot_spill()
-    local updated = fn.getwininfo(ui.wins.dialog)[1]
-    return updated and updated.topline ~= info.topline and '' or nil
+    local updated = api.nvim_win_get_info(ui.wins.dialog)
+    return updated.topline ~= info.topline and '' or nil
   end
 end
 
@@ -838,7 +845,9 @@ function M.set_pos(tgt, focus)
         -- Ensure last line is visible and first line is at top of window.
         -- Keep Normal commands: nvim_win_set_cursor() only ensures visibility, while zb
         -- reliably places the final message at the bottom. :noautocmd avoids #40780.
-        fn.win_execute(ui.wins.msg, 'noautocmd norm! Gzb')
+        api.nvim_win_call(ui.wins.msg, function()
+          vim.cmd('noautocmd norm! Gzb')
+        end)
       elseif tgt == 'pager' and not in_pager then
         if focus then
           enter_pager()

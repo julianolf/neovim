@@ -120,7 +120,7 @@ describe('vim.ui', function()
       end
 
       exec_lua [[
-        vim.fn.has = function() return 0 end
+        vim.uv.os_uname = function() return { sysname = 'Linux', release = '' } end
         vim.api.nvim_exepath = function() return '' end
       ]]
       eq(

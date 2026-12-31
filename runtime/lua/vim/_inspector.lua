@@ -376,10 +376,10 @@ function vim.show_pos(buf, row, col, opts)
   if #items.semantic_tokens > 0 then
     append('Semantic Tokens', 'Title')
     nl()
-    local sorted_marks = vim.fn.sort(items.semantic_tokens, function(left, right)
-      local left_first = left.opts.priority < right.opts.priority
+    local sorted_marks = items.semantic_tokens
+    table.sort(sorted_marks, function(left, right)
+      return left.opts.priority < right.opts.priority
         or left.opts.priority == right.opts.priority and left.hl_group < right.hl_group
-      return left_first and -1 or 1
     end)
     for _, extmark in ipairs(sorted_marks) do
       item(extmark, 'priority: ' .. extmark.opts.priority)

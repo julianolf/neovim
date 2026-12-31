@@ -6,7 +6,7 @@ local protocol = require('vim.lsp.protocol')
 
 local M = {}
 
-if vim.fn.has('mac') == 1 then
+if assert(vim.uv.os_uname()).sysname == 'Darwin' then
   M._watchfunc = watch.watch
 elseif vim.api.nvim_exepath('inotifywait') ~= '' then
   M._watchfunc = watch.inotify

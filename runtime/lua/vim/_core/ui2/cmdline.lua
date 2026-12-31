@@ -117,7 +117,7 @@ end
 function M.cmdline_pos(pos)
   pos = #api.nvim_str_trans(cmdbuff:sub(1, pos))
   -- Add matchparen highlighting to non-prompt part of cmdline.
-  if pos > 0 and vim.g.loaded_matchparen == 1 and fn.exists(':DoMatchParen') > 0 then
+  if pos > 0 and vim.g.loaded_matchparen == 1 and api.nvim_get_commands({}).DoMatchParen ~= nil then
     api.nvim_win_set_cursor(ui.wins.cmd, { M.erow + 1, promptlen + pos - 1 })
     require('nvim.matchparen').highlight_matching_pair(ui.wins.cmd)
   end

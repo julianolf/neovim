@@ -1,5 +1,4 @@
 local api = vim.api
-local N_ = vim.fn.gettext
 
 local M = {}
 
@@ -52,7 +51,7 @@ end
 --- @param items string[] List of swapfile paths.
 function M.select_swap(items)
   vim.ui.select(items, {
-    prompt = N_('Select a swapfile:'),
+    prompt = 'Select a swapfile:',
     kind = 'swap',
     format_item = format_swap,
   }, function(_, idx)
@@ -70,9 +69,9 @@ end
 ---
 --- @param items string[] List of swapfile paths.
 function M.list_swaps(items)
-  local lines = { { N_('Swap files found:') .. '\n' } } ---@type [string][]
+  local lines = { { 'Swap files found:' .. '\n' } } ---@type [string][]
   if #items == 0 then
-    lines[#lines + 1] = { '   ' .. N_('-- none --') }
+    lines[#lines + 1] = { '   ' .. '-- none --' }
   else
     for i, path in ipairs(items) do
       lines[#lines + 1] = { ('%d. %s\n'):format(i, format_swap(path)) }

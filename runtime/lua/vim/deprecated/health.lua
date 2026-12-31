@@ -15,8 +15,9 @@ function M.check()
     local version, backtraces, alternative = v[1], v[2], v[3]
     local major_str, minor_str = version:match('(%d+)%.(%d+)')
     local major, minor = vim._assert_integer(major_str), vim._assert_integer(minor_str)
-    local removal_version = string.format('nvim-%d.%d', major, minor)
-    local will_be_removed = vim.fn.has(removal_version) == 1 and 'was removed' or 'will be removed'
+    local cur = vim.version()
+    local removed = cur.major > major or (cur.major == major and cur.minor >= minor)
+    local will_be_removed = removed and 'was removed' or 'will be removed'
 
     local msg = ('%s is deprecated. Feature %s in Nvim %s'):format(name, will_be_removed, version)
     local msg_alternative = alternative and ('use %s instead.'):format(alternative)

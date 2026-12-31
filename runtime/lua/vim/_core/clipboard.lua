@@ -140,7 +140,8 @@ local tools = {
   win32yank = function()
     local exe = 'win32yank.exe'
     if
-      vim.fn.has('wsl') == 1 and (vim.uv.fs_lstat(vim.api.nvim_exepath(exe)) or {}).type == 'link'
+      assert(vim.uv.os_uname()).release:lower():find('microsoft') ~= nil
+      and (vim.uv.fs_lstat(vim.api.nvim_exepath(exe)) or {}).type == 'link'
     then
       exe = assert(vim.uv.fs_realpath(vim.api.nvim_exepath(exe)))
     end
@@ -193,7 +194,7 @@ function M.detect()
   end
 
   local env = vim.env
-  if vim.fn.has('mac') == 1 then
+  if assert(vim.uv.os_uname()).sysname == 'Darwin' then
     return tools.pbcopy()
   elseif env.WAYLAND_DISPLAY and executable('wl-copy') and executable('wl-paste') then
     return tools['wl-copy']()
