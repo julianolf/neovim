@@ -57,6 +57,17 @@ describe('optwin.lua', function()
     neq(line, api.nvim_get_current_line())
   end)
 
+  it(':options goes to its window when it is open', function()
+    command 'options'
+    local optwin = api.nvim_get_current_win()
+    command 'wincmd p'
+    neq(optwin, api.nvim_get_current_win())
+    local nwins = #api.nvim_list_wins()
+    command 'options'
+    eq(optwin, api.nvim_get_current_win())
+    eq(nwins, #api.nvim_list_wins())
+  end)
+
   it(':options shows all options', function()
     local ignore = {
       -- These options are removed/unused/deprecated

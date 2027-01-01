@@ -62,6 +62,85 @@
 --- @field [3] any[][] virt_text
 --- @field [4] any[][] overlay_text
 
+local api = vim.api
+
+--- @param state vim.tohtml.state
+--- @param row integer (1-index)
+--- @return string
+local function getline(state, row)
+  return api.nvim_buf_get_lines(state.bufnr, row - 1, row, false)[1] or ''
+end
+
+--- Finds the matches of the Lua pattern {pat} in the lines of {buf}, like |matchbufline()|.
+--- @param buf integer
+--- @param pat string
+--- @return {lnum: integer, byteidx: integer, text: string}[] byteidx is 0-indexed
+local function find_all(buf, pat)
+  local out = {}
+  for lnum, line in ipairs(api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    local init = 1
+    while init <= #line do
+      local s, e = line:find(pat, init)
+      if not s or not e then
+        break
+      end
+      out[#out + 1] = { lnum = lnum, byteidx = s - 1, text = line:sub(s, e) }
+      init = e + 1
+    end
+  end
+  return out
+end
+
+--- @class (private) vim.tohtml.hl_attrs
+--- @field fg string
+--- @field bg string
+--- @field sp string
+--- @field bold? true
+--- @field italic? true
+--- @field underline? true
+--- @field undercurl? true
+--- @field strikethrough? true
+
+--- Gets the colors and attributes of highlight group {hl}, like |synIDattr()|: the GUI ones with
+--- 'termguicolors' or an RGB UI attached, else the cterm ones. Colors are "#rrggbb", a cterm number, or "".
+--- @param hl integer|string Highlight id or name
+--- @return vim.tohtml.hl_attrs
+local function hl_attrs(hl)
+  local opts = { link = false } ---@type vim.api.keyset.get_highlight
+  if type(hl) == 'string' then
+    opts.name = hl
+  else
+    opts.id = hl
+  end
+  local info = api.nvim_get_hl(0, opts)
+  local gui = vim.o.termguicolors
+    or vim.iter(api.nvim_list_uis()):any(function(ui)
+      return ui.rgb
+    end)
+  --- @param v integer?
+  --- @return string
+  local function color(v)
+    return v == nil and '' or gui and ('#%06x'):format(v) or tostring(v)
+  end
+  local attrs = gui and info or info.cterm or {}
+  local fg, bg, sp ---@type integer?, integer?, integer?
+  if gui then
+    fg, bg, sp = info.fg, info.bg, info.sp
+  else
+    fg, bg = info.ctermfg, info.ctermbg
+  end
+  return {
+    fg = color(fg),
+    bg = color(bg),
+    sp = color(sp),
+    bold = attrs.bold,
+    italic = attrs.italic,
+    underline = attrs.underline,
+    undercurl = attrs.undercurl,
+    strikethrough = attrs.strikethrough,
+  }
+end
+
 --- @type string[]
 local notifications = {}
 
@@ -191,7 +270,7 @@ local background_color_cache = nil
 --- @type string?
 local foreground_color_cache = nil
 
-local len = vim.api.nvim_strwidth
+local len = api.nvim_strwidth
 
 --- @see https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Operating-System-Commands
 --- @param color "background"|"foreground"|integer
@@ -232,7 +311,7 @@ local function cterm_to_hex(colorstr)
     cterm_color_cache[color] = hex
   else
     notify("Couldn't get terminal colors, using fallback")
-    local t_Co = vim._assert_integer(vim.api.nvim_eval('&t_Co'))
+    local t_Co = vim._assert_integer(api.nvim_eval('&t_Co'))
     if t_Co <= 8 then
       cterm_color_cache = cterm_8_to_hex
     elseif t_Co == 88 then
@@ -250,7 +329,7 @@ end
 
 --- @return string
 local function get_background_color()
-  local bg = vim.fn.synIDattr(vim.fn.hlID('Normal'), 'bg#')
+  local bg = hl_attrs('Normal').bg
   if bg ~= '' then
     return cterm_to_hex(bg)
   end
@@ -268,7 +347,7 @@ end
 
 --- @return string
 local function get_foreground_color()
-  local fg = vim.fn.synIDattr(vim.fn.hlID('Normal'), 'fg#')
+  local fg = hl_attrs('Normal').fg
   if fg ~= '' then
     return cterm_to_hex(fg)
   end
@@ -384,7 +463,7 @@ end
 local function generate_styletable(bufnr)
   --- @type vim.tohtml.styletable
   local styletable = {}
-  for row = 1, vim.api.nvim_buf_line_count(bufnr) + 1 do
+  for row = 1, api.nvim_buf_line_count(bufnr) + 1 do
     styletable[row] = { virt_lines = {}, pre_text = {} }
   end
   return styletable
@@ -395,7 +474,7 @@ local function styletable_syntax(state)
   for row = state.start, state.end_ do
     local prev_id = 0
     local prev_col --- @type integer?
-    for col = 1, #vim.fn.getline(row) + 1 do
+    for col = 1, #getline(state, row) + 1 do
       local hlid = vim.fn.synID(row, col, 1)
       hlid = hlid == 0 and 0 or assert(register_hl(state, hlid))
       if hlid ~= prev_id then
@@ -428,7 +507,7 @@ local function styletable_diff(state)
     end
     local prev_id = 0
     local prev_col --- @type integer?
-    for col = 1, #vim.fn.getline(row) do
+    for col = 1, #getline(state, row) do
       local hlid = vim.fn.diff_hlID(row, col)
       hlid = hlid == 0 and 0 or assert(register_hl(state, hlid))
       if hlid ~= prev_id then
@@ -440,7 +519,7 @@ local function styletable_diff(state)
       end
     end
     if prev_id ~= 0 then
-      styletable_insert_range(state, row, assert(prev_col), row, #vim.fn.getline(row) + 1, prev_id)
+      styletable_insert_range(state, row, assert(prev_col), row, #getline(state, row) + 1, prev_id)
     end
   end
 end
@@ -521,7 +600,7 @@ local function _styletable_extmarks_virt_text(state, extmark, namespaces)
   --- @type integer,integer
   local row, col = extmark[2], extmark[3]
   if
-    row < vim.api.nvim_buf_line_count(state.bufnr)
+    row < api.nvim_buf_line_count(state.bufnr)
     and (
       extmark[4].virt_text_pos == 'inline'
       or extmark[4].virt_text_pos == 'eol'
@@ -529,7 +608,7 @@ local function _styletable_extmarks_virt_text(state, extmark, namespaces)
     )
   then
     if extmark[4].virt_text_pos == 'eol' then
-      style_line_insert_virt_text(styletable[row + 1], #vim.fn.getline(row + 1) + 1, { ' ' })
+      style_line_insert_virt_text(styletable[row + 1], #getline(state, row + 1) + 1, { ' ' })
     end
     local virt_text_len = 0
     for _, i in
@@ -539,7 +618,7 @@ local function _styletable_extmarks_virt_text(state, extmark, namespaces)
       if extmark[4].virt_text_pos == 'eol' then
         style_line_insert_virt_text(
           styletable[row + 1],
-          #vim.fn.getline(row + 1) + 1,
+          #getline(state, row + 1) + 1,
           { i[1], hlid }
         )
       else
@@ -607,11 +686,11 @@ end
 local function styletable_extmarks(state)
   --TODO(altermo) extmarks may have col/row which is outside of the buffer, which could cause an error
   local bufnr = state.bufnr
-  local extmarks = vim.api.nvim_buf_get_extmarks(bufnr, -1, 0, -1, { details = true })
+  local extmarks = api.nvim_buf_get_extmarks(bufnr, -1, 0, -1, { details = true })
   --- @cast extmarks [integer,integer,integer,vim.api.keyset.extmark_details][]
 
   local namespaces = {} --- @type table<integer, string>
-  for ns, ns_id in pairs(vim.api.nvim_get_namespaces()) do
+  for ns, ns_id in pairs(api.nvim_get_namespaces()) do
     namespaces[ns_id] = ns
   end
   for _, v in ipairs(extmarks) do
@@ -633,7 +712,7 @@ local function styletable_folds(state)
   local styletable = state.style
   local has_folded = false
   for row = state.start, state.end_ do
-    local fold = vim.api.nvim_win_get_closed_fold(0, row)
+    local fold = api.nvim_win_get_closed_fold(0, row)
     if fold[1] then
       has_folded = true
       styletable[row].hide = true
@@ -650,7 +729,7 @@ local function styletable_folds(state)
   local foldtext = vim.o.foldtext
   local foldtext_fn = type(foldtext) == 'function' and foldtext
     or function()
-      return vim.api.nvim_eval(foldtext)
+      return api.nvim_eval(foldtext)
     end
   if has_folded and type(({ pcall(foldtext_fn) })[2]) == 'table' then
     notify('foldtext returning a table with highlights is not supported, HTML may be incorrect')
@@ -664,7 +743,7 @@ local function styletable_conceal(state)
     for row = state.start, state.end_ do
       --- @type table<integer,[integer,integer,string]>
       local conceals = {}
-      local line_len_exclusive = #vim.fn.getline(row) + 1
+      local line_len_exclusive = #getline(state, row) + 1
       for col = 1, line_len_exclusive do
         --- @type integer,string,integer
         local is_concealed, conceal, hlid = unpack(vim.fn.synconcealed(row, col) --[[@as table]])
@@ -704,7 +783,7 @@ local function styletable_match(state)
       do
         if key:match('^pos(%d+)$') then
           if #v == 1 then
-            range(v[1], 1, v[1], #vim.fn.getline(v[1]) + 1)
+            range(v[1], 1, v[1], #getline(state, v[1]) + 1)
           else
             range(v[1], v[2], v[1], v[3] + v[2])
           end
@@ -757,7 +836,7 @@ local function styletable_statuscolumn(state)
       --- @type table<integer,integer>
       local signcount = {}
       for _, extmark in
-        ipairs(vim.api.nvim_buf_get_extmarks(state.bufnr, -1, 0, -1, { details = true }))
+        ipairs(api.nvim_buf_get_extmarks(state.bufnr, -1, 0, -1, { details = true }))
       do
         --- @cast extmark [integer, integer, integer, vim.api.keyset.extmark_details]
         if extmark[4].sign_text then
@@ -798,7 +877,7 @@ local function styletable_statuscolumn(state)
   --- @type table<integer,vim.api.keyset.eval_statusline_ret>
   local statuses = {}
   for row = state.start, state.end_ do
-    local status = vim.api.nvim_eval_statusline(
+    local status = api.nvim_eval_statusline(
       statuscolumn,
       { winid = state.winid, use_statuscol_lnum = row, highlights = true }
     )
@@ -855,21 +934,19 @@ local function styletable_listchars(state)
       local style_line = state.style[row]
       style_line_insert_overlay_char(
         style_line,
-        #vim.fn.getline(row) + 1,
+        #getline(state, row) + 1,
         { listchars.eol, ids.NonText }
       )
     end
   end
 
   if listchars.tab and state.tabstop then
-    for _, match in
-      ipairs(vim.fn.matchbufline(state.bufnr, '\t', 1, '$') --[[@as (table[])]])
-    do
+    for _, match in ipairs(find_all(state.bufnr, '\t')) do
       -- Screen columns before the tab.
       local lnum, byteidx =
         match.lnum, --[[@as integer]]
         match.byteidx --[[@as integer]]
-      local vcol = vim.api.nvim_win_get_virtcol(state.winid, lnum, math.max(byteidx - 1, 0))[2] + 1
+      local vcol = api.nvim_win_get_virtcol(state.winid, lnum, math.max(byteidx - 1, 0))[2] + 1
       local tablen = #state.tabstop - (vcol % #state.tabstop)
       local text --- @type string
       if len(listchars.tab) == 3 then
@@ -892,9 +969,7 @@ local function styletable_listchars(state)
   end
 
   if listchars.space then
-    for _, match in
-      ipairs(vim.fn.matchbufline(state.bufnr, ' ', 1, '$') --[[@as (table[])]])
-    do
+    for _, match in ipairs(find_all(state.bufnr, ' ')) do
       style_line_insert_overlay_char(
         state.style[match.lnum],
         match.byteidx + 1,
@@ -904,9 +979,7 @@ local function styletable_listchars(state)
   end
 
   if listchars.multispace then
-    for _, match in
-      ipairs(vim.fn.matchbufline(state.bufnr, [[  \+]], 1, '$') --[[@as (table[])]])
-    do
+    for _, match in ipairs(find_all(state.bufnr, '  +')) do
       local text = utf8_sub(listchars.multispace:rep(len(match.text)), 1, len(match.text))
       for i = 1, len(text) do
         style_line_insert_overlay_char(
@@ -919,9 +992,7 @@ local function styletable_listchars(state)
   end
 
   if listchars.lead or listchars.leadmultispace then
-    for _, match in
-      ipairs(vim.fn.matchbufline(state.bufnr, [[^ \+]], 1, '$') --[[@as (table[])]])
-    do
+    for _, match in ipairs(find_all(state.bufnr, '^ +')) do
       local text = ''
       if len(match.text) == 1 or not listchars.leadmultispace then
         if listchars.lead then
@@ -941,9 +1012,7 @@ local function styletable_listchars(state)
   end
 
   if listchars.trail then
-    for _, match in
-      ipairs(vim.fn.matchbufline(state.bufnr, [[ \+$]], 1, '$') --[[@as (table[])]])
-    do
+    for _, match in ipairs(find_all(state.bufnr, ' +$')) do
       local text = listchars.trail:rep(len(match.text))
       for i = 1, len(text) do
         style_line_insert_overlay_char(
@@ -958,7 +1027,7 @@ local function styletable_listchars(state)
   if listchars.nbsp then
     for _, match in
       ipairs(
-        vim.fn.matchbufline(state.bufnr, '\226\128\175\\|\194\160', 1, '$') --[[@as (table[])]]
+        vim.list_extend(find_all(state.bufnr, '\226\128\175'), find_all(state.bufnr, '\194\160'))
       )
     do
       style_line_insert_overlay_char(
@@ -1018,30 +1087,29 @@ local function extend_style(out, state)
   )
   for hlid, name in pairs(state.highlights_name) do
     --TODO(altermo) use local namespace (instead of global 0)
-    local fg = vim.fn.synIDattr(hlid, 'fg#')
-    local bg = vim.fn.synIDattr(hlid, 'bg#')
-    local sp = vim.fn.synIDattr(hlid, 'sp#')
+    local a = hl_attrs(hlid)
+    local fg, bg, sp = a.fg, a.bg, a.sp
     local decor_line = {}
-    if vim.fn.synIDattr(hlid, 'underline') ~= '' then
+    if a.underline then
       table.insert(decor_line, 'underline')
     end
-    if vim.fn.synIDattr(hlid, 'strikethrough') ~= '' then
+    if a.strikethrough then
       table.insert(decor_line, 'line-through')
     end
-    if vim.fn.synIDattr(hlid, 'undercurl') ~= '' then
+    if a.undercurl then
       table.insert(decor_line, 'underline')
     end
     local c = {
       color = fg ~= '' and cterm_to_hex(fg) or nil,
       ['background-color'] = bg ~= '' and cterm_to_hex(bg) or nil,
-      ['font-style'] = vim.fn.synIDattr(hlid, 'italic') ~= '' and 'italic' or nil,
-      ['font-weight'] = vim.fn.synIDattr(hlid, 'bold') ~= '' and 'bold' or nil,
+      ['font-style'] = a.italic and 'italic' or nil,
+      ['font-weight'] = a.bold and 'bold' or nil,
       ['text-decoration-line'] = not vim.tbl_isempty(decor_line) and table.concat(decor_line, ' ')
         or nil,
       -- TODO(ribru17): fallback to displayed text color if sp not set
       ['text-decoration-color'] = sp ~= '' and cterm_to_hex(sp) or nil,
       --TODO(altermo) if strikethrough and undercurl then the strikethrough becomes wavy
-      ['text-decoration-style'] = vim.fn.synIDattr(hlid, 'undercurl') ~= '' and 'wavy' or nil,
+      ['text-decoration-style'] = a.undercurl and 'wavy' or nil,
     }
     local attrs = {}
     for attr, val in pairs(c) do
@@ -1063,7 +1131,7 @@ local function extend_head(out, state)
   if state.title ~= false then
     table.insert(out, ('<title>%s</title>'):format(state.title))
   end
-  local colorscheme = vim.api.nvim_exec2('colorscheme', { output = true }).output
+  local colorscheme = api.nvim_exec2('colorscheme', { output = true }).output
   table.insert(
     out,
     ('<meta name="colorscheme" content="%s"></meta>'):format(html_escape(colorscheme))
@@ -1174,7 +1242,7 @@ local function extend_pre(out, state)
     if style_line.hide then
       return
     end
-    local line = vim.api.nvim_buf_get_lines(state.bufnr, row - 1, row, false)[1] or ''
+    local line = api.nvim_buf_get_lines(state.bufnr, row - 1, row, false)[1] or ''
     local s = ''
     if inside then
       s = s .. _pre_text_to_html(state, row)
@@ -1242,8 +1310,7 @@ local function extend_pre(out, state)
         s = s
           .. _char_to_html(
             state,
-            char
-              or { vim.api.nvim_buf_get_text(state.bufnr, row - 1, col - 1, row - 1, col, {})[1] }
+            char or { api.nvim_buf_get_text(state.bufnr, row - 1, col - 1, row - 1, col, {})[1] }
           )
       end
     end
@@ -1256,7 +1323,7 @@ local function extend_pre(out, state)
     end
   end
 
-  for row = 1, vim.api.nvim_buf_line_count(state.bufnr) + 1 do
+  for row = 1, api.nvim_buf_line_count(state.bufnr) + 1 do
     loop(row)
   end
   out[out_start] = out[out_start] .. before
@@ -1286,15 +1353,15 @@ end
 --- @param global_state vim.tohtml.state.global
 --- @return vim.tohtml.state
 local function global_state_to_state(winid, global_state)
-  local bufnr = vim.api.nvim_win_get_buf(winid)
+  local bufnr = api.nvim_win_get_buf(winid)
   local opt = global_state.conf
   local width = opt.width or vim.bo[bufnr].textwidth
   if not width or width < 1 then
-    width = vim.api.nvim_win_get_width(winid)
+    width = api.nvim_win_get_width(winid)
   end
-  local range = opt.range or { 1, vim.api.nvim_buf_line_count(bufnr) }
+  local range = opt.range or { 1, api.nvim_buf_line_count(bufnr) }
   local state = setmetatable({
-    winid = winid == 0 and vim.api.nvim_get_current_win() or winid,
+    winid = winid == 0 and api.nvim_get_current_win() or winid,
     opt = vim.wo[winid],
     style = generate_styletable(bufnr),
     bufnr = bufnr,
@@ -1372,7 +1439,7 @@ end
 --- @return string[]
 local function win_to_html(winid, opt)
   opt = opt or {}
-  local title = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(winid))
+  local title = api.nvim_buf_get_name(api.nvim_win_get_buf(winid))
 
   local global_state = opt_to_global_state(opt, title)
   local state = global_state_to_state(winid, global_state)
