@@ -126,6 +126,31 @@ Window nvim_tabpage_get_win(Tabpage tabpage, Error *err)
   abort();
 }
 
+/// Gets the previous window of a tabpage, the one `CTRL-W p` goes to (|winnr()| with `'#'`).
+///
+/// @param tabpage  |tab-ID|, or 0 for current tabpage
+/// @param[out] err Error details, if any
+/// @return |window-ID|, or 0 if there is none.
+Window nvim_tabpage_get_prev_win(Tabpage tabpage, Error *err)
+  FUNC_API_SINCE(16)
+{
+  tabpage_T *tab = find_tab_by_handle(tabpage, err);
+  if (!tab) {
+    return 0;
+  }
+  win_T *wp = tab == curtab ? prevwin : tab->tp_prevwin;
+  win_T *cur = tab == curtab ? curwin : tab->tp_curwin;
+  if (wp == NULL || wp == cur) {
+    return 0;
+  }
+  FOR_ALL_WINDOWS_IN_TAB(w, tab) {
+    if (w == wp) {
+      return wp->handle;
+    }
+  }
+  return 0;
+}
+
 /// Sets the current window in a tabpage
 ///
 /// @param tabpage  |tab-ID|, or 0 for current tabpage

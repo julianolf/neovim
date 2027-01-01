@@ -1320,6 +1320,23 @@ nvim_get_hl_id_by_name({name})                      *nvim_get_hl_id_by_name()*
     Return: ~
         (`integer`)
 
+nvim_get_hl_name({hl_id}, {opts})                         *nvim_get_hl_name()*
+    Gets the name of a highlight group, like `synIDattr(hl_id, 'name')`.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {hl_id}  (`integer`) Highlight group id, see
+                 |nvim_get_hl_id_by_name()|.
+      • {opts}   (`vim.api.keyset.get_hl_name?`) Optional parameters.
+                 • link: (boolean, default true) When false, get the name of
+                   the group that {hl_id} finally links to, like
+                   |synIDtrans()|.
+
+    Return: ~
+        (`string`) The group name.
+
 nvim_get_hl_ns({opts})                                      *nvim_get_hl_ns()*
     Gets the active highlight namespace.
 
@@ -4686,6 +4703,19 @@ nvim_tabpage_get_number({tabpage})                 *nvim_tabpage_get_number()*
     Return: ~
         (`integer`) Tabpage number
 
+nvim_tabpage_get_prev_win({tabpage})             *nvim_tabpage_get_prev_win()*
+    Gets the previous window of a tabpage, the one `CTRL-W p` goes to
+    (|winnr()| with `'#'`).
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {tabpage}  (`integer`) |tab-ID|, or 0 for current tabpage
+
+    Return: ~
+        (`integer`) |window-ID|, or 0 if there is none.
+
 nvim_tabpage_get_var({tabpage}, {name})               *nvim_tabpage_get_var()*
     Gets a tab-scoped (t:) variable
 
@@ -5213,6 +5243,56 @@ nvim_win_get_cursor({win})                             *nvim_win_get_cursor()*
     See also: ~
       • |getcurpos()|
 
+nvim_win_get_diff({win}, {row})                          *nvim_win_get_diff()*
+    Gets the |diff-mode| state of a line of a window: the filler lines above
+    it and the highlight groups used to show it, like |diff_filler()| and
+    |diff_hlID()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+      • {row}  (`integer`) Line number (1-based). One past the last line gives
+               the filler lines below it.
+
+    Return: ~
+        (`vim.api.keyset.win_diff`) Dict with these keys:
+        • changes: (dict[]) Changed text in a changed line, with "start_col"
+          and "end_col" (0-based, end exclusive) and "hl_group" ("DiffText" or
+          "DiffTextAdd").
+        • filler: (integer) Number of filler lines above the line.
+        • hl_group: (string) "DiffAdd" for an added line, "DiffChange" for a
+          changed line, or "" when the line is not changed.
+
+nvim_win_get_foldlevel({win}, {row})                *nvim_win_get_foldlevel()*
+    Gets the fold level of a line in a window, like |foldlevel()|: 0 when it
+    is not in a fold.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+      • {row}  (`integer`) Line number (1-based).
+
+    Return: ~
+        (`integer`) Fold level, or -1 while the folds are being updated.
+
+nvim_win_get_foldtext({win}, {row})                  *nvim_win_get_foldtext()*
+    Gets the text shown for the closed fold at a line of a window, like
+    |foldtextresult()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+      • {row}  (`integer`) Line number (1-based).
+
+    Return: ~
+        (`string`) The fold text, or "" when the line is not in a closed fold.
+
 nvim_win_get_height({win})                             *nvim_win_get_height()*
     Gets the window height
 
@@ -5262,6 +5342,27 @@ nvim_win_get_info({win})                                 *nvim_win_get_info()*
         • wincol: Leftmost screen column of the window, starting at 1.
         • winnr: Window number.
         • winrow: Topmost screen line of the window, starting at 1.
+
+nvim_win_get_matches({win})                           *nvim_win_get_matches()*
+    Gets the matches of a window (|:match|, |matchadd()|, |matchaddpos()|),
+    like |getmatches()|.
+
+    Attributes: ~
+        Since: 0.14.0
+
+    Parameters: ~
+      • {win}  (`integer`) |window-ID|, or 0 for current window
+
+    Return: ~
+        (`vim.api.keyset.win_match[]`) List of dicts with these keys:
+        • conceal: (string?) Conceal character.
+        • hl_group: (string) Highlight group.
+        • id: (integer) Match id.
+        • pattern: (string?) |pattern| of a match from |:match| or
+          |matchadd()|.
+        • pos: (array?) Positions of a match from |matchaddpos()|: `[row]` for
+          a whole line, or `[row, col, len]` (1-based col, length in bytes).
+        • priority: (integer) Priority.
 
 nvim_win_get_number({win})                             *nvim_win_get_number()*
     Gets the window number
@@ -5490,13 +5591,16 @@ nvim_win_search({win}, {pattern}, {opts})                  *nvim_win_search()*
                    • accept_pos: (boolean, default false) Accept a match at
                      the start position.
                    • backward: (boolean, default false) Search backward.
+                   • end_pos: (boolean, default false) Also return the end of
+                     the match.
                    • pos: (integer[]) `[row, col]` to start from. Default: the
                      cursor of the window.
                    • wrap: (boolean, default 'wrapscan') Wrap around the end
                      of the buffer.
 
     Return: ~
-        (`[integer, integer]`) `[row, col]` of the start of the match, or an
+        (`integer[]`) `[row, col]` of the start of the match,
+        `[row, col, end_row, end_col]` (end exclusive) with `end_pos`, or an
         empty array if there is none.
 
 nvim_win_set_buf({win}, {buf})                            *nvim_win_set_buf()*

@@ -552,9 +552,15 @@ typedef struct {
   OptionalKeys is_set__win_search_;
   Boolean accept_pos;
   Boolean backward;
+  Boolean end_pos;
   Array pos;
   Boolean wrap;
 } Dict(win_search);
+
+typedef struct {
+  OptionalKeys is_set__get_hl_name_;
+  Boolean link;
+} Dict(get_hl_name);
 
 typedef struct {
   OptionalKeys is_set__connect_;

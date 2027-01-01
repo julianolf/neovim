@@ -12,6 +12,22 @@ local pcall_err = t.pcall_err
 local ok = t.ok
 local assert_alive = n.assert_alive
 
+describe('API: nvim_get_hl_name', function()
+  before_each(clear)
+
+  it('gets the name of a highlight group', function()
+    local id = api.nvim_get_hl_id_by_name('NewGroup')
+    eq('NewGroup', api.nvim_get_hl_name(id, {}))
+    eq('NewGroup', api.nvim_get_hl_name(id, { link = false }))
+    command('hi link NewGroup Comment')
+    eq('NewGroup', api.nvim_get_hl_name(id, {}))
+    eq('Comment', api.nvim_get_hl_name(id, { link = false }))
+    eq(fn.synIDattr(fn.synIDtrans(id), 'name'), api.nvim_get_hl_name(id, { link = false }))
+    eq('Invalid highlight id: 0', pcall_err(api.nvim_get_hl_name, 0, {}))
+    eq('Invalid highlight id: 99999', pcall_err(api.nvim_get_hl_name, 99999, {}))
+  end)
+end)
+
 describe('API: set highlight', function()
   local highlight_color = {
     fg = tonumber('0xff0000'),

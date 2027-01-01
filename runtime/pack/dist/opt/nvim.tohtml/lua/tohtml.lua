@@ -398,15 +398,11 @@ local function register_hl(state, hl)
   if type(hl) == 'nil' then
     return
   elseif type(hl) == 'string' then
-    hl = vim.fn.hlID(hl)
-    assert(hl ~= 0)
+    hl = api.nvim_get_hl_id_by_name(hl)
   end
-  hl = vim.fn.synIDtrans(hl)
-  if not state.highlights_name[hl] then
-    local name = vim.fn.synIDattr(hl, 'name')
-    assert(name ~= '')
-    state.highlights_name[hl] = name
-  end
+  local name = api.nvim_get_hl_name(hl, { link = false })
+  hl = api.nvim_get_hl_id_by_name(name)
+  state.highlights_name[hl] = name
   return hl
 end
 
@@ -493,8 +489,8 @@ local function styletable_diff(state)
   local styletable = state.style
   for row = state.start, state.end_ do
     local style_line = styletable[row]
-    local filler = vim.fn.diff_filler(row)
-    if filler ~= 0 then
+    local diff = api.nvim_win_get_diff(state.winid, row)
+    if diff.filler ~= 0 then
       local fillchars = vim.opt_local.fillchars:get() --[[@as table<string,string>]]
       local fill = fillchars.diff or '-'
       table.insert(
@@ -505,21 +501,24 @@ local function styletable_diff(state)
     if row == state.end_ + 1 then
       break
     end
-    local prev_id = 0
-    local prev_col --- @type integer?
-    for col = 1, #getline(state, row) do
-      local hlid = vim.fn.diff_hlID(row, col)
-      hlid = hlid == 0 and 0 or assert(register_hl(state, hlid))
-      if hlid ~= prev_id then
-        if prev_id ~= 0 then
-          styletable_insert_range(state, row, assert(prev_col), row, col, prev_id)
+    local line_len = #getline(state, row)
+    if diff.hl_group ~= '' and line_len > 0 then
+      local line_hl = assert(register_hl(state, diff.hl_group))
+      local col = 1 -- 1-based start of the part not styled yet
+      for _, change in ipairs(diff.changes) do
+        if change.start_col < change.end_col then
+          if col <= change.start_col then
+            styletable_insert_range(state, row, col, row, change.start_col + 1, line_hl)
+          end
+          local hl = assert(register_hl(state, change.hl_group))
+          local ecol = change.end_col >= line_len and line_len + 1 or change.end_col + 1
+          styletable_insert_range(state, row, change.start_col + 1, row, ecol, hl)
+          col = ecol
         end
-        prev_col = col
-        prev_id = hlid
       end
-    end
-    if prev_id ~= 0 then
-      styletable_insert_range(state, row, assert(prev_col), row, #getline(state, row) + 1, prev_id)
+      if col <= line_len then
+        styletable_insert_range(state, row, col, row, line_len + 1, line_hl)
+      end
     end
   end
 end
@@ -720,7 +719,7 @@ local function styletable_folds(state)
     if fold[1] == row then
       local hlid = register_hl(state, 'Folded')
       ---TODO(altermo): Is there a way to get highlighted foldtext?
-      local foldtext = vim.fn.foldtextresult(row)
+      local foldtext = api.nvim_win_get_foldtext(state.winid, row)
       local fillchars = vim.opt.fillchars:get() --[[@as table<string,string>]]
       foldtext = foldtext .. (fillchars.fold or '·'):rep(state.width - #foldtext)
       table.insert(styletable[row].virt_lines, { { foldtext, hlid } })
@@ -764,36 +763,49 @@ end
 
 --- @param state vim.tohtml.state
 local function styletable_match(state)
-  for _, match in ipairs(vim.fn.getmatches(state.winid)) do
-    local hlid = register_hl(state, match.group)
+  for _, match in ipairs(api.nvim_win_get_matches(state.winid)) do
+    local hlid = register_hl(state, match.hl_group)
     --- @param srow integer
     --- @param scol integer
     --- @param erow integer
     --- @param ecol integer
     local function range(srow, scol, erow, ecol)
-      if match.group == 'Conceal' and state.opt.conceallevel ~= 0 then
+      if match.hl_group == 'Conceal' and state.opt.conceallevel ~= 0 then
         styletable_insert_conceal(state, srow, scol, erow, ecol, match.conceal or '', hlid)
       else
         styletable_insert_range(state, srow, scol, erow, ecol, hlid)
       end
     end
-    if match.pos1 then
-      for key, v in
-        pairs(match --[[@as table<string,[integer,integer,integer]>]])
-      do
-        if key:match('^pos(%d+)$') then
-          if #v == 1 then
-            range(v[1], 1, v[1], #getline(state, v[1]) + 1)
-          else
-            range(v[1], v[2], v[1], v[3] + v[2])
-          end
+    if match.pos then
+      for _, v in ipairs(match.pos) do
+        local row, col, nbytes = assert(v[1]), v[2], v[3]
+        if col and nbytes then
+          range(row, col, row, col + nbytes)
+        else
+          range(row, 1, row, #getline(state, row) + 1)
         end
       end
     else
-      for _, v in
-        ipairs(vim.fn.matchbufline(state.bufnr, assert(match.pattern), 1, '$') --[[@as (table[])]])
-      do
-        range(v.lnum, v.byteidx + 1, v.lnum, v.byteidx + 1 + #v.text)
+      -- Like the match highlighting, 'ignorecase' does not apply (but "\c" does).
+      local pat = '\\C' .. assert(match.pattern)
+      local pos = { 1, 0 }
+      local last = api.nvim_buf_line_count(state.bufnr)
+      while pos[1] <= last do
+        local m = api.nvim_win_search(
+          state.winid,
+          pat,
+          { pos = pos, accept_pos = true, wrap = false, end_pos = true }
+        )
+        if not m[1] or (m[1] == pos[1] and m[2] < pos[2]) or m[1] < pos[1] then
+          break
+        end
+        local srow, scol, erow, ecol = m[1], assert(m[2]), assert(m[3]), assert(m[4])
+        if srow ~= erow or scol ~= ecol then
+          range(srow, scol + 1, erow, ecol + 1)
+          pos = { erow, ecol }
+        else -- Empty match: continue after it.
+          pos = { srow, scol + 1 }
+        end
       end
     end
   end
@@ -862,7 +874,7 @@ local function styletable_statuscolumn(state)
       local maxfold = 0
       vim._with({ buf = state.bufnr }, function()
         for row = state.start, state.end_ do
-          local foldlevel = vim.fn.foldlevel(row)
+          local foldlevel = api.nvim_win_get_foldlevel(state.winid, row)
           if foldlevel > maxfold then
             maxfold = foldlevel
           end

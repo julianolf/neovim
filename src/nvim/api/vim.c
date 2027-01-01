@@ -127,6 +127,27 @@ Integer nvim_get_hl_id_by_name(String name, Error *err)
   return ret;
 }
 
+/// Gets the name of a highlight group, like `synIDattr(hl_id, 'name')`.
+///
+/// @param hl_id  Highlight group id, see |nvim_get_hl_id_by_name()|.
+/// @param opts  Optional parameters.
+///              - link: (boolean, default true) When false, get the name of the group that
+///                {hl_id} finally links to, like |synIDtrans()|.
+/// @param[out] err Error details, if any
+/// @return The group name.
+String nvim_get_hl_name(Integer hl_id, Dict(get_hl_name) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  const char *name = syn_id2name((int)hl_id);
+  VALIDATE_INT(hl_id > 0 && hl_id <= INT_MAX && *name != NUL, "highlight id", hl_id, {
+    return (String)STRING_INIT;
+  });
+  if (HAS_KEY(opts, get_hl_name, link) && !opts->link) {
+    name = syn_id2name(syn_get_final_id((int)hl_id));
+  }
+  return cstr_as_string(name);
+}
+
 /// Gets all or specific highlight groups in a namespace.
 ///
 /// @note When the `link` attribute is defined in the highlight definition

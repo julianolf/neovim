@@ -314,6 +314,24 @@ error('Cannot require a meta file')
 --- @field synced boolean
 --- @field time_cur integer
 
+--- @class vim.api.keyset.win_diff.change
+--- @field end_col integer
+--- @field hl_group 'DiffText'|'DiffTextAdd'
+--- @field start_col integer
+
+--- @class vim.api.keyset.win_diff
+--- @field changes vim.api.keyset.win_diff.change[]
+--- @field filler integer
+--- @field hl_group ''|'DiffAdd'|'DiffChange'
+
+--- @class vim.api.keyset.win_match
+--- @field conceal? string
+--- @field hl_group string
+--- @field id integer
+--- @field pattern? string
+--- @field pos? integer[][]
+--- @field priority integer
+
 --- @class vim.api.keyset.swapinfo
 --- @field dirty? boolean
 --- @field error? string

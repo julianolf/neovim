@@ -344,6 +344,9 @@ error('Cannot require a meta file')
 --- @field link? boolean
 --- @field name? string
 
+--- @class vim.api.keyset.get_hl_name
+--- @field link? boolean
+
 --- @class vim.api.keyset.get_mapping
 --- @field abbr? boolean
 --- @field buf? integer
@@ -590,6 +593,7 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.win_search
 --- @field accept_pos? boolean
 --- @field backward? boolean
+--- @field end_pos? boolean
 --- @field pos? any[]
 --- @field wrap? boolean
 

@@ -551,26 +551,34 @@ end
 
 ---@return integer
 local function find_window_to_have_options_in()
-  local thiswin = vim.fn.winnr()
-  local altwin = vim.fn.winnr('#')
+  local wins = vim.api.nvim_tabpage_list_wins(0)
+  --- @param win integer
+  --- @return integer # Window number, 0 if not in this tab page.
+  local function winnr(win)
+    return vim.iter(ipairs(wins)):find(function(_, w)
+      return w == win
+    end) or 0
+  end
+  --- @param nr integer Window number, 0 for the current window.
+  local function is_help(nr)
+    local win = nr == 0 and vim.api.nvim_get_current_win() or assert(wins[nr])
+    return vim.bo[vim.api.nvim_win_get_buf(win)].filetype == 'help'
+  end
+  local thiswin = winnr(vim.api.nvim_get_current_win())
+  local altwin = winnr(vim.api.nvim_tabpage_get_prev_win(0))
 
-  if vim.bo[vim.fn.winbufnr(altwin)].filetype == 'help' then
+  if is_help(altwin) then
     altwin = altwin + 1
     if altwin == thiswin then
-      altwin = altwin + 1 --[[@as integer]]
+      altwin = altwin + 1
     end
   end
 
-  if
-    altwin == 0
-    or altwin == thiswin
-    or vim.fn.winnr('$') < altwin
-    or vim.bo[vim.fn.winbufnr(altwin)].filetype == 'help'
-  then
-    return vim.fn.win_getid(thiswin)
+  if altwin == 0 or altwin == thiswin or #wins < altwin or is_help(altwin) then
+    return assert(wins[thiswin])
   end
 
-  return vim.fn.win_getid(altwin)
+  return assert(wins[altwin])
 end
 
 local function update_current_line()

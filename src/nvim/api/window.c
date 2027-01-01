@@ -14,6 +14,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/context.h"
 #include "nvim/cursor.h"
+#include "nvim/diff.h"
 #include "nvim/drawscreen.h"
 #include "nvim/errors.h"
 #include "nvim/eval/window.h"
@@ -21,7 +22,10 @@
 #include "nvim/fold.h"
 #include "nvim/gettext_defs.h"
 #include "nvim/globals.h"
+#include "nvim/highlight.h"
+#include "nvim/highlight_group.h"
 #include "nvim/lua/executor.h"
+#include "nvim/mbyte.h"
 #include "nvim/memline.h"
 #include "nvim/memory_defs.h"
 #include "nvim/message.h"
@@ -800,12 +804,14 @@ Integer nvim_win_get_byte_col(Window win, Integer row, Integer virtcol, Error *e
 /// @param opts  Optional parameters.
 ///              - accept_pos: (boolean, default false) Accept a match at the start position.
 ///              - backward: (boolean, default false) Search backward.
+///              - end_pos: (boolean, default false) Also return the end of the match.
 ///              - pos: (integer[]) `[row, col]` to start from. Default: the cursor of the window.
 ///              - wrap: (boolean, default 'wrapscan') Wrap around the end of the buffer.
 /// @param[out] err Error details, if any
-/// @return `[row, col]` of the start of the match, or an empty array if there is none.
-ArrayOf(Integer, 2) nvim_win_search(Window win, String pattern, Dict(win_search) *opts,
-                                    Arena *arena, Error *err)
+/// @return `[row, col]` of the start of the match, `[row, col, end_row, end_col]` (end exclusive)
+///         with `end_pos`, or an empty array if there is none.
+ArrayOf(Integer) nvim_win_search(Window win, String pattern, Dict(win_search) *opts,
+                                 Arena *arena, Error *err)
   FUNC_API_SINCE(16)
 {
   win_T *wp = find_window_by_handle(win, err);
@@ -840,11 +846,12 @@ ArrayOf(Integer, 2) nvim_win_search(Window win, String pattern, Dict(win_search)
     p_ws = opts->wrap;
   }
   int found = FAIL;
+  pos_T end_pos = { 0 };
   TRY_WRAP(err, {
     CtxSwitch switchwin;
     if (ctx_switch(&switchwin, wp, NULL, NULL, kCtxNoEvents | kCtxNoDisplay)) {
       searchit_arg_T sia = { 0 };
-      found = searchit(curwin, curbuf, &pos, NULL, opts->backward ? BACKWARD : FORWARD,
+      found = searchit(curwin, curbuf, &pos, &end_pos, opts->backward ? BACKWARD : FORWARD,
                        pattern.data, pattern.size, 1, options, RE_SEARCH, p_magic, &sia);
     }
     ctx_restore(&switchwin);
@@ -854,9 +861,184 @@ ArrayOf(Integer, 2) nvim_win_search(Window win, String pattern, Dict(win_search)
     return (Array)ARRAY_DICT_INIT;
   }
 
-  Array rv = arena_array(arena, 2);
+  Array rv = arena_array(arena, 4);
   ADD_C(rv, INTEGER_OBJ(pos.lnum));
   ADD_C(rv, INTEGER_OBJ(pos.col));
+  if (opts->end_pos) {
+    ADD_C(rv, INTEGER_OBJ(end_pos.lnum));
+    ADD_C(rv, INTEGER_OBJ(end_pos.col));
+  }
+  return rv;
+}
+
+/// Validates a 1-based line number of the buffer of a window.
+static bool valid_win_row(win_T *wp, Integer row, Error *err)
+{
+  VALIDATE_RANGE(row >= 1 && row <= wp->w_buffer->b_ml.ml_line_count, "row", {
+    return false;
+  });
+  return true;
+}
+
+/// Gets the fold level of a line in a window, like |foldlevel()|: 0 when it is not in a fold.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param row  Line number (1-based).
+/// @param[out] err Error details, if any
+/// @return Fold level, or -1 while the folds are being updated.
+Integer nvim_win_get_foldlevel(Window win, Integer row, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL || !valid_win_row(wp, row, err)) {
+    return 0;
+  }
+  int level = 0;
+  CtxSwitch switchwin;
+  if (ctx_switch(&switchwin, wp, NULL, NULL, kCtxNoEvents | kCtxNoDisplay)) {
+    level = fold_level((linenr_T)row);
+  }
+  ctx_restore(&switchwin);
+  return level;
+}
+
+/// Gets the text shown for the closed fold at a line of a window, like |foldtextresult()|.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param row  Line number (1-based).
+/// @param[out] err Error details, if any
+/// @return The fold text, or "" when the line is not in a closed fold.
+String nvim_win_get_foldtext(Window win, Integer row, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL || !valid_win_row(wp, row, err)) {
+    return (String)STRING_INIT;
+  }
+  char *text = fold_text(wp, (linenr_T)row);
+  if (text == NULL) {
+    return (String)STRING_INIT;
+  }
+  String rv = arena_string(arena, cstr_as_string(text));
+  xfree(text);
+  return rv;
+}
+
+/// Gets the |diff-mode| state of a line of a window: the filler lines above it and the
+/// highlight groups used to show it, like |diff_filler()| and |diff_hlID()|.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param row  Line number (1-based). One past the last line gives the filler lines below it.
+/// @param[out] err Error details, if any
+/// @return Dict with these keys:
+///         - changes: (dict[]) Changed text in a changed line, with "start_col" and "end_col"
+///           (0-based, end exclusive) and "hl_group" ("DiffText" or "DiffTextAdd").
+///         - filler: (integer) Number of filler lines above the line.
+///         - hl_group: (string) "DiffAdd" for an added line, "DiffChange" for a changed line,
+///           or "" when the line is not changed.
+DictAs(win_diff) nvim_win_get_diff(Window win, Integer row, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  VALIDATE_RANGE(row >= 1 && row <= wp->w_buffer->b_ml.ml_line_count + 1, "row", {
+    return (Dict)ARRAY_DICT_INIT;
+  });
+  linenr_T lnum = (linenr_T)row;
+  Dict rv = arena_dict(arena, 3);
+  PUT_C(rv, "filler", INTEGER_OBJ(MAX(0, diff_check_fill(wp, lnum))));
+
+  hlf_T hlf = (hlf_T)0;
+  Array changes = ARRAY_DICT_INIT;
+  if (lnum <= wp->w_buffer->b_ml.ml_line_count) {
+    int linestatus = 0;
+    diff_check_with_linestatus(wp, lnum, &linestatus);
+    if (linestatus == -1) {
+      diffline_T diffline = { 0 };
+      if (diff_find_change(wp, lnum, &diffline)) {
+        hlf = HLF_ADD;
+      } else {
+        hlf = HLF_CHD;
+        colnr_T len = ml_get_buf_len(wp->w_buffer, lnum);
+        changes = arena_array(arena, (size_t)diffline.num_changes);
+        for (int i = 0; i < diffline.num_changes; i++) {
+          int start;
+          int end;
+          bool added = diff_change_parse(&diffline, &diffline.changes[i], &start, &end);
+          Dict change = arena_dict(arena, 3);
+          PUT_C(change, "start_col", INTEGER_OBJ(MIN(start, len)));
+          PUT_C(change, "end_col", INTEGER_OBJ(MIN(end, len)));
+          PUT_C(change, "hl_group", CSTR_AS_OBJ(hlf_names[added ? HLF_TXA : HLF_TXD]));
+          ADD_C(changes, DICT_OBJ(change));
+        }
+      }
+    } else if (linestatus < 0) {
+      hlf = HLF_ADD;
+    }
+  }
+  PUT_C(rv, "changes", ARRAY_OBJ(changes));
+  PUT_C(rv, "hl_group", CSTR_AS_OBJ(hlf == 0 ? "" : hlf_names[hlf]));
+  return rv;
+}
+
+/// Gets the matches of a window (|:match|, |matchadd()|, |matchaddpos()|), like |getmatches()|.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param[out] err Error details, if any
+/// @return List of dicts with these keys:
+///         - conceal: (string?) Conceal character.
+///         - hl_group: (string) Highlight group.
+///         - id: (integer) Match id.
+///         - pattern: (string?) |pattern| of a match from |:match| or |matchadd()|.
+///         - pos: (array?) Positions of a match from |matchaddpos()|: `[row]` for a whole
+///           line, or `[row, col, len]` (1-based col, length in bytes).
+///         - priority: (integer) Priority.
+ArrayOf(DictAs(win_match)) nvim_win_get_matches(Window win, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  size_t n = 0;
+  for (matchitem_T *cur = wp->w_match_head; cur != NULL; cur = cur->mit_next) {
+    n++;
+  }
+  Array rv = arena_array(arena, n);
+  for (matchitem_T *cur = wp->w_match_head; cur != NULL; cur = cur->mit_next) {
+    Dict m = arena_dict(arena, 5);
+    PUT_C(m, "hl_group", CSTR_AS_OBJ(syn_id2name(cur->mit_hlg_id)));
+    PUT_C(m, "id", INTEGER_OBJ(cur->mit_id));
+    PUT_C(m, "priority", INTEGER_OBJ(cur->mit_priority));
+    if (cur->mit_match.regprog == NULL) {
+      int count = 0;
+      while (count < cur->mit_pos_count && cur->mit_pos_array[count].lnum != 0) {
+        count++;
+      }
+      Array pos = arena_array(arena, (size_t)count);
+      for (int i = 0; i < count; i++) {
+        llpos_T *llpos = &cur->mit_pos_array[i];
+        Array p = arena_array(arena, 3);
+        ADD_C(p, INTEGER_OBJ(llpos->lnum));
+        if (llpos->col > 0) {
+          ADD_C(p, INTEGER_OBJ(llpos->col));
+          ADD_C(p, INTEGER_OBJ(llpos->len));
+        }
+        ADD_C(pos, ARRAY_OBJ(p));
+      }
+      PUT_C(m, "pos", ARRAY_OBJ(pos));
+    } else {
+      PUT_C(m, "pattern", CSTR_AS_OBJ(cur->mit_pattern));
+    }
+    if (cur->mit_conceal_char) {
+      char buf[MB_MAXCHAR + 1];
+      int len = utf_char2bytes(cur->mit_conceal_char, buf);
+      PUT_C(m, "conceal", STRING_OBJ(arena_string(arena, cbuf_as_string(buf, (size_t)len))));
+    }
+    ADD_C(rv, DICT_OBJ(m));
+  }
   return rv;
 }
 

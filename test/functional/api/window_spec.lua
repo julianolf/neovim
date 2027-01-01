@@ -652,6 +652,8 @@ describe('API/win', function()
       eq({ 1, 0 }, api.nvim_win_search(0, 'foo', { pos = { 3, 4 } }))
       eq({}, api.nvim_win_search(0, 'foo', { pos = { 3, 4 }, wrap = false }))
       eq({}, api.nvim_win_search(0, 'nomatch', {}))
+      eq({ 3, 0, 3, 3 }, api.nvim_win_search(0, 'bar', { end_pos = true }))
+      eq({ 1, 4, 3, 3 }, api.nvim_win_search(0, 'bar\\n\\nbar', { end_pos = true, pos = { 1, 0 } }))
       -- The cursor does not move, also in another window.
       eq({ 1, 4 }, api.nvim_win_get_cursor(0))
       local win = api.nvim_open_win(0, false, { split = 'below' })
@@ -664,6 +666,82 @@ describe('API/win', function()
         "Invalid 'pos': expected [row, col] array",
         pcall_err(api.nvim_win_search, 0, 'a', { pos = { 1 } })
       )
+    end)
+
+    it('nvim_win_get_foldlevel, nvim_win_get_foldtext', function()
+      api.nvim_buf_set_lines(0, 0, -1, true, { '1', '  two', '3', '4', '5' })
+      command('2,4fold | normal! zR')
+      command('3,4fold | normal! zR')
+      eq(
+        { 0, 1, 2, 2, 0 },
+        vim.tbl_map(function(row)
+          return api.nvim_win_get_foldlevel(0, row)
+        end, { 1, 2, 3, 4, 5 })
+      )
+      eq(fn.foldlevel(3), api.nvim_win_get_foldlevel(0, 3))
+      eq('', api.nvim_win_get_foldtext(0, 2))
+      command('normal! zE')
+      command('2,4fold')
+      t.matches('^%+%-+ +3 lines: two$', api.nvim_win_get_foldtext(0, 2))
+      -- Like foldtextresult(), a line inside the fold counts from that line.
+      eq(fn.foldtextresult(3), api.nvim_win_get_foldtext(0, 3))
+      eq('', api.nvim_win_get_foldtext(0, 1))
+      -- Uses the folds of the given window.
+      local win = api.nvim_open_win(0, false, { split = 'below' })
+      fn.win_execute(win, 'normal! zE')
+      eq(0, api.nvim_win_get_foldlevel(win, 3))
+      eq('', api.nvim_win_get_foldtext(win, 3))
+      eq(1, api.nvim_win_get_foldlevel(0, 3))
+      t.neq('', api.nvim_win_get_foldtext(0, 3))
+      eq("Invalid 'row': out of range", pcall_err(api.nvim_win_get_foldlevel, 0, 6))
+      eq("Invalid 'row': out of range", pcall_err(api.nvim_win_get_foldtext, 0, 0))
+    end)
+
+    it('nvim_win_get_diff', function()
+      command('set diffopt=filler')
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'same', 'old text', 'gone' })
+      command('diffthis')
+      local left = api.nvim_get_current_win()
+      command('vnew')
+      api.nvim_buf_set_lines(0, 0, -1, true, { 'same', 'new text', 'added' })
+      command('diffthis')
+      local right = api.nvim_get_current_win()
+      eq({ changes = {}, filler = 0, hl_group = '' }, api.nvim_win_get_diff(right, 1))
+      eq({
+        changes = { { start_col = 0, end_col = 3, hl_group = 'DiffText' } },
+        filler = 0,
+        hl_group = 'DiffChange',
+      }, api.nvim_win_get_diff(right, 2))
+      eq({ 0, 'DiffChange' }, {
+        api.nvim_win_get_diff(right, 3).filler,
+        api.nvim_win_get_diff(right, 3).hl_group,
+      })
+      eq('DiffChange', api.nvim_win_get_diff(left, 2).hl_group)
+      eq(fn.diff_filler(4), api.nvim_win_get_diff(0, 4).filler)
+      command('wincmd p')
+      eq(fn.diff_hlID(2, 1), fn.hlID(api.nvim_win_get_diff(left, 2).changes[1].hl_group))
+      eq("Invalid 'row': out of range", pcall_err(api.nvim_win_get_diff, 0, 5))
+    end)
+
+    it('nvim_win_get_matches', function()
+      eq({}, api.nvim_win_get_matches(0))
+      local id1 = fn.matchadd('Search', 'foo', 20)
+      local id2 = fn.matchaddpos('Visual', { 3, { 4, 2, 5 } }, 10, -1, { conceal = 'x' })
+      -- Sorted by priority, like getmatches().
+      eq({
+        {
+          hl_group = 'Visual',
+          id = id2,
+          priority = 10,
+          pos = { { 3 }, { 4, 2, 5 } },
+          conceal = 'x',
+        },
+        { hl_group = 'Search', id = id1, priority = 20, pattern = 'foo' },
+      }, api.nvim_win_get_matches(0))
+      eq(#fn.getmatches(), #api.nvim_win_get_matches(0))
+      local win = api.nvim_open_win(0, false, { split = 'below' })
+      eq({}, api.nvim_win_get_matches(win))
+      eq('Invalid window id: 999', pcall_err(api.nvim_win_get_matches, 999))
     end)
 
     it('nvim_win_get_closed_fold', function()

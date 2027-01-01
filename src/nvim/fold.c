@@ -3139,8 +3139,15 @@ void f_foldlevel(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 {
   const linenr_T lnum = tv_get_lnum(argvars);
   if (lnum >= 1 && lnum <= curbuf->b_ml.ml_line_count) {
-    rettv->vval.v_number = foldLevel(lnum);
+    rettv->vval.v_number = fold_level(lnum);
   }
+}
+
+/// @return  fold level of line "lnum" (must be valid) in the current window, -1 while the folds
+///          are being updated.
+int fold_level(linenr_T lnum)
+{
+  return foldLevel(lnum);
 }
 
 /// "foldtext()" function
@@ -3189,26 +3196,22 @@ void f_foldtext(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
   }
 }
 
-/// "foldtextresult(lnum)" function
-void f_foldtextresult(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
+/// Text shown for the closed fold at line "lnum" in window "wp", like |foldtextresult()|.
+///
+/// @return  [allocated] text, or NULL when "lnum" is not in a closed fold.
+char *fold_text(win_T *wp, linenr_T lnum)
 {
-  char buf[FOLD_TEXT_LEN];
   static bool entered = false;
-
-  rettv->v_type = VAR_STRING;
-  rettv->vval.v_string = NULL;
   if (entered) {
-    return;  // reject recursive use
+    return NULL;  // reject recursive use
   }
   entered = true;
-  linenr_T lnum = tv_get_lnum(argvars);
-  // Treat illegal types and illegal string values for {lnum} the same.
-  lnum = MAX(lnum, 0);
-
-  foldinfo_T info = fold_info(curwin, lnum);
+  char buf[FOLD_TEXT_LEN];
+  char *text = NULL;
+  foldinfo_T info = fold_info(wp, lnum);
   if (info.fi_lines > 0) {
     VirtText vt = VIRTTEXT_EMPTY;
-    char *text = get_foldtext(curwin, lnum, lnum + info.fi_lines - 1, info, buf, &vt);
+    text = get_foldtext(wp, lnum, lnum + info.fi_lines - 1, info, buf, &vt);
     if (text == buf) {
       text = xstrdup(text);
     }
@@ -3226,8 +3229,15 @@ void f_foldtextresult(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       }
     }
     clear_virttext(&vt);
-    rettv->vval.v_string = text;
   }
-
   entered = false;
+  return text;
+}
+
+/// "foldtextresult(lnum)" function
+void f_foldtextresult(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
+{
+  rettv->v_type = VAR_STRING;
+  // Treat illegal types and illegal string values for {lnum} the same.
+  rettv->vval.v_string = fold_text(curwin, MAX(tv_get_lnum(argvars), 0));
 }

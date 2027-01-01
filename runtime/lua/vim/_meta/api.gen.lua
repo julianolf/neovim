@@ -1771,6 +1771,15 @@ function vim.api.nvim_get_hl_by_name(name, rgb) end
 --- @return integer
 function vim.api.nvim_get_hl_id_by_name(name) end
 
+--- Gets the name of a highlight group, like `synIDattr(hl_id, 'name')`.
+---
+--- @param hl_id integer Highlight group id, see `nvim_get_hl_id_by_name()`.
+--- @param opts vim.api.keyset.get_hl_name? Optional parameters.
+--- - link: (boolean, default true) When false, get the name of the group that
+---   {hl_id} finally links to, like `synIDtrans()`.
+--- @return string # The group name.
+function vim.api.nvim_get_hl_name(hl_id, opts) end
+
 --- Gets the active highlight namespace.
 ---
 --- @param opts vim.api.keyset.get_ns? Optional parameters
@@ -3026,6 +3035,12 @@ function vim.api.nvim_tabpage_del_var(tabpage, name) end
 --- @return integer # Tabpage number
 function vim.api.nvim_tabpage_get_number(tabpage) end
 
+--- Gets the previous window of a tabpage, the one `CTRL-W p` goes to (`winnr()` with `'#'`).
+---
+--- @param tabpage integer `tab-ID`, or 0 for current tabpage
+--- @return integer # |window-ID|, or 0 if there is none.
+function vim.api.nvim_tabpage_get_prev_win(tabpage) end
+
 --- Gets a tab-scoped (t:) variable
 ---
 --- @param tabpage integer `tab-ID`, or 0 for current tabpage
@@ -3153,6 +3168,33 @@ function vim.api.nvim_win_get_config(win) end
 --- @return [integer, integer] # (row, col) tuple
 function vim.api.nvim_win_get_cursor(win) end
 
+--- Gets the `diff-mode` state of a line of a window: the filler lines above it and the
+--- highlight groups used to show it, like `diff_filler()` and `diff_hlID()`.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param row integer Line number (1-based). One past the last line gives the filler lines below it.
+--- @return vim.api.keyset.win_diff # Dict with these keys:
+--- - changes: (dict[]) Changed text in a changed line, with "start_col" and "end_col"
+---   (0-based, end exclusive) and "hl_group" ("DiffText" or "DiffTextAdd").
+--- - filler: (integer) Number of filler lines above the line.
+--- - hl_group: (string) "DiffAdd" for an added line, "DiffChange" for a changed line,
+---   or "" when the line is not changed.
+function vim.api.nvim_win_get_diff(win, row) end
+
+--- Gets the fold level of a line in a window, like `foldlevel()`: 0 when it is not in a fold.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param row integer Line number (1-based).
+--- @return integer # Fold level, or -1 while the folds are being updated.
+function vim.api.nvim_win_get_foldlevel(win, row) end
+
+--- Gets the text shown for the closed fold at a line of a window, like `foldtextresult()`.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param row integer Line number (1-based).
+--- @return string # The fold text, or "" when the line is not in a closed fold.
+function vim.api.nvim_win_get_foldtext(win, row) end
+
 --- Gets the window height
 ---
 --- @param win integer `window-ID`, or 0 for current window
@@ -3188,6 +3230,19 @@ function vim.api.nvim_win_get_height(win) end
 --- - winnr: Window number.
 --- - winrow: Topmost screen line of the window, starting at 1.
 function vim.api.nvim_win_get_info(win) end
+
+--- Gets the matches of a window (`:match`, `matchadd()`, `matchaddpos()`), like `getmatches()`.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @return vim.api.keyset.win_match[] # List of dicts with these keys:
+--- - conceal: (string?) Conceal character.
+--- - hl_group: (string) Highlight group.
+--- - id: (integer) Match id.
+--- - pattern: (string?) |pattern| of a match from |:match| or |matchadd()|.
+--- - pos: (array?) Positions of a match from |matchaddpos()|: `[row]` for a whole
+---   line, or `[row, col, len]` (1-based col, length in bytes).
+--- - priority: (integer) Priority.
+function vim.api.nvim_win_get_matches(win) end
 
 --- Gets the window number
 ---
@@ -3337,9 +3392,11 @@ function vim.api.nvim_win_resize(win, width, height, opts) end
 --- @param opts vim.api.keyset.win_search? Optional parameters.
 --- - accept_pos: (boolean, default false) Accept a match at the start position.
 --- - backward: (boolean, default false) Search backward.
+--- - end_pos: (boolean, default false) Also return the end of the match.
 --- - pos: (integer[]) `[row, col]` to start from. Default: the cursor of the window.
 --- - wrap: (boolean, default 'wrapscan') Wrap around the end of the buffer.
---- @return [integer, integer] # `[row, col]` of the start of the match, or an empty array if there is none.
+--- @return integer[] # `[row, col]` of the start of the match, `[row, col, end_row, end_col]` (end exclusive)
+--- with `end_pos`, or an empty array if there is none.
 function vim.api.nvim_win_search(win, pattern, opts) end
 
 --- Sets the current buffer in a window.
