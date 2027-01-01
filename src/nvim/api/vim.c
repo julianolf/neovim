@@ -929,6 +929,29 @@ String nvim_set_cwd(String dir, Dict(set_cwd) *opts, Arena *arena, Error *err)
   return rv;
 }
 
+/// Gets the version of Nvim: the "version" item of |api-metadata|.
+///
+/// @return Dict with these keys:
+///         - api_compatible: (integer) Oldest API level this one is compatible with.
+///         - api_level: (integer) API level.
+///         - api_prerelease: (boolean) Whether the API level is unstable.
+///         - build: (string?) Build (git describe), if known.
+///         - major: (integer)
+///         - minor: (integer)
+///         - patch: (integer)
+///         - prerelease: (boolean) Whether this is a development version.
+DictAs(version_info) nvim_get_version(Arena *arena)
+  FUNC_API_SINCE(16) FUNC_API_FAST
+{
+  Dict meta = api_metadata().data.dict;
+  for (size_t i = 0; i < meta.size; i++) {
+    if (strequal(meta.items[i].key.data, "version")) {
+      return copy_dict(meta.items[i].value.data.dict, arena);
+    }
+  }
+  abort();
+}
+
 /// Gets the undo file name for a file, the one 'undofile' writes (first usable 'undodir' entry).
 /// Like |undofile()|, creates the last 'undodir' directory when none of them exists.
 ///

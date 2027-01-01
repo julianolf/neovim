@@ -7098,7 +7098,7 @@ Dict get_all_options_info(Arena *arena)
 static Dict option_info_dict(vimoption_T *opt, int opt_flags, buf_T *buf, win_T *win, Arena *arena)
 {
   OptIndex opt_idx = get_opt_idx(opt);
-  Dict dict = arena_dict(arena, 13);
+  Dict dict = arena_dict(arena, 14);
 
   PUT_C(dict, "name", CSTR_AS_OBJ(opt->fullname));
   PUT_C(dict, "shortname", CSTR_AS_OBJ(opt->shortname));
@@ -7140,6 +7140,9 @@ static Dict option_info_dict(vimoption_T *opt, int opt_flags, buf_T *buf, win_T 
   }
 
   PUT_C(dict, "last_set_sid", INTEGER_OBJ(script_ctx.sc_sid));
+  const char *script = script_ctx.sc_sid > 0 && script_ctx.sc_sid <= script_items.ga_len
+                       ? SCRIPT_ITEM(script_ctx.sc_sid)->sn_name : NULL;
+  PUT_C(dict, "last_set_script", CSTR_AS_OBJ(script ? script : ""));
   PUT_C(dict, "last_set_linenr", INTEGER_OBJ(script_ctx.sc_lnum));
   PUT_C(dict, "last_set_chan", INTEGER_OBJ((int64_t)script_ctx.sc_chan));
 

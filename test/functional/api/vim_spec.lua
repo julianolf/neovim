@@ -1298,6 +1298,16 @@ describe('API', function()
     eq('', api.nvim_get_undofile(''))
   end)
 
+  it('nvim_get_version', function()
+    eq(fn.api_info().version, api.nvim_get_version())
+    eq(
+      'boolean',
+      exec_lua(function()
+        return type(vim.api.nvim_get_version().prerelease)
+      end)
+    )
+  end)
+
   it('nvim_get_swapinfo', function()
     local swap --- @type string
     finally(function()
@@ -4925,6 +4935,7 @@ describe('API', function()
         last_set_chan = 0,
         last_set_linenr = 0,
         last_set_sid = 0,
+        last_set_script = '',
         name = 'winhighlight',
         scope = 'win',
         shortname = 'winhl',
@@ -4943,6 +4954,7 @@ describe('API', function()
         last_set_chan = 0,
         last_set_linenr = 0,
         last_set_sid = 0,
+        last_set_script = '',
         name = 'filetype',
         scope = 'buf',
         shortname = 'ft',
@@ -4965,6 +4977,7 @@ describe('API', function()
         last_set_chan = 0,
         last_set_linenr = 0,
         last_set_sid = -2,
+        last_set_script = '',
         name = 'showcmd',
         scope = 'global',
         shortname = 'sc',
@@ -4983,6 +4996,7 @@ describe('API', function()
         last_set_chan = 1,
         last_set_linenr = 0,
         last_set_sid = -9,
+        last_set_script = '',
         name = 'showcmd',
         scope = 'global',
         shortname = 'sc',
@@ -5073,6 +5087,11 @@ describe('API', function()
           local info = api.nvim_get_option_info2(unpack(test.args))
           eq(test.linenr, info.last_set_linenr)
           eq(test.sid, info.last_set_sid)
+          if test.sid == 1 then
+            t.matches(vim.pesc(vim.fs.basename(fname)) .. '$', info.last_set_script)
+          else
+            eq('', info.last_set_script)
+          end
         end)
       end
 

@@ -208,6 +208,7 @@ error('Cannot require a meta file')
 --- @field flaglist boolean
 --- @field was_set boolean
 --- @field last_set_sid integer
+--- @field last_set_script string
 --- @field last_set_linenr integer
 --- @field last_set_chan integer
 --- @field type 'string'|'boolean'|'number'
@@ -285,6 +286,16 @@ error('Cannot require a meta file')
 --- @class vim.api.keyset.cwd_info
 --- @field dir string
 --- @field scope 'buffer'|'window'|'tabpage'|'global'
+
+--- @class vim.api.keyset.version_info
+--- @field api_compatible integer
+--- @field api_level integer
+--- @field api_prerelease boolean
+--- @field build? string
+--- @field major integer
+--- @field minor integer
+--- @field patch integer
+--- @field prerelease boolean
 
 --- @class vim.api.keyset.swapinfo
 --- @field dirty? boolean

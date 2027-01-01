@@ -570,6 +570,8 @@ Dict nvim_get_all_options_info(Arena *arena, Error *err)
 /// - was_set: Whether the option was set.
 ///
 /// - last_set_sid: Last set script id (if any)
+/// - last_set_script: Full path of the script that last set the option, or "" when it was not
+///   set by a script
 /// - last_set_linenr: line number where option was set
 /// - last_set_chan: Channel where option was set (0 for local)
 ///

@@ -107,6 +107,11 @@ API
 • |nvim_get_cwd()| and |nvim_set_cwd()| get and change the working directory
   of a scope, |nvim_get_undofile()| gives the undo file of a file and
   |nvim_get_swapinfo()| reads a swap file.
+• |nvim_win_search()| searches a buffer without moving the cursor,
+  |nvim_win_get_word()| gets the word under the cursor,
+  |nvim_buf_is_filetype_set()| tells whether the |FileType| event was
+  triggered, |nvim_get_version()| gives the Nvim version and
+  |nvim_get_option_info2()| tells the script that last set an option.
 
 BUILD
 

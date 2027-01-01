@@ -535,8 +535,8 @@ setmetatable(M, {
   --- Returns the current Nvim version.
   ---@return vim.Version
   __call = function()
-    local version = vim.fn.api_info().version ---@type vim.Version
-    -- Workaround: vim.fn.api_info().version reports "prerelease" as a boolean.
+    local version = vim.api.nvim_get_version() --[[@as vim.Version]]
+    -- Workaround: nvim_get_version() reports "prerelease" as a boolean.
     version.prerelease = version.prerelease and 'dev' or nil
     return setmetatable(version, Version)
   end,

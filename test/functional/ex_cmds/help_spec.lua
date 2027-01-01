@@ -365,6 +365,24 @@ describe(':help', function()
     command('help …')
     eq('*…*', api.nvim_get_current_line())
   end)
+
+  it('colors the lists of highlight groups', function()
+    n.add_builddir_to_rtp()
+    command('filetype plugin on')
+    command('help diagnostic-highlights')
+    local groups = n.exec_lua(function()
+      local ns = vim.api.nvim_create_namespace('nvim.vimhelp')
+      local groups = {} --- @type string[]
+      for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, ns, 0, -1, { details = true })) do
+        groups[#groups + 1] = m[4].hl_group
+      end
+      return groups
+    end)
+    eq('DiagnosticError', groups[1])
+    t.ok(#groups > 10)
+    -- The cursor is still on the tag.
+    t.matches('%*diagnostic%-highlights%*', api.nvim_get_current_line())
+  end)
 end)
 
 describe(':helptags', function()

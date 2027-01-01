@@ -26,8 +26,11 @@
 #include "nvim/memory_defs.h"
 #include "nvim/message.h"
 #include "nvim/move.h"
+#include "nvim/normal.h"
+#include "nvim/option_vars.h"
 #include "nvim/plines.h"
 #include "nvim/pos_defs.h"
+#include "nvim/search.h"
 #include "nvim/tag.h"
 #include "nvim/types_defs.h"
 #include "nvim/window.h"
@@ -779,6 +782,117 @@ Integer nvim_win_get_byte_col(Window win, Integer row, Integer virtcol, Error *e
     return -1;
   });
   return virtcol2col(wp, (linenr_T)row, (int)virtcol + 1) - 1;
+}
+
+/// Searches the buffer of a window for a pattern, like |search()| with the "n" flag: the cursor
+/// does not move. Positions are (1,0)-indexed.
+///
+/// Example:
+/// ```lua
+/// -- Move the cursor to the next empty line, wrapping around the end of the buffer.
+/// local pos = vim.api.nvim_win_search(0, [[^$]], { wrap = true })
+/// if pos[1] then
+///   vim.api.nvim_win_set_cursor(0, pos)
+/// end
+/// ```
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param pattern  |pattern| to search for. 'magic', 'ignorecase' and 'smartcase' apply.
+/// @param opts  Optional parameters.
+///              - accept_pos: (boolean, default false) Accept a match at the start position.
+///              - backward: (boolean, default false) Search backward.
+///              - pos: (integer[]) `[row, col]` to start from. Default: the cursor of the window.
+///              - wrap: (boolean, default 'wrapscan') Wrap around the end of the buffer.
+/// @param[out] err Error details, if any
+/// @return `[row, col]` of the start of the match, or an empty array if there is none.
+ArrayOf(Integer, 2) nvim_win_search(Window win, String pattern, Dict(win_search) *opts,
+                                    Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+  VALIDATE(pattern.size > 0, "%s", "'pattern' must not be empty", {
+    return (Array)ARRAY_DICT_INIT;
+  });
+
+  pos_T pos = wp->w_cursor;
+  if (HAS_KEY(opts, win_search, pos)) {
+    Array p = opts->pos;
+    VALIDATE_EXP(p.size == 2 && p.items[0].type == kObjectTypeInteger
+                 && p.items[1].type == kObjectTypeInteger, "pos", "[row, col] array", NULL, {
+      return (Array)ARRAY_DICT_INIT;
+    });
+    VALIDATE_RANGE(p.items[0].data.integer >= 1
+                   && p.items[0].data.integer <= wp->w_buffer->b_ml.ml_line_count, "pos", {
+      return (Array)ARRAY_DICT_INIT;
+    });
+    VALIDATE_RANGE(p.items[1].data.integer >= 0 && p.items[1].data.integer < MAXCOL, "pos", {
+      return (Array)ARRAY_DICT_INIT;
+    });
+    pos = (pos_T){ .lnum = (linenr_T)p.items[0].data.integer,
+                   .col = (colnr_T)p.items[1].data.integer };
+  }
+
+  const int options = SEARCH_KEEP | (opts->accept_pos ? SEARCH_START : 0);
+  const bool save_p_ws = p_ws;
+  if (HAS_KEY(opts, win_search, wrap)) {
+    p_ws = opts->wrap;
+  }
+  int found = FAIL;
+  TRY_WRAP(err, {
+    CtxSwitch switchwin;
+    if (ctx_switch(&switchwin, wp, NULL, NULL, kCtxNoEvents | kCtxNoDisplay)) {
+      searchit_arg_T sia = { 0 };
+      found = searchit(curwin, curbuf, &pos, NULL, opts->backward ? BACKWARD : FORWARD,
+                       pattern.data, pattern.size, 1, options, RE_SEARCH, p_magic, &sia);
+    }
+    ctx_restore(&switchwin);
+  });
+  p_ws = save_p_ws;
+  if (found == FAIL || ERROR_SET(err)) {
+    return (Array)ARRAY_DICT_INIT;
+  }
+
+  Array rv = arena_array(arena, 2);
+  ADD_C(rv, INTEGER_OBJ(pos.lnum));
+  ADD_C(rv, INTEGER_OBJ(pos.col));
+  return rv;
+}
+
+/// Gets the word under the cursor of a window, like `expand('<cword>')`: the keyword under or
+/// after the cursor, else the non-blank text there. 'iskeyword' of the buffer of the window
+/// applies.
+///
+/// @param win  |window-ID|, or 0 for current window
+/// @param opts  Optional parameters.
+///              - big: (boolean, default false) Get the |WORD| instead, like `expand('<cWORD>')`.
+/// @param[out] err Error details, if any
+/// @return The word, or "" if there is none.
+String nvim_win_get_word(Window win, Dict(win_get_word) *opts, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  win_T *wp = find_window_by_handle(win, err);
+  if (wp == NULL) {
+    return (String)STRING_INIT;
+  }
+
+  String rv = STRING_INIT;
+  CtxSwitch switchwin;
+  if (ctx_switch(&switchwin, wp, NULL, NULL, kCtxNoEvents | kCtxNoDisplay)) {
+    char *text;
+    emsg_off++;
+    size_t len = find_ident_under_cursor(&text,
+                                         opts->big ? FIND_STRING : (FIND_IDENT | FIND_STRING),
+                                         NULL);
+    emsg_off--;
+    if (len > 0) {
+      rv = arena_string(arena, cbuf_as_string(text, len));
+    }
+  }
+  ctx_restore(&switchwin);
+  return rv;
 }
 
 /// Gets the |tag-stack| of a window, like |gettagstack()|. Positions are (1,0)-indexed.

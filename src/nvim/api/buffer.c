@@ -1113,6 +1113,19 @@ void nvim_buf_set_name(Buffer buf, String name, Error *err)
   }
 }
 
+/// Checks whether the |FileType| event was triggered for a buffer with a non-empty 'filetype' by
+/// the autocommands being executed, like |did_filetype()|. False after `:setf FALLBACK`.
+///
+/// @param buf Buffer id, or 0 for current buffer
+/// @param[out] err Error details, if any
+/// @return true if the FileType event was triggered.
+Boolean nvim_buf_is_filetype_set(Buffer buf, Error *err)
+  FUNC_API_SINCE(16) FUNC_API_FAST
+{
+  buf_T *b = find_buffer_by_handle(buf, err);
+  return b != NULL && b->b_did_filetype;
+}
+
 /// Checks if a buffer is valid and loaded. See |api-buffer| for more info
 /// about unloaded buffers.
 ///

@@ -64,7 +64,11 @@ end
 ---@param entry nvim.dir.Entry
 local function select_entry(entry)
   local line = entry_line(entry)
-  vim.fn.search([[\C\m^\V]] .. line:gsub('\\', '\\\\') .. [[\m$]], 'cw')
+  local pat = [[\C\m^\V]] .. line:gsub('\\', '\\\\') .. [[\m$]]
+  local pos = api.nvim_win_search(0, pat, { accept_pos = true, wrap = true })
+  if pos[1] then
+    api.nvim_win_set_cursor(0, pos)
+  end
 end
 
 ---@param buf integer

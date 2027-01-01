@@ -1,4 +1,4 @@
-local api, fn = vim.api, vim.fn
+local api = vim.api
 
 local M = {}
 
@@ -781,7 +781,7 @@ end
 function M.open_page(count, smods, args)
   local ref = ref_from_args(args)
   if not ref then
-    ref = vim.bo.filetype == 'man' and fn.expand('<cWORD>') or fn.expand('<cword>')
+    ref = api.nvim_win_get_word(0, { big = vim.bo.filetype == 'man' })
     if ref == '' then
       return 'no identifier under cursor'
     end

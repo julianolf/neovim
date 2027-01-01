@@ -65,15 +65,20 @@ end
 
 --- Mappings
 --- @param lhs string
---- @param search_flags string
+--- @param backward boolean
 --- @param desc string
-local function map_section_jump(lhs, search_flags, desc)
+local function map_section_jump(lhs, backward, desc)
   vim.keymap.set({ 'n', 'x' }, lhs, function()
     for _ = 1, vim.v.count1 do
-      vim.fn.search('^## ', search_flags)
+      local pos = vim.api.nvim_win_search(0, '^## ', { backward = backward, wrap = false })
+      if not pos[1] then
+        break
+      end
+      vim.cmd("normal! m'")
+      vim.api.nvim_win_set_cursor(0, pos)
     end
   end, { buf = 0, desc = desc })
 end
 
-map_section_jump('[[', 'bsW', 'Previous plugin')
-map_section_jump(']]', 'sW', 'Next plugin')
+map_section_jump('[[', true, 'Previous plugin')
+map_section_jump(']]', false, 'Next plugin')

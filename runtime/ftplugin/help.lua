@@ -9,14 +9,16 @@ local function colorize_hl_groups(patterns)
   local ns = vim.api.nvim_create_namespace('nvim.vimhelp')
   vim.api.nvim_buf_clear_namespace(0, ns, 0, -1)
 
-  local view = vim.api.nvim_win_get_view(0)
+  local pos = vim.api.nvim_win_get_cursor(0)
 
   for _, pat in pairs(patterns) do
-    local start_lnum = vim.fn.search(pat.start, 'c')
-    local end_lnum = vim.fn.search(pat.stop)
-    if start_lnum == 0 or end_lnum == 0 then
+    local start = vim.api.nvim_win_search(0, pat.start, { pos = pos, accept_pos = true })
+    local stop = start[1] and vim.api.nvim_win_search(0, pat.stop, { pos = start }) or {}
+    if not stop[1] then
       break
     end
+    pos = stop
+    local start_lnum, end_lnum = start[1], stop[1]
 
     for lnum = start_lnum, end_lnum do
       local line = assert(vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, true)[1])
@@ -26,8 +28,6 @@ local function colorize_hl_groups(patterns)
       end
     end
   end
-
-  vim.api.nvim_win_set_view(0, view)
 end
 
 --- @param bufname string

@@ -45,9 +45,11 @@ local function compute_hash(fullpath, bufnr)
   end
 
   if bufnr then
-    local is_unchanged_empty = vim.api.nvim_buf_call(bufnr, function()
-      return not vim.bo[bufnr].modified and vim.fn.line2byte(1) == -1
-    end)
+    -- An unchanged buffer with one empty line, for an empty or missing file.
+    local is_unchanged_empty = not vim.bo[bufnr].modified
+      and vim.api.nvim_buf_line_count(bufnr) == 1
+      and vim.api.nvim_buf_get_lines(bufnr, 0, 1, true)[1] == ''
+      and (vim.uv.fs_stat(fullpath) or { size = 0 }).size == 0
     if is_unchanged_empty then
       contents = ''
     else

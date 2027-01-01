@@ -549,6 +549,19 @@ typedef struct {
 } Dict(set_cwd);
 
 typedef struct {
+  OptionalKeys is_set__win_search_;
+  Boolean accept_pos;
+  Boolean backward;
+  Array pos;
+  Boolean wrap;
+} Dict(win_search);
+
+typedef struct {
+  OptionalKeys is_set__win_get_word_;
+  Boolean big;
+} Dict(win_get_word);
+
+typedef struct {
   OptionalKeys is_set__connect_;
   Boolean tcp;
   Boolean trust;

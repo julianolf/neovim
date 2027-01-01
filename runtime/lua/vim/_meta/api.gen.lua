@@ -684,6 +684,13 @@ function vim.api.nvim_buf_get_var(buf, name) end
 --- @return integer[] # List of |window-ID|s, in the order of |nvim_list_wins()|.
 function vim.api.nvim_buf_get_wins(buf, opts) end
 
+--- Checks whether the `FileType` event was triggered for a buffer with a non-empty 'filetype' by
+--- the autocommands being executed, like `did_filetype()`. False after `:setf FALLBACK`.
+---
+--- @param buf integer Buffer id, or 0 for current buffer
+--- @return boolean # true if the FileType event was triggered.
+function vim.api.nvim_buf_is_filetype_set(buf) end
+
 --- Checks if a buffer is valid and loaded. See `api-buffer` for more info
 --- about unloaded buffers.
 ---
@@ -1865,6 +1872,8 @@ function vim.api.nvim_get_option_info(name) end
 --- - was_set: Whether the option was set.
 ---
 --- - last_set_sid: Last set script id (if any)
+--- - last_set_script: Full path of the script that last set the option, or "" when it was not
+---   set by a script
 --- - last_set_linenr: line number where option was set
 --- - last_set_chan: Channel where option was set (0 for local)
 ---
@@ -1996,6 +2005,19 @@ function vim.api.nvim_get_undofile(fname) end
 --- @param name string Variable name
 --- @return any # Variable value
 function vim.api.nvim_get_var(name) end
+
+--- Gets the version of Nvim: the "version" item of `api-metadata`.
+---
+--- @return vim.api.keyset.version_info # Dict with these keys:
+--- - api_compatible: (integer) Oldest API level this one is compatible with.
+--- - api_level: (integer) API level.
+--- - api_prerelease: (boolean) Whether the API level is unstable.
+--- - build: (string?) Build (git describe), if known.
+--- - major: (integer)
+--- - minor: (integer)
+--- - patch: (integer)
+--- - prerelease: (boolean) Whether this is a development version.
+function vim.api.nvim_get_version() end
 
 --- Gets the state of Visual mode (and Select mode).
 ---
@@ -3247,6 +3269,16 @@ function vim.api.nvim_win_get_virtcol(win, row, col) end
 --- @return integer # Width as a count of columns
 function vim.api.nvim_win_get_width(win) end
 
+--- Gets the word under the cursor of a window, like `expand('<cword>')`: the keyword under or
+--- after the cursor, else the non-blank text there. 'iskeyword' of the buffer of the window
+--- applies.
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param opts vim.api.keyset.win_get_word? Optional parameters.
+--- - big: (boolean, default false) Get the `WORD` instead, like `expand('<cWORD>')`.
+--- @return string # The word, or "" if there is none.
+function vim.api.nvim_win_get_word(win, opts) end
+
 --- Closes the window and hides the buffer it contains (like `:hide` with a `window-ID`; unrelated
 --- to the `hide` flag of `nvim_open_win()`, `nvim_win_get_config()`).
 ---
@@ -3278,6 +3310,28 @@ function vim.api.nvim_win_is_valid(win) end
 ---   - "top" (default) or "bottom"
 ---   - "left" (default) or "right"
 function vim.api.nvim_win_resize(win, width, height, opts) end
+
+--- Searches the buffer of a window for a pattern, like `search()` with the "n" flag: the cursor
+--- does not move. Positions are (1,0)-indexed.
+---
+--- Example:
+--- ```lua
+--- -- Move the cursor to the next empty line, wrapping around the end of the buffer.
+--- local pos = vim.api.nvim_win_search(0, [[^$]], { wrap = true })
+--- if pos[1] then
+---   vim.api.nvim_win_set_cursor(0, pos)
+--- end
+--- ```
+---
+--- @param win integer `window-ID`, or 0 for current window
+--- @param pattern string `pattern` to search for. 'magic', 'ignorecase' and 'smartcase' apply.
+--- @param opts vim.api.keyset.win_search? Optional parameters.
+--- - accept_pos: (boolean, default false) Accept a match at the start position.
+--- - backward: (boolean, default false) Search backward.
+--- - pos: (integer[]) `[row, col]` to start from. Default: the cursor of the window.
+--- - wrap: (boolean, default 'wrapscan') Wrap around the end of the buffer.
+--- @return [integer, integer] # `[row, col]` of the start of the match, or an empty array if there is none.
+function vim.api.nvim_win_search(win, pattern, opts) end
 
 --- Sets the current buffer in a window.
 ---
