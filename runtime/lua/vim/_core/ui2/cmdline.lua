@@ -1,5 +1,5 @@
 local ui = require('vim._core.ui2')
-local api, fn = vim.api, vim.fn
+local api = vim.api
 ---@class vim._core.ui2.cmdline
 local M = {
   indent = 0, -- Current indent for block event.
@@ -144,7 +144,7 @@ function M.cmdline_hide(level, abort)
     return -- No need to hide when still in nested cmdline or cmdline_block.
   end
 
-  fn.clearmatches(ui.wins.cmd) -- Clear matchparen highlights.
+  ui.clear_matchparen()
   api.nvim_win_set_cursor(ui.wins.cmd, { 1, 0 })
   if M.prompt or abort or cmdbuff == '' then
     -- Clear cmd buffer prompt or aborted/empty command (non-abort is left visible).

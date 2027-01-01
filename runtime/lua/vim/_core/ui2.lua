@@ -73,6 +73,14 @@ local M = {
   },
 }
 
+---Clear the matchparen highlights of the cmdline window.
+function M.clear_matchparen()
+  local matchparen = package.loaded['nvim.matchparen'] ---@type table?
+  if matchparen then
+    matchparen.remove_matches(M.wins.cmd)
+  end
+end
+
 ---Ensure target buffers and windows are still valid.
 function M.check_targets()
   local curtab = api.nvim_get_current_tabpage()

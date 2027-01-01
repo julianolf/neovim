@@ -196,8 +196,6 @@ local function extract_with_password(command, source, path, dir)
     return sent ~= '' and buffered:find(sent .. '\r', 1, true) ~= nil
   end
 
-  -- Windows ConPTY sends a rendering of the screen, not the bytes unzip wrote, and may drop
-  -- trailing spaces: "password: " => "password:".
   local function wanted()
     return exited ~= nil
       or buffered:find('password:', 1, true) ~= nil

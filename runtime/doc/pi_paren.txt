@@ -46,18 +46,15 @@ change the value to highlight different matches.  Note that not everything is
 possible.  For example, you can't highlight single or double quotes, because
 the start and end are equal.
 
-The syntax highlighting attributes are used.  When the cursor currently is not
-in a string or comment syntax item, then matches inside string and comment
-syntax items are ignored.  Any syntax items with "string" or "comment"
-somewhere in their name are considered string or comment items.
+Pairs inside strings and comments are ignored.  With |treesitter|
+highlighting these are the captures with "string" or "comment" somewhere in
+their name.  With syntax highlighting they are the syntax items with "string"
+or "comment" in their name, and when the cursor is in such an item the pairs
+inside these items are not ignored.
 
 The search is limited to avoid a delay when moving the cursor.  The limits
 are:
 - What is visible in the window.
-- 100 lines above or below the cursor to avoid a long delay when there are
-  closed folds.
-- 'synmaxcol' times 2 bytes before or after the cursor to avoid a delay
-  in a long line with syntax highlighting.
 - A timeout of 300 msec (60 msec in Insert mode).  This can be changed with
   the "g:matchparen_timeout" and "g:matchparen_insert_timeout" variables and
   their buffer-local equivalents "b:matchparen_timeout" and

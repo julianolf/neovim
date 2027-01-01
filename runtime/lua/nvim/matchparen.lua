@@ -1,10 +1,107 @@
 local api = vim.api
 local fn = vim.fn
+local uv = vim.uv
 local nvim_on = require('vim._core.util').nvim_on
 
 local M = {}
 
 local skip_names = { 'string', 'character', 'singlequote', 'escape', 'symbol', 'comment' }
+
+local ns = api.nvim_create_namespace('nvim.matchparen')
+
+--- Highlighted pairs per window: the buffer they belong to, and the 0-based
+--- position and byte length of each item.
+--- @type table<integer, { buf: integer, pos: [integer, integer, integer][] }>
+local shown = {}
+
+--- Draws the highlights of the window being redrawn.
+---@param win integer
+---@param buf integer
+local function on_win(_, win, buf)
+  local s = shown[win]
+  if s and s.buf == buf then
+    for _, p in ipairs(s.pos) do
+      api.nvim_buf_set_extmark(buf, ns, p[1], p[2], {
+        end_col = p[2] + p[3],
+        hl_group = 'MatchParen',
+        ephemeral = true,
+        strict = false,
+      })
+    end
+  end
+  return false
+end
+
+--- Replaces the highlights of {win} and redraws the lines they cover.
+---@param win integer
+---@param new? { buf: integer, pos: [integer, integer, integer][] }
+local function show(win, new)
+  local old = shown[win]
+  shown[win] = new
+  for _, s in pairs({ old, new }) do
+    if api.nvim_buf_is_valid(s.buf) then
+      for _, p in ipairs(s.pos) do
+        api.nvim__redraw({ buf = s.buf, range = { p[1], p[1] + 1 }, flush = false })
+      end
+    end
+  end
+end
+
+--- Finds the pair of the {near} text at {row}, {col} (1-based byte): the next
+--- {far} forward or backward, ignoring nested pairs and the positions where
+--- {skip} is true, and giving up past {stopline} or after {timeout} msec.
+---@param buf integer
+---@param row integer
+---@param col integer
+---@param near string
+---@param far string
+---@param backward boolean
+---@param stopline integer
+---@param timeout integer
+---@param skip fun(row: integer, col: integer): boolean
+---@return integer? row
+---@return integer? col
+local function find_pair(buf, row, col, near, far, backward, stopline, timeout, skip)
+  local deadline = timeout > 0 and uv.hrtime() + timeout * 1e6 or nil
+  local depth = 0
+  for lnum = row, stopline, backward and -1 or 1 do
+    local line = api.nvim_buf_get_lines(buf, lnum - 1, lnum, false)[1] or ''
+    local hits = {} ---@type [integer, boolean][] column, whether it is {near}
+    for _, tok in ipairs({ near, far }) do
+      local init = 1
+      while true do
+        local s = line:find(tok, init, true)
+        if not s then
+          break
+        end
+        if lnum ~= row or (backward and s < col) or (not backward and s >= col + #near) then
+          hits[#hits + 1] = { s, tok == near }
+        end
+        init = s + 1
+      end
+    end
+    table.sort(hits, function(a, b)
+      if backward then
+        return a[1] > b[1]
+      end
+      return a[1] < b[1]
+    end)
+    for _, hit in ipairs(hits) do
+      if deadline and uv.hrtime() > deadline then
+        return
+      end
+      if not skip(lnum, hit[1]) then
+        if hit[2] then
+          depth = depth + 1
+        elseif depth == 0 then
+          return lnum, hit[1]
+        else
+          depth = depth - 1
+        end
+      end
+    end
+  end
+end
 
 ---@param text string
 ---@param byte_col integer
@@ -41,6 +138,7 @@ function M.enable()
   end
 
   local group = api.nvim_create_augroup('matchparen', { clear = true })
+  api.nvim_set_decoration_provider(ns, { on_win = on_win })
 
   -- Replace all matchparen autocommands
   nvim_on(
@@ -58,6 +156,9 @@ function M.enable()
   nvim_on({ 'WinLeave', 'BufLeave', 'TextChangedP' }, group, function()
     M.remove_matches()
   end)
+  nvim_on('WinClosed', group, function(ev)
+    shown[tonumber(ev.match)] = nil
+  end)
 
   -- Define commands that will disable and enable the plugin.
   api.nvim_create_user_command('DoMatchParen', function()
@@ -68,16 +169,13 @@ function M.enable()
   end, { force = true })
 end
 
---- The function that is invoked (very often) to define a ":match" highlighting
---- for any matching paren.
+--- The function that is invoked (very often) to highlight the pair of the
+--- character under the cursor.
 ---@param win? integer
 function M.highlight_matching_pair(win)
   win = win or api.nvim_get_current_win()
   local buf = api.nvim_win_get_buf(win)
 
-  if vim.w[win].matchparen_ids == nil then
-    vim.w[win].matchparen_ids = {}
-  end
   -- Remove any previous match.
   M.remove_matches(win)
 
@@ -90,13 +188,13 @@ function M.highlight_matching_pair(win)
   local cursor = api.nvim_win_get_cursor(win)
   local c_lnum = cursor[1]
   local c_col = cursor[2] + 1
-  local before = 0
+  local mode = api.nvim_get_mode().mode
+  local insert = mode == 'i' or mode == 'R'
 
   local text = api.nvim_buf_get_lines(buf, c_lnum - 1, c_lnum, false)[1] or ''
   -- Cursor columns are byte indexes,
   -- while 'matchpairs' entries may be multibyte characters.
   -- Use UTF-8 boundaries to extract the whole character around the byte column.
-  local c_before = char_before(text, c_col)
   local c = char_at(text, c_col)
   ---@type string[]
   local plist = vim.split(vim.bo[buf].matchpairs, '[:,]', { trimempty = true })
@@ -106,10 +204,9 @@ function M.highlight_matching_pair(win)
   end)
   if i == nil then
     -- not found, in Insert mode try character before the cursor
-    local mode = api.nvim_get_mode().mode
-    if c_col > 1 and (mode == 'i' or mode == 'R') then
-      before = #c_before
-      c = c_before
+    if c_col > 1 and insert then
+      c = char_before(text, c_col)
+      c_col = c_col - #c
       i = vim.iter(ipairs(plist)):find(function(_, item)
         return item == c
       end)
@@ -120,40 +217,19 @@ function M.highlight_matching_pair(win)
     end
   end
 
-  -- Figure out the arguments for searchpairpos().
-  local flags ---@type string
-  local c2 ---@type string
-  if i % 2 == 1 then
-    flags = 'nW'
-    c2 = assert(plist[i + 1])
-  else
-    flags = 'nbW'
-    c2 = c
-    c = assert(plist[i - 1])
-  end
-  if c == '[' then
-    c = [=[\[]=]
-    c2 = [=[\]]=]
-  end
+  local backward = i % 2 == 0
+  local c2 = assert(plist[backward and i - 1 or i + 1])
 
-  -- Find the match.  When it was just before the cursor move it there for a
-  -- moment.
-  local save_view ---@type vim.api.keyset.win_view?
-  if before > 0 then
-    save_view = api.nvim_win_get_view(win)
-    api.nvim_win_set_cursor(win, { c_lnum, c_col - before - 1 })
-  end
-
-  local skip ---@type fun(): boolean
+  local skip ---@type fun(row: integer, col: integer): boolean
   if vim.g.syntax_on == nil then
     skip = function()
       return false
     end
   elseif vim.b[buf].ts_highlight ~= nil and vim.bo[buf].syntax ~= 'on' then
-    skip = function()
-      for _, capture in ipairs(vim.treesitter.get_captures_at_cursor(win)) do
+    skip = function(row, col)
+      for _, capture in ipairs(vim.treesitter.get_captures(buf, { row - 1, col - 1 })) do
         for _, skip_name in ipairs(skip_names) do
-          if capture:find(skip_name, 1, true) ~= nil then
+          if capture.capture:find(skip_name, 1, true) ~= nil then
             return true
           end
         end
@@ -161,6 +237,16 @@ function M.highlight_matching_pair(win)
       return false
     end
   else
+    ---@param row integer
+    ---@param col integer
+    ---@return string[]
+    local function syn_names(row, col)
+      return api.nvim_win_call(win, function()
+        return vim.tbl_map(function(id)
+          return fn.synIDattr(id, 'name'):lower()
+        end, fn.synstack(row, col))
+      end)
+    end
     -- do not attempt to match when the syntax item where the cursor is
     -- indicates there does not exist a matching parenthesis, e.g. for shells
     -- case statement: "case $var in foobar)"
@@ -168,29 +254,17 @@ function M.highlight_matching_pair(win)
     -- add the check behind a filetype check, so it only needs to be
     -- evaluated for certain filetypes
     if vim.bo[buf].filetype == 'sh' then
-      local pos = api.nvim_win_get_cursor(win)
-      ---@type integer[]
-      local stack = api.nvim_win_call(win, function()
-        return fn.synstack(pos[1], pos[2] + 1)
-      end)
-      for _, id in ipairs(stack) do
-        if fn.synIDattr(id, 'name'):lower():find('shsnglcase') ~= nil then
-          if save_view ~= nil then
-            api.nvim_win_set_view(win, save_view)
-          end
+      for _, name in ipairs(syn_names(c_lnum, c_col)) do
+        if name:find('shsnglcase') ~= nil then
           return
         end
       end
     end
-    -- Build an expression that detects whether the current cursor position is
-    -- in certain syntax types (string, comment, etc.), for use as
-    -- searchpairpos()'s skip argument.
+    -- Skip pairs in certain syntax types (string, comment, etc.).
     -- We match "escape" for special items, such as lispEscapeSpecial, and
     -- match "symbol" for lispBarSymbol.
-    skip = function()
-      local pos = api.nvim_win_get_cursor(win)
-      for _, id in ipairs(fn.synstack(pos[1], pos[2] + 1)) do
-        local name = fn.synIDattr(id, 'name'):lower()
+    skip = function(row, col)
+      for _, name in ipairs(syn_names(row, col)) do
         for _, skip_name in ipairs(skip_names) do
           if name:find(skip_name, 1, true) ~= nil then
             return true
@@ -199,12 +273,10 @@ function M.highlight_matching_pair(win)
       end
       return false
     end
-    -- If executing the expression determines that the cursor is currently in
-    -- one of the syntax types, then we want searchpairpos() to find the pair
-    -- within those syntax types (i.e., not skip).  Otherwise, the cursor is
-    -- outside of the syntax types and skip should keep its value so we skip
-    -- any matching pair inside the syntax types.
-    if api.nvim_win_call(win, skip) then
+    -- If the cursor is in one of the syntax types, then we want to find the
+    -- pair within those syntax types (i.e., not skip).  Otherwise, the cursor
+    -- is outside of the syntax types and we skip any pair inside them.
+    if skip(c_lnum, c_col) then
       skip = function()
         return false
       end
@@ -213,76 +285,43 @@ function M.highlight_matching_pair(win)
 
   -- Limit the search to lines visible in the window.
   local info = api.nvim_win_get_info(win)
-  local stoplinetop, stoplinebottom = info.topline, info.botline
-  local stopline ---@type integer
-  if i % 2 == 1 then
-    stopline = stoplinebottom
-  else
-    stopline = stoplinetop
-  end
 
   -- Limit the search time to 300 msec to avoid a hang on very long lines.
   local timeout ---@type integer
-  local mode = api.nvim_get_mode().mode
-  if mode == 'i' or mode == 'R' then
+  if insert then
     timeout = vim.b[buf].matchparen_insert_timeout or vim.g.matchparen_insert_timeout
   else
     timeout = vim.b[buf].matchparen_timeout or vim.g.matchparen_timeout
   end
 
-  ---@type boolean, [integer, integer]|string
-  local ok, match = pcall(api.nvim_win_call, win, function()
-    return fn.searchpairpos(c, '', c2, flags, skip, stopline, timeout)
-  end)
-  if not ok then ---@cast match string
-    if save_view ~= nil then
-      api.nvim_win_set_view(win, save_view)
-    end
-    error(match)
-  end ---@cast match [integer, integer]
-  if save_view ~= nil then
-    api.nvim_win_set_view(win, save_view)
-  end
-
-  local m_lnum = match[1]
-  local m_col = match[2]
+  local m_lnum, m_col = find_pair(
+    buf,
+    c_lnum,
+    c_col,
+    c,
+    c2,
+    backward,
+    backward and info.topline or info.botline,
+    timeout,
+    skip
+  )
 
   -- If a match is found setup match highlighting.
-  if m_lnum > 0 and m_lnum >= stoplinetop and m_lnum <= stoplinebottom then
-    local ids = vim.w[win].matchparen_ids
+  if m_lnum and m_col then
+    local pos = { { m_lnum - 1, m_col - 1, #c2 } } ---@type [integer, integer, integer][]
     if tonumber(vim.g.matchparen_disable_cursor_hl) == 0 then
-      table.insert(
-        ids,
-        fn.matchaddpos(
-          'MatchParen',
-          { { c_lnum, c_col - before }, { m_lnum, m_col } },
-          10,
-          -1,
-          { window = win }
-        )
-      )
-    else
-      table.insert(
-        ids,
-        fn.matchaddpos('MatchParen', { { m_lnum, m_col } }, 10, -1, { window = win })
-      )
+      table.insert(pos, 1, { c_lnum - 1, c_col - 1, #c })
     end
-    vim.w[win].matchparen_ids = ids
-    vim.w[win].paren_hl_on = 1
+    show(win, { buf = buf, pos = pos })
   end
 end
 
+--- Removes the highlights of {win}.
 ---@param win? integer
 function M.remove_matches(win)
   win = win or api.nvim_get_current_win()
-
-  if vim.w[win].paren_hl_on ~= nil and vim.w[win].paren_hl_on ~= 0 then
-    local ids = vim.w[win].matchparen_ids or {}
-    while #ids > 0 do
-      pcall(fn.matchdelete, table.remove(ids, 1), win)
-    end
-    vim.w[win].matchparen_ids = ids
-    vim.w[win].paren_hl_on = 0
+  if shown[win] then
+    show(win, nil)
   end
 end
 

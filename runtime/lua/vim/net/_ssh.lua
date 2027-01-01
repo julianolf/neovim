@@ -876,20 +876,19 @@ function M.serve(sock)
   assert(vim.uv.fs_symlink(addr, sock))
   local exited = false
   -- --embed: Waits for the UI to attach before sourcing the config.
-  local job = vim.fn.jobstart({ vim.v.progpath, '--embed', '--listen', addr }, {
+  local proc = vim.system({ vim.v.progpath, '--embed', '--listen', addr }, {
     detach = true, -- Not stopped when this Nvim exits (see above).
-    stdin = 'null',
-    on_stderr = function(_, data)
-      io.stderr:write(table.concat(data, '\n'))
+    stdout = false,
+    stderr = function(_, data)
+      io.stderr:write(data or '')
     end,
-    on_exit = function()
-      exited = true
-    end,
-  })
+  }, function()
+    exited = true
+  end)
   vim.wait(vim._maxint, function()
     return disconnected or exited or vim.uv.fs_stat(sock) ~= nil
   end, 50)
-  local pid = not exited and vim.fn.jobpid(job) or nil --- @type integer? Server that `sock` links to.
+  local pid = not exited and proc.pid or nil --- @type integer? Server that `sock` links to.
   io.stdout:write(pid and 'NVIM_READY\n' or 'NVIM_CRASHED\n')
   io.stdout:flush()
 

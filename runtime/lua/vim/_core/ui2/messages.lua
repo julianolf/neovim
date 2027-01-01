@@ -1,4 +1,4 @@
-local api, fn, o = vim.api, vim.fn, vim.o
+local api, o = vim.api, vim.o
 local nvim_on = require('vim._core.util').nvim_on
 local ui = require('vim._core.ui2')
 local more_msg = api.nvim_get_hl_id_by_name('MoreMsg') -- Highlight for the [+x] indicators.
@@ -206,7 +206,7 @@ local function set_virttext(type, tgt)
 
       if newlines > 0 then
         -- Add empty lines to place virt_text on the last screen row.
-        api.nvim_buf_set_lines(ui.bufs.cmd, -1, -1, false, fn['repeat']({ '' }, newlines))
+        api.nvim_buf_set_lines(ui.bufs.cmd, -1, -1, false, ('\n'):rep(newlines - 1))
         col = 0
       else
         if scol > M.cmd.last_col then
@@ -382,7 +382,7 @@ function M.show_msg(tgt, kind, content, replace_last, append, id)
         M.set_pos(tgt)
       end
     elseif tgt == 'cmd' and dupe == 0 then
-      fn.clearmatches(ui.wins.cmd) -- Clear matchparen highlights.
+      ui.clear_matchparen()
       if ui.cmd.srow > 0 then
         -- In block mode the cmdline height is already dynamic, so just print the full message
         -- regardless of height. Put cmdline below message.

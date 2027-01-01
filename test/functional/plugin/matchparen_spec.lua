@@ -18,6 +18,12 @@ describe('matchparen', function()
     screen:set_default_attr_ids({
       [0] = { bold = true, foreground = 255 },
       [1] = { bold = true },
+      [2] = { background = Screen.colors.Cyan1 },
+      [3] = { bold = true, reverse = true },
+      [4] = { reverse = true },
+      [5] = { foreground = Screen.colors.SlateBlue },
+      [6] = { foreground = Screen.colors.SlateBlue, background = Screen.colors.Cyan1 },
+      [7] = { foreground = Screen.colors.Magenta1 },
     })
   end)
 
@@ -50,13 +56,55 @@ describe('matchparen', function()
     api.nvim_win_set_cursor(0, { 1, 5 })
     local win = api.nvim_get_current_win()
     command('new')
-    eq(
-      { { 1, 6, 1 }, { 1, 10, 1 } },
-      n.exec_lua(function(target_win)
-        require('nvim.matchparen').highlight_matching_pair(target_win)
-        local match = vim.fn.getmatches(target_win)[1]
-        return { match.pos1, match.pos2 }
-      end, win)
-    )
+    n.exec_lua(function(target_win)
+      require('nvim.matchparen').highlight_matching_pair(target_win)
+    end, win)
+    screen:expect([[
+      ^                    |
+      {3:[No Name]           }|
+      {5:print}{6:(}{7:")"}{6:)}          |
+      {4:[No Name] [+]       }|
+                          |
+    ]])
+  end)
+
+  it('highlights only in the window whose cursor is on the pair', function()
+    command('set laststatus=0')
+    api.nvim_buf_set_lines(0, 0, -1, false, { '(a)', '[b]' })
+    command('split')
+    api.nvim_win_set_cursor(0, { 2, 0 })
+    screen:expect([[
+      (a)                 |
+      {2:^[}b{2:]}                 |
+      {3:[No Name] [+]       }|
+      (a)                 |
+                          |
+    ]])
+    command('wincmd w')
+    screen:expect([[
+      (a)                 |
+      [b]                 |
+      {4:[No Name] [+]       }|
+      {2:^(}a{2:)}                 |
+                          |
+    ]])
+  end)
+
+  it('finds nested pairs and skips the ones past the visible lines', function()
+    api.nvim_buf_set_lines(0, 0, -1, false, { 'f(a(b)', 'c)', '(', '', '', '', ')' })
+    api.nvim_win_set_cursor(0, { 2, 1 })
+    screen:expect([[
+      f{2:(}a(b)              |
+      c{2:^)}                  |
+      (                   |
+                          |*2
+    ]])
+    api.nvim_win_set_cursor(0, { 3, 0 })
+    screen:expect([[
+      f(a(b)              |
+      c)                  |
+      ^(                   |
+                          |*2
+    ]])
   end)
 end)
