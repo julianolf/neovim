@@ -12,11 +12,13 @@
 #include "nvim/api/private/helpers.h"
 #include "nvim/autocmd.h"
 #include "nvim/autocmd_defs.h"
+#include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
 #include "nvim/channel.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
 #include "nvim/eval/encode.h"
+#include "nvim/eval/funcs.h"
 #include "nvim/eval/typval.h"
 #include "nvim/event/loop.h"
 #include "nvim/event/multiqueue.h"
@@ -25,6 +27,7 @@
 #include "nvim/event/socket.h"
 #include "nvim/event/stream.h"
 #include "nvim/event/wstream.h"
+#include "nvim/ex_getln.h"
 #include "nvim/garray.h"
 #include "nvim/gettext_defs.h"
 #include "nvim/globals.h"
@@ -32,15 +35,18 @@
 #include "nvim/lua/executor.h"
 #include "nvim/main.h"
 #include "nvim/mbyte.h"
+#include "nvim/memline.h"
 #include "nvim/memory.h"
 #include "nvim/memory_defs.h"
 #include "nvim/message.h"
+#include "nvim/move.h"
 #include "nvim/msgpack_rpc/channel.h"
 #include "nvim/msgpack_rpc/server.h"
 #include "nvim/os/fs.h"
 #include "nvim/os/os.h"
 #include "nvim/os/os_defs.h"
 #include "nvim/os/shell.h"
+#include "nvim/path.h"
 #include "nvim/terminal.h"
 #include "nvim/types_defs.h"
 #include "nvim/ui_client.h"
@@ -360,6 +366,155 @@ static void close_cb(Stream *stream, void *data)
 ///                          < 0 if the job can't start
 ///
 /// @returns [allocated] channel
+/// Starts a job, like |jobstart()|: a process, on a pty with "pty", or in a terminal in the
+/// current buffer with "term". Gives an error message when it fails.
+///
+/// @param argv  Argument vector, freed here.
+/// @param cmd  Command, for the name of a terminal buffer.
+/// @param opts  Options. The callbacks are consumed.
+///
+/// @return  channel id, 0 on failure, -1 if the command is not executable.
+varnumber_T job_start(char **argv, const char *cmd, JobStartOpts *opts)
+{
+  bool pty = opts->term || opts->pty;
+  bool detach = opts->detach;
+  ChannelStdinMode stdin_mode = opts->stdin_mode;
+  const char *cwd = opts->cwd;
+  uint16_t width = opts->width;
+  uint16_t height = opts->height;
+  const char *term_name = NULL;
+
+  const char *error = NULL;
+  if (pty && opts->rpc) {
+    error = "job cannot have both 'pty' and 'rpc' options set";
+  } else if (cwd && !os_isdir(cwd)) {  // The new cwd must be a directory.
+    error = "expected valid directory";
+  }
+  if (error) {
+    semsg(_(e_invarg2), error);
+    goto fail;
+  }
+
+  if (opts->term) {
+    if (text_locked()) {
+      text_locked_msg();
+      goto fail;
+    }
+    if (curbuf->b_changed) {
+      emsg(_("jobstart(...,{term=true}) requires unmodified buffer"));
+      goto fail;
+    }
+    if (curbuf->terminal) {
+      if (terminal_running(curbuf->terminal)) {
+        semsg(_("Terminal already connected to buffer %d"), curbuf->handle);
+        goto fail;
+      }
+      buf_close_terminal(curbuf);
+    }
+    term_name = "xterm-256color";
+    cwd = cwd ? cwd : ".";
+    detach = false;
+    stdin_mode = kChannelStdinPipe;
+    width = width ? width : (uint16_t)MAX(0, curwin->w_view_width - win_col_off(curwin));
+    height = height ? height : (uint16_t)curwin->w_view_height;
+  }
+
+  if (pty) {
+    term_name = term_name ? term_name : opts->term_name;
+    term_name = term_name ? term_name : "ansi";
+  }
+
+  dict_T *env = create_environment(opts->env, opts->clear_env, pty, true, term_name);
+  varnumber_T status = 0;
+  Channel *chan = channel_job_start(argv, NULL, opts->on_stdout, opts->on_stderr, opts->on_exit,
+                                    pty, opts->rpc, detach, stdin_mode, cwd, width, height, env,
+                                    &status);
+  if (!chan) {
+    return status;
+  } else if (!opts->term) {
+    channel_create_event(chan, NULL);
+    return status;
+  } else if (status <= 0) {
+    return status;
+  }
+
+  const int pid = chan->stream.pty.proc.pid;
+  buf_T *const buf = curbuf;
+
+  // Unset 'swapfile' to ensure no swapfile is created.
+  buf->b_p_swf = false;
+  // If the buffer isn't loaded, open a memfile here to avoid spurious autocommands
+  // from open_buffer() when updating the terminal buffer later.
+  if (buf->b_ml.ml_mfp == NULL && ml_open(buf) == FAIL) {
+    // Internal error in ml_open(): stop the job.
+    proc_stop(&chan->stream.proc);
+    channel_decref(chan);
+    return status;
+  }
+
+  channel_incref(chan);
+  channel_terminal_alloc(buf, chan);
+
+  apply_autocmds(EVENT_BUFFILEPRE, NULL, NULL, false, buf);
+
+  if (chan->term == NULL || terminal_buf(chan->term) == 0) {
+    goto term_done;  // Terminal may be destroyed during autocommands.
+  }
+
+  // "./…" => "/home/foo/…"
+  vim_FullName(cwd, NameBuff, sizeof(NameBuff), false);
+  // "/home/foo/…" => "~/…"
+  size_t len = home_replace(NULL, NameBuff, IObuff, sizeof(IObuff), true);
+  // Trim slash.
+  if (len != 1 && (IObuff[len - 1] == '\\' || IObuff[len - 1] == '/')) {
+    IObuff[len - 1] = NUL;
+  }
+
+  if (len == 1 && IObuff[0] == '/') {
+    // Avoid ambiguity in the URI when CWD is root directory.
+    IObuff[1] = '.';
+    IObuff[2] = NUL;
+  }
+
+  // Terminal URI: "term://$CWD//$PID:$CMD"
+  snprintf(NameBuff, sizeof(NameBuff), "term://%s//%d:%s", IObuff, pid, cmd);
+
+  setfname(buf, NameBuff, NULL, true);
+  apply_autocmds(EVENT_BUFFILEPOST, NULL, NULL, false, buf);
+
+  if (chan->term == NULL || terminal_buf(chan->term) == 0) {
+    goto term_done;  // Terminal may be destroyed during autocommands.
+  }
+
+  Error err = ERROR_INIT;
+  buf->b_locked++;
+  // Set (deprecated) buffer-local vars (prefer 'channel' buffer-local option).
+  dict_set_var(buf->b_vars, cstr_as_string("terminal_job_id"),
+               INTEGER_OBJ((Integer)chan->id), false, false, NULL, &err);
+  api_clear_error(&err);
+  dict_set_var(buf->b_vars, cstr_as_string("terminal_job_pid"),
+               INTEGER_OBJ(pid), false, false, NULL, &err);
+  api_clear_error(&err);
+  buf->b_locked--;
+
+  if (chan->term == NULL || terminal_buf(chan->term) == 0) {
+    goto term_done;  // Terminal may be destroyed in dict watchers.
+  }
+
+  terminal_open(&chan->term, buf);
+term_done:
+  channel_create_event(chan, NULL);
+  channel_decref(chan);
+  return status;
+
+fail:
+  shell_free_argv(argv);
+  callback_reader_free(&opts->on_stdout);
+  callback_reader_free(&opts->on_stderr);
+  callback_free(&opts->on_exit);
+  return 0;
+}
+
 Channel *channel_job_start(char **argv, const char *exepath, CallbackReader on_stdout,
                            CallbackReader on_stderr, Callback on_exit, bool pty, bool rpc,
                            bool detach, ChannelStdinMode stdin_mode, const char *cwd,

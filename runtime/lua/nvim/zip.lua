@@ -166,7 +166,7 @@ local ENCRYPTED = 'zip:encrypted'
 ---@return string? error
 local function extract_with_password(command, source, path, dir)
   local buffered, exited = '', nil ---@type string, integer?
-  local ok, job = pcall(vim.fn.jobstart, {
+  local ok, job = pcall(api.nvim_proc_start, {
     command,
     '-o',
     '-j',
@@ -207,7 +207,7 @@ local function extract_with_password(command, source, path, dir)
   while exited == nil do
     local ready, reason = vim.wait(10000, wanted, 50)
     if not ready then
-      vim.fn.jobstop(job)
+      api.nvim_proc_stop(job)
       -- -2 is CTRL-C.
       return reason == -2 and 'cancelled' or 'timed out waiting for unzip'
     end
@@ -223,7 +223,7 @@ local function extract_with_password(command, source, path, dir)
       local input = api.nvim_prompt(label, { secret = true })
       sent = input ~= vim.NIL and input --[[@as string]] or ''
       if sent == '' then
-        vim.fn.jobstop(job)
+        api.nvim_proc_stop(job)
         return 'cancelled'
       end
       reenter = true

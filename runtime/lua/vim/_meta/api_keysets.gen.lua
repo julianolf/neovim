@@ -451,6 +451,20 @@ error('Cannot require a meta file')
 --- @field tab? integer
 --- @field win? integer
 
+--- @class vim.api.keyset.proc_start
+--- @field clear_env? boolean
+--- @field cwd? string
+--- @field detach? boolean
+--- @field env? table<string,any>
+--- @field height? integer
+--- @field on_exit? function
+--- @field on_stderr? function
+--- @field on_stdout? function
+--- @field pty? boolean
+--- @field stdin? string
+--- @field term? boolean
+--- @field width? integer
+
 --- @class vim.api.keyset.prompt
 --- @field completion? string
 --- @field default? string

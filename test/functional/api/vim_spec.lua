@@ -1191,6 +1191,94 @@ describe('API', function()
       matches('Invalid channel id', pcall_err(api.nvim_chan_close, 9999, {}))
       eq("Required: 'address'", pcall_err(api.nvim_connect, '', {}))
     end)
+
+    it('nvim_proc_start and nvim_proc_stop', function()
+      -- Output, exit code, cwd and env.
+      eq(
+        { 'hello\nXval', 3 },
+        exec_lua(function()
+          local out, code = {}, nil ---@type string[], integer?
+          vim.api.nvim_proc_start('echo hello; echo $XVAR; exit 3', {
+            env = { XVAR = 'Xval' },
+            on_stdout = function(_, data)
+              -- channel-lines: the first item continues the last line of the previous chunk.
+              out[math.max(#out, 1)] = (out[#out] or '') .. data[1]
+              vim.list_extend(out, data, 2)
+            end,
+            on_exit = function(_, c)
+              code = c
+            end,
+          })
+          vim.wait(5000, function()
+            return code ~= nil
+          end)
+          return { (table.concat(out, '\n'):gsub('\n+$', '')), code }
+        end)
+      )
+      eq(
+        vim.uv.fs_realpath('test'),
+        exec_lua(function()
+          local out = ''
+          local done = false
+          vim.api.nvim_proc_start({ 'pwd' }, {
+            cwd = 'test',
+            on_stdout = function(_, data)
+              out = out .. table.concat(data, '')
+            end,
+            on_exit = function()
+              done = true
+            end,
+          })
+          vim.wait(5000, function()
+            return done
+          end)
+          return vim.uv.fs_realpath(out)
+        end)
+      )
+      -- pty: stdin reaches the process, stop ends it.
+      eq(
+        { true, true },
+        exec_lua(function(prog)
+          local out, code = '', nil ---@type string, integer?
+          local chan = vim.api.nvim_proc_start({ prog }, {
+            pty = true,
+            on_stdout = function(_, data)
+              out = out .. table.concat(data, '\n')
+            end,
+            on_exit = function(_, c)
+              code = c
+            end,
+          })
+          vim.api.nvim_chan_send(chan, 'ping\n')
+          local echoed = vim.wait(5000, function()
+            return out:find('ping') ~= nil
+          end)
+          vim.api.nvim_proc_stop(chan)
+          vim.wait(5000, function()
+            return code ~= nil
+          end)
+          return { echoed, code ~= nil and code > 128 } -- Killed by a signal.
+        end, n.testprg('tty-test'))
+      )
+      -- term: runs in the current buffer.
+      local chan = api.nvim_proc_start({ n.testprg('tty-test') }, { term = true })
+      eq(chan, api.nvim_get_option_value('channel', { buf = 0 }))
+      eq('terminal', api.nvim_get_option_value('buftype', { buf = 0 }))
+      api.nvim_proc_stop(chan)
+
+      eq("Invalid 'cmd': expected non-empty list or string", pcall_err(api.nvim_proc_start, {}, {}))
+      matches('is not executable', pcall_err(api.nvim_proc_start, { 'Xnonexistent_prog' }, {}))
+      eq("Invalid 'stdin': 'bogus'", pcall_err(api.nvim_proc_start, 'true', { stdin = 'bogus' }))
+      eq(
+        'Vim:E475: Invalid argument: expected valid directory',
+        pcall_err(api.nvim_proc_start, 'true', { cwd = 'Xnonexistent_dir' })
+      )
+      eq(
+        'Vim:E475: Invalid argument: terminal/pty job cannot be detached',
+        pcall_err(api.nvim_proc_start, 'true', { pty = true, detach = true })
+      )
+      eq('Invalid process channel: 9999', pcall_err(api.nvim_proc_stop, 9999))
+    end)
   end)
 
   describe('registers and macros', function()

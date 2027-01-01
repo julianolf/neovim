@@ -2569,6 +2569,46 @@ function vim.api.nvim_parse_expression(expr, flags, hl) end
 --- - false: Client should cancel the paste.
 function vim.api.nvim_paste(data, crlf, phase) end
 
+--- Starts a process, like `jobstart()`, and opens a channel on its stdin, stdout and stderr.
+---
+--- Example:
+--- ```lua
+--- local chan = vim.api.nvim_proc_start({ 'ls', '-l' }, {
+---   on_stdout = function(_, data)
+---     vim.print(data)
+---   end,
+--- })
+--- ```
+---
+--- @param cmd string|string[] List of the program and its arguments, or a string run with 'shell'.
+--- @param opts vim.api.keyset.proc_start? Optional parameters.
+--- - clear_env: (boolean, default false) Use only {env}, not the Nvim environment.
+--- - cwd: (string) Working directory. Default: the current directory.
+--- - detach: (boolean, default false) Keep the process running when Nvim exits.
+---   Not with {pty} or {term}.
+--- - env: (table<string,string>) Environment variables to set.
+--- - height: (integer) Height of the {pty}. Default: the window height with {term}.
+--- - on_exit: (`fun(chan: integer, code: integer, event: "exit")`) Called when the
+---   process exits.
+--- - on_stderr: (`fun(chan: integer, data: string[], event: "stderr")`) Called with
+---   the stderr output, see `channel-lines`.
+--- - on_stdout: (`fun(chan: integer, data: string[], event: "stdout")`) Called with
+---   the stdout output, see `channel-lines`.
+--- - pty: (boolean, default false) Connect the process to a pseudo-terminal: stdin
+---   and stdout are the pty, there is no stderr.
+--- - stdin: ("pipe"|"null", default "pipe") "null" gives the process no input.
+--- - term: (boolean, default false) Run the process in a `terminal` in the current
+---   buffer, which must be unmodified. Implies {pty}.
+--- - width: (integer) Width of the {pty}. Default: the window width with {term}.
+--- @return integer # |channel-id| of the process.
+function vim.api.nvim_proc_start(cmd, opts) end
+
+--- Stops a process started by `nvim_proc_start()` or `jobstart()`, like `jobstop()`: sends
+--- SIGTERM, and SIGKILL if it is still running after a timeout.
+---
+--- @param chan integer `channel-id` of the process.
+function vim.api.nvim_proc_stop(chan) end
+
 --- Asks the user for a line of text on the command line, like `input()`. Blocks until the
 --- input is done.
 ---

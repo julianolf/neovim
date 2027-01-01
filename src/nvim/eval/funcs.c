@@ -3021,7 +3021,7 @@ static const char *required_env_vars[] = {
 /// Builds an environment dict for a child process (job).
 ///
 /// @param set_nvim_addr  Set the $NVIM env var.
-dict_T *create_environment(const dictitem_T *job_env, const bool clear_env, const bool pty,
+dict_T *create_environment(dict_T *job_env, const bool clear_env, const bool pty,
                            const bool set_nvim_addr, const char * const pty_term_name)
 {
   dict_T *env = tv_dict_alloc();
@@ -3081,7 +3081,7 @@ dict_T *create_environment(const dictitem_T *job_env, const bool clear_env, cons
   }
 
   if (job_env) {
-    tv_dict_extend(env, job_env->di_tv.vval.v_dict, "force");
+    tv_dict_extend(env, job_env, "force");
   }
 
   if (pty) {
@@ -3129,31 +3129,24 @@ void f_jobstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     return;
   }
 
-  dict_T *job_opts = NULL;
-  bool detach = false;
-  bool rpc = false;
-  bool pty = false;
-  bool term = false;
-  bool clear_env = false;
-  ChannelStdinMode stdin_mode = kChannelStdinPipe;
-  CallbackReader on_stdout = CALLBACK_READER_INIT;
-  CallbackReader on_stderr = CALLBACK_READER_INIT;
-  Callback on_exit = CALLBACK_NONE;
-  char *cwd = NULL;
-  dictitem_T *job_env = NULL;
+  JobStartOpts opts = JOB_START_OPTS_INIT;
   if (argvars[1].v_type == VAR_DICT) {
-    job_opts = argvars[1].vval.v_dict;
+    dict_T *job_opts = argvars[1].vval.v_dict;
 
-    detach = tv_dict_get_number(job_opts, "detach") != 0;
-    rpc = tv_dict_get_number(job_opts, "rpc") != 0;
-    term = tv_dict_get_number(job_opts, "term") != 0;
-    pty = term || tv_dict_get_number(job_opts, "pty") != 0;
-    clear_env = tv_dict_get_number(job_opts, "clear_env") != 0;
+    opts.detach = tv_dict_get_number(job_opts, "detach") != 0;
+    opts.rpc = tv_dict_get_number(job_opts, "rpc") != 0;
+    opts.term = tv_dict_get_number(job_opts, "term") != 0;
+    opts.pty = tv_dict_get_number(job_opts, "pty") != 0;
+    opts.clear_env = tv_dict_get_number(job_opts, "clear_env") != 0;
+    opts.width = (uint16_t)tv_dict_get_number(job_opts, "width");
+    opts.height = (uint16_t)tv_dict_get_number(job_opts, "height");
+    // Deprecated TERM field is from before `env` option existed.
+    opts.term_name = tv_dict_get_string(job_opts, "TERM", false);
 
     char *s = tv_dict_get_string(job_opts, "stdin", false);
     if (s) {
       if (!strncmp(s, "null", NUMBUFLEN)) {
-        stdin_mode = kChannelStdinNull;
+        opts.stdin_mode = kChannelStdinNull;
       } else if (!strncmp(s, "pipe", NUMBUFLEN)) {
         // Nothing to do, default value
       } else {
@@ -3169,155 +3162,26 @@ void f_jobstart(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
       return;
     }
 
-    if (pty && rpc) {
-      semsg(_(e_invarg2), "job cannot have both 'pty' and 'rpc' options set");
-      shell_free_argv(argv);
-      return;
-    }
-
     char *new_cwd = tv_dict_get_string(job_opts, "cwd", false);
     if (new_cwd && *new_cwd != NUL) {
-      cwd = new_cwd;
-      // The new cwd must be a directory.
-      if (!os_isdir(cwd)) {
-        semsg(_(e_invarg2), "expected valid directory");
-        shell_free_argv(argv);
-        return;
-      }
+      opts.cwd = new_cwd;
     }
 
-    job_env = tv_dict_find(job_opts, S_LEN("env"));
+    dictitem_T *job_env = tv_dict_find(job_opts, S_LEN("env"));
     if (job_env && job_env->di_tv.v_type != VAR_DICT) {
       semsg(_(e_invarg2), "env");
       shell_free_argv(argv);
       return;
     }
+    opts.env = job_env ? job_env->di_tv.vval.v_dict : NULL;
 
-    if (!common_job_callbacks(job_opts, &on_stdout, &on_stderr, &on_exit)) {
+    if (!common_job_callbacks(job_opts, &opts.on_stdout, &opts.on_stderr, &opts.on_exit)) {
       shell_free_argv(argv);
       return;
     }
   }
 
-  uint16_t width = (uint16_t)tv_dict_get_number(job_opts, "width");
-  uint16_t height = (uint16_t)tv_dict_get_number(job_opts, "height");
-  char *term_name = NULL;
-
-  if (term) {
-    if (text_locked()) {
-      text_locked_msg();
-      shell_free_argv(argv);
-      return;
-    }
-    if (curbuf->b_changed) {
-      emsg(_("jobstart(...,{term=true}) requires unmodified buffer"));
-      shell_free_argv(argv);
-      return;
-    }
-    if (curbuf->terminal) {
-      if (terminal_running(curbuf->terminal)) {
-        semsg(_("Terminal already connected to buffer %d"), curbuf->handle);
-        shell_free_argv(argv);
-        return;
-      }
-      buf_close_terminal(curbuf);
-    }
-    assert(!rpc);
-    term_name = "xterm-256color";
-    cwd = cwd ? cwd : ".";
-    detach = false;
-    stdin_mode = kChannelStdinPipe;
-    width = width ? width : (uint16_t)MAX(0, curwin->w_view_width - win_col_off(curwin));
-    height = height ? height : (uint16_t)curwin->w_view_height;
-  }
-
-  if (pty) {
-    // Deprecated TERM field is from before `env` option existed.
-    term_name = term_name ? term_name : tv_dict_get_string(job_opts, "TERM", false);
-    term_name = term_name ? term_name : "ansi";
-  }
-
-  dict_T *env = create_environment(job_env, clear_env, pty, true, term_name);
-  Channel *chan = channel_job_start(argv, NULL, on_stdout, on_stderr, on_exit, pty,
-                                    rpc, detach, stdin_mode, cwd,
-                                    width, height, env, &rettv->vval.v_number);
-  if (!chan) {
-    return;
-  } else if (!term) {
-    channel_create_event(chan, NULL);
-  } else {
-    if (rettv->vval.v_number <= 0) {
-      return;
-    }
-
-    const int pid = chan->stream.pty.proc.pid;
-    buf_T *const buf = curbuf;
-
-    // Unset 'swapfile' to ensure no swapfile is created.
-    buf->b_p_swf = false;
-    // If the buffer isn't loaded, open a memfile here to avoid spurious autocommands
-    // from open_buffer() when updating the terminal buffer later.
-    if (buf->b_ml.ml_mfp == NULL && ml_open(buf) == FAIL) {
-      // Internal error in ml_open(): stop the job.
-      proc_stop(&chan->stream.proc);
-      channel_decref(chan);
-      return;
-    }
-
-    channel_incref(chan);
-    channel_terminal_alloc(buf, chan);
-
-    apply_autocmds(EVENT_BUFFILEPRE, NULL, NULL, false, buf);
-
-    if (chan->term == NULL || terminal_buf(chan->term) == 0) {
-      goto term_done;  // Terminal may be destroyed during autocommands.
-    }
-
-    // "./…" => "/home/foo/…"
-    vim_FullName(cwd, NameBuff, sizeof(NameBuff), false);
-    // "/home/foo/…" => "~/…"
-    size_t len = home_replace(NULL, NameBuff, IObuff, sizeof(IObuff), true);
-    // Trim slash.
-    if (len != 1 && (IObuff[len - 1] == '\\' || IObuff[len - 1] == '/')) {
-      IObuff[len - 1] = NUL;
-    }
-
-    if (len == 1 && IObuff[0] == '/') {
-      // Avoid ambiguity in the URI when CWD is root directory.
-      IObuff[1] = '.';
-      IObuff[2] = NUL;
-    }
-
-    // Terminal URI: "term://$CWD//$PID:$CMD"
-    snprintf(NameBuff, sizeof(NameBuff), "term://%s//%d:%s", IObuff, pid, cmd);
-
-    setfname(buf, NameBuff, NULL, true);
-    apply_autocmds(EVENT_BUFFILEPOST, NULL, NULL, false, buf);
-
-    if (chan->term == NULL || terminal_buf(chan->term) == 0) {
-      goto term_done;  // Terminal may be destroyed during autocommands.
-    }
-
-    Error err = ERROR_INIT;
-    buf->b_locked++;
-    // Set (deprecated) buffer-local vars (prefer 'channel' buffer-local option).
-    dict_set_var(buf->b_vars, cstr_as_string("terminal_job_id"),
-                 INTEGER_OBJ((Integer)chan->id), false, false, NULL, &err);
-    api_clear_error(&err);
-    dict_set_var(buf->b_vars, cstr_as_string("terminal_job_pid"),
-                 INTEGER_OBJ(pid), false, false, NULL, &err);
-    api_clear_error(&err);
-    buf->b_locked--;
-
-    if (chan->term == NULL || terminal_buf(chan->term) == 0) {
-      goto term_done;  // Terminal may be destroyed in dict watchers.
-    }
-
-    terminal_open(&chan->term, buf);
-term_done:
-    channel_create_event(chan, NULL);
-    channel_decref(chan);
-  }
+  rettv->vval.v_number = job_start(argv, cmd, &opts);
 }
 
 /// "jobstop()" function

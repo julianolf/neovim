@@ -558,6 +558,22 @@ typedef struct {
 } Dict(win_search);
 
 typedef struct {
+  OptionalKeys is_set__proc_start_;
+  Boolean clear_env;
+  String cwd;
+  Boolean detach;
+  Dict env;
+  Integer height;
+  LuaRef on_exit;
+  LuaRef on_stderr;
+  LuaRef on_stdout;
+  Boolean pty;
+  String stdin;
+  Boolean term;
+  Integer width;
+} Dict(proc_start);
+
+typedef struct {
   OptionalKeys is_set__get_hl_name_;
   Boolean link;
 } Dict(get_hl_name);

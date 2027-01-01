@@ -256,11 +256,15 @@ function M.ex_terminal(eap, shell_argv)
     vim.cmd.enew { bang = eap.bang }
   end
 
-  vim.fn.jobstart(
+  local ok, err = pcall(
+    api.nvim_proc_start,
     shell_argv and shell_argv -- No `cmd`, run 'shell'.
       or eap.args, -- Run [cmd] in 'shell'.
     opts
   )
+  if not ok then
+    error((tostring(err):gsub('^Vim:', '')), 0)
+  end
 end
 
 function M.ex_uptime()

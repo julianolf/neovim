@@ -59,3 +59,26 @@ typedef struct {
                                                 .buffered = false, \
                                                 .fwd_err = false, \
                                                 .type = NULL })
+
+/// Options of job_start().
+typedef struct {
+  CallbackReader on_stdout;
+  CallbackReader on_stderr;
+  Callback on_exit;
+  const char *cwd;        ///< Working directory, NULL for the current one.
+  dict_T *env;            ///< Environment variables to add, or NULL.
+  const char *term_name;  ///< $TERM for a pty, NULL for the default.
+  uint16_t width;         ///< Pty width, 0 for the default.
+  uint16_t height;        ///< Pty height, 0 for the default.
+  ChannelStdinMode stdin_mode;
+  bool clear_env;
+  bool detach;
+  bool pty;
+  bool rpc;
+  bool term;              ///< Run in a terminal in the current buffer.
+} JobStartOpts;
+
+#define JOB_START_OPTS_INIT ((JobStartOpts){ .on_stdout = CALLBACK_READER_INIT, \
+                                             .on_stderr = CALLBACK_READER_INIT, \
+                                             .on_exit = CALLBACK_NONE, \
+                                             .stdin_mode = kChannelStdinPipe })

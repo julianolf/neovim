@@ -40,6 +40,7 @@
 #include "nvim/eval/typval.h"
 #include "nvim/eval/typval_defs.h"
 #include "nvim/eval/vars.h"
+#include "nvim/event/proc.h"
 #include "nvim/ex_cmds.h"
 #include "nvim/ex_docmd.h"
 #include "nvim/ex_eval.h"
@@ -91,6 +92,7 @@
 #include "nvim/os/os.h"
 #include "nvim/os/os_defs.h"
 #include "nvim/os/proc.h"
+#include "nvim/os/shell.h"
 #include "nvim/os/stdpaths_defs.h"
 #include "nvim/path.h"
 #include "nvim/plines.h"
@@ -2604,6 +2606,174 @@ Integer nvim_connect(String address, Dict(connect) *opts, Error *err)
     return 0;
   }
   return (Integer)id;
+}
+
+/// Makes the callback of a job option from a Lua function, if the option is set.
+static Callback proc_callback(bool set, LuaRef *ref)
+{
+  Callback cb = CALLBACK_NONE;
+  if (set && *ref != LUA_NOREF) {
+    cb.type = kCallbackLua;
+    cb.data.luaref = *ref;
+    *ref = LUA_NOREF;
+  }
+  return cb;
+}
+
+/// Starts a process, like |jobstart()|, and opens a channel on its stdin, stdout and stderr.
+///
+/// Example:
+/// ```lua
+/// local chan = vim.api.nvim_proc_start({ 'ls', '-l' }, {
+///   on_stdout = function(_, data)
+///     vim.print(data)
+///   end,
+/// })
+/// ```
+///
+/// @param cmd  List of the program and its arguments, or a string run with 'shell'.
+/// @param opts  Optional parameters.
+///              - clear_env: (boolean, default false) Use only {env}, not the Nvim environment.
+///              - cwd: (string) Working directory. Default: the current directory.
+///              - detach: (boolean, default false) Keep the process running when Nvim exits.
+///                Not with {pty} or {term}.
+///              - env: (table<string,string>) Environment variables to set.
+///              - height: (integer) Height of the {pty}. Default: the window height with {term}.
+///              - on_exit: (`fun(chan: integer, code: integer, event: "exit")`) Called when the
+///                process exits.
+///              - on_stderr: (`fun(chan: integer, data: string[], event: "stderr")`) Called with
+///                the stderr output, see |channel-lines|.
+///              - on_stdout: (`fun(chan: integer, data: string[], event: "stdout")`) Called with
+///                the stdout output, see |channel-lines|.
+///              - pty: (boolean, default false) Connect the process to a pseudo-terminal: stdin
+///                and stdout are the pty, there is no stderr.
+///              - stdin: ("pipe"|"null", default "pipe") "null" gives the process no input.
+///              - term: (boolean, default false) Run the process in a |terminal| in the current
+///                buffer, which must be unmodified. Implies {pty}.
+///              - width: (integer) Width of the {pty}. Default: the window width with {term}.
+/// @param[out] err Error details, if any
+/// @return |channel-id| of the process.
+Integer nvim_proc_start(Union(String, ArrayOf(String)) cmd, Dict(proc_start) *opts, Error *err)
+  FUNC_API_SINCE(16)
+{
+  char **argv = NULL;
+  char *cmd_str = NULL;  // Command, for the name of a terminal buffer.
+  if (cmd.type == kObjectTypeString) {
+    VALIDATE_R(cmd.data.string.size > 0, "cmd", {
+      return 0;
+    });
+    cmd_str = xstrdup(cmd.data.string.data);
+    argv = shell_build_argv(cmd_str, NULL);
+  } else {
+    VALIDATE_EXP(cmd.type == kObjectTypeArray && cmd.data.array.size > 0, "cmd",
+                 "non-empty list or string", NULL, {
+      return 0;
+    });
+    Array args = cmd.data.array;
+    for (size_t i = 0; i < args.size; i++) {
+      VALIDATE_EXP(args.items[i].type == kObjectTypeString, "cmd", "list of strings", NULL, {
+        return 0;
+      });
+    }
+    char *exe = NULL;
+    VALIDATE(os_can_exe(args.items[0].data.string.data, &exe, true),
+             "'%s' is not executable", args.items[0].data.string.data, {
+      return 0;
+    });
+    argv = xcalloc(args.size + 1, sizeof(char *));
+    argv[0] = exe;
+    for (size_t i = 1; i < args.size; i++) {
+      argv[i] = xstrdup(args.items[i].data.string.data);
+    }
+    cmd_str = xstrdup(exe);
+  }
+
+  JobStartOpts o = JOB_START_OPTS_INIT;
+  o.clear_env = opts->clear_env;
+  o.detach = opts->detach;
+  o.pty = opts->pty;
+  o.term = opts->term;
+  o.cwd = opts->cwd.size > 0 ? opts->cwd.data : NULL;
+  VALIDATE_RANGE(opts->width >= 0 && opts->width <= UINT16_MAX
+                 && opts->height >= 0 && opts->height <= UINT16_MAX, "width/height", {
+    goto fail;
+  });
+  o.width = (uint16_t)opts->width;
+  o.height = (uint16_t)opts->height;
+  if (HAS_KEY(opts, proc_start, stdin)) {
+    if (strequal(opts->stdin.data, "null")) {
+      o.stdin_mode = kChannelStdinNull;
+    } else {
+      VALIDATE_S(strequal(opts->stdin.data, "pipe"), "stdin", opts->stdin.data, {
+        goto fail;
+      });
+    }
+  }
+  dict_T *env = NULL;
+  if (HAS_KEY(opts, proc_start, env)) {
+    env = tv_dict_alloc();
+    for (size_t i = 0; i < opts->env.size; i++) {
+      VALIDATE_EXP(opts->env.items[i].value.type == kObjectTypeString, "env",
+                   "table of strings", NULL, {
+        tv_dict_free(env);
+        goto fail;
+      });
+      tv_dict_add_str(env, opts->env.items[i].key.data, opts->env.items[i].key.size,
+                      opts->env.items[i].value.data.string.data);
+    }
+    o.env = env;
+  }
+  o.on_stdout.cb = proc_callback(HAS_KEY(opts, proc_start, on_stdout), &opts->on_stdout);
+  o.on_stderr.cb = proc_callback(HAS_KEY(opts, proc_start, on_stderr), &opts->on_stderr);
+  o.on_exit = proc_callback(HAS_KEY(opts, proc_start, on_exit), &opts->on_exit);
+
+  varnumber_T id = 0;
+  TRY_WRAP(err, {
+    if (!check_secure()) {
+      id = job_start(argv, cmd_str, &o);
+    } else {
+      shell_free_argv(argv);
+      callback_reader_free(&o.on_stdout);
+      callback_reader_free(&o.on_stderr);
+      callback_free(&o.on_exit);
+    }
+  });
+  if (env) {
+    tv_dict_free(env);
+  }
+  xfree(cmd_str);
+  if (id <= 0 && !ERROR_SET(err)) {
+    api_set_error(err, kErrorTypeException, "Failed to start process");
+  }
+  return id > 0 ? (Integer)id : 0;
+
+fail:
+  shell_free_argv(argv);
+  xfree(cmd_str);
+  return 0;
+}
+
+/// Stops a process started by |nvim_proc_start()| or |jobstart()|, like |jobstop()|: sends
+/// SIGTERM, and SIGKILL if it is still running after a timeout.
+///
+/// @param chan  |channel-id| of the process.
+/// @param[out] err Error details, if any
+void nvim_proc_stop(Integer chan, Error *err)
+  FUNC_API_SINCE(16)
+{
+  Channel *data = find_channel((uint64_t)chan);
+  VALIDATE_INT(chan > 0 && data && data->streamtype == kChannelStreamProc, "process channel",
+               chan, {
+    return;
+  });
+  const char *error = NULL;
+  if (data->is_rpc) {
+    channel_close(data->id, kChannelPartRpc, &error);
+  }
+  proc_stop(&data->stream.proc);
+  if (error) {
+    api_set_error(err, kErrorTypeException, "%s", error);
+  }
 }
 
 /// Closes a channel or one of its streams, like |chanclose()|.

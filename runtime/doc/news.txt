@@ -119,6 +119,8 @@ API
   a window, |nvim_get_hl_name()| gets the name of a highlight group,
   |nvim_tabpage_get_prev_win()| gets the previous window of a tab page and
   |nvim_win_search()| can return the end of the match.
+• |nvim_proc_start()| starts a process, on a pty or in a |terminal|, and
+  |nvim_proc_stop()| stops it, like |jobstart()| and |jobstop()|.
 
 BUILD
 
