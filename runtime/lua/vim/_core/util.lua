@@ -46,7 +46,7 @@ end
 --- @param above? boolean Place blank line(s) above the cursor
 local function add_blank(above)
   local offset = above and 1 or 0
-  local repeated = vim.fn['repeat']({ '' }, vim.v.count1)
+  local repeated = ('\n'):rep(vim.v.count1)
   local linenr = vim.api.nvim_win_get_cursor(0)[1]
   vim.api.nvim_buf_set_lines(0, linenr - offset, linenr - offset, true, repeated)
 end

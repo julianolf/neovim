@@ -41,6 +41,16 @@ describe('messages2', function()
     end)
   end)
 
+  it('puts the ruler on the last row below a message shorter than cmdheight', function()
+    command('set ruler cmdheight=2 | echo "foo"')
+    screen:expect([[
+      ^                                                     |
+      {1:~                                                    }|*11
+      foo                                                  |
+                                         0,0-1          All|
+    ]])
+  end)
+
   it('multiline messages and pager', function()
     command('set ruler showcmd noshowmode | echo "foo\nbar"')
     screen:expect([[

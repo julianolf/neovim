@@ -206,7 +206,7 @@ local function set_virttext(type, tgt)
 
       if newlines > 0 then
         -- Add empty lines to place virt_text on the last screen row.
-        api.nvim_buf_set_lines(ui.bufs.cmd, -1, -1, false, ('\n'):rep(newlines - 1))
+        api.nvim_buf_set_lines(ui.bufs.cmd, -1, -1, false, ('\n'):rep(newlines))
         col = 0
       else
         if scol > M.cmd.last_col then
