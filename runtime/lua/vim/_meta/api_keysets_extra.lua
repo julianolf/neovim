@@ -297,6 +297,23 @@ error('Cannot require a meta file')
 --- @field patch integer
 --- @field prerelease boolean
 
+--- @class vim.api.keyset.undotree.entry
+--- @field alt? vim.api.keyset.undotree.entry[]
+--- @field curhead? true
+--- @field newhead? true
+--- @field save? integer
+--- @field seq integer
+--- @field time integer
+
+--- @class vim.api.keyset.undotree
+--- @field entries vim.api.keyset.undotree.entry[]
+--- @field save_cur integer
+--- @field save_last integer
+--- @field seq_cur integer
+--- @field seq_last integer
+--- @field synced boolean
+--- @field time_cur integer
+
 --- @class vim.api.keyset.swapinfo
 --- @field dirty? boolean
 --- @field error? string

@@ -663,6 +663,25 @@ function vim.api.nvim_buf_get_region_pos(buf, start, end_, opts) end
 --- @return string[] # Lines (|api-lines| binary mode), or empty array for unloaded buffer.
 function vim.api.nvim_buf_get_text(buf, start_row, start_col, end_row, end_col, opts) end
 
+--- Gets the `undo-tree` of a buffer, like `undotree()`.
+---
+--- @param buf integer Buffer id, or 0 for current buffer
+--- @return vim.api.keyset.undotree # Dict with these keys:
+--- - entries: (dict[]) Undo blocks of the main branch, oldest first, with these keys:
+---   - alt: (dict[]?) Alternate branch that starts before this block, same format.
+---   - curhead: (boolean?) true on the last undone block, used by a redo.
+---   - newhead: (boolean?) true on the last added block.
+---   - save: (integer?) Write count, on the last block before a write.
+---   - seq: (integer) Undo sequence number, as in |:undolist|.
+---   - time: (integer) Time of the change, in seconds since the epoch.
+--- - save_cur: (integer) Write count of the current position.
+--- - save_last: (integer) Write count of the last write, 0 if none.
+--- - seq_cur: (integer) Sequence number of the current position.
+--- - seq_last: (integer) Highest sequence number used.
+--- - synced: (boolean) Whether the last undo block was synced. |undo-blocks|
+--- - time_cur: (integer) Time last used by |:earlier| and related commands.
+function vim.api.nvim_buf_get_undotree(buf) end
+
 --- Gets a buffer-scoped (b:) variable.
 ---
 --- @param buf integer Buffer id, or 0 for current buffer

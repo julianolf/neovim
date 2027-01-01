@@ -113,6 +113,7 @@ API
   |nvim_buf_is_filetype_set()| tells whether the |FileType| event was
   triggered, |nvim_get_version()| gives the Nvim version and
   |nvim_get_option_info2()| tells the script that last set an option.
+• |nvim_buf_get_undotree()| gets the |undo-tree| of a buffer.
 
 BUILD
 

@@ -9,10 +9,10 @@ local M = {}
 local ns = vim.api.nvim_create_namespace('nvim.undotree')
 
 --- @param buf integer
---- @return vim.fn.undotree.entry[]
+--- @return vim.api.keyset.undotree.entry[]
 --- @return integer
 local function get_undotree_entries(buf)
-  local undotree = vim.fn.undotree(buf)
+  local undotree = vim.api.nvim_buf_get_undotree(buf)
   local entries = undotree.entries
 
   --Maybe: `:undo 0` and then `undotree` to get seq 0 time
@@ -21,7 +21,7 @@ local function get_undotree_entries(buf)
   return entries, undotree.seq_cur
 end
 
---- @param ent vim.fn.undotree.entry[]
+--- @param ent vim.api.keyset.undotree.entry[]
 --- @param _tree vim.undotree.tree?
 --- @param _last integer?
 --- @return vim.undotree.tree
@@ -369,7 +369,10 @@ function M.open(opts)
   local opts_title = opts.title
   if not opts_title then
     local bufname = vim.api.nvim_buf_get_name(buf)
-    title = string.format('Undo tree for %s', vim.fn.fnamemodify(bufname, ':.'))
+    title = string.format(
+      'Undo tree for %s',
+      bufname ~= '' and vim.fs.relpath(assert(vim.uv.cwd()), bufname) or bufname
+    )
   elseif type(opts_title) == 'function' then
     title = opts_title(buf)
   elseif type(opts_title) == 'string' then

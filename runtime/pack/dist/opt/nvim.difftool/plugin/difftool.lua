@@ -20,7 +20,10 @@ local function start_diff()
   if #args == 2 then
     local left = args[1]
     local right = args[2]
-    if vim.fn.isdirectory(left) == 1 and vim.fn.isdirectory(right) == 1 then
+    local function is_dir(path)
+      return (vim.uv.fs_stat(path) or {}).type == 'directory'
+    end
+    if is_dir(left) and is_dir(right) then
       vim.schedule(function()
         require('difftool').open(left, right)
       end)

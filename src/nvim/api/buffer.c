@@ -1113,6 +1113,72 @@ void nvim_buf_set_name(Buffer buf, String name, Error *err)
   }
 }
 
+/// Lists the undo blocks from `first` on, following the older (uh_prev) links. Recursive for the
+/// alternate branches.
+static Array undo_entries(buf_T *buf, u_header_T *first, Arena *arena)
+{
+  size_t n = 0;
+  for (u_header_T *uhp = first; uhp != NULL; uhp = uhp->uh_prev.ptr) {
+    n++;
+  }
+  Array rv = arena_array(arena, n);
+  for (u_header_T *uhp = first; uhp != NULL; uhp = uhp->uh_prev.ptr) {
+    Dict entry = arena_dict(arena, 6);
+    PUT_C(entry, "seq", INTEGER_OBJ(uhp->uh_seq));
+    PUT_C(entry, "time", INTEGER_OBJ((Integer)uhp->uh_time));
+    if (uhp == buf->b_u_newhead) {
+      PUT_C(entry, "newhead", BOOLEAN_OBJ(true));
+    }
+    if (uhp == buf->b_u_curhead) {
+      PUT_C(entry, "curhead", BOOLEAN_OBJ(true));
+    }
+    if (uhp->uh_save_nr > 0) {
+      PUT_C(entry, "save", INTEGER_OBJ(uhp->uh_save_nr));
+    }
+    if (uhp->uh_alt_next.ptr != NULL) {
+      PUT_C(entry, "alt", ARRAY_OBJ(undo_entries(buf, uhp->uh_alt_next.ptr, arena)));
+    }
+    ADD_C(rv, DICT_OBJ(entry));
+  }
+  return rv;
+}
+
+/// Gets the |undo-tree| of a buffer, like |undotree()|.
+///
+/// @param buf Buffer id, or 0 for current buffer
+/// @param[out] err Error details, if any
+/// @return Dict with these keys:
+///         - entries: (dict[]) Undo blocks of the main branch, oldest first, with these keys:
+///           - alt: (dict[]?) Alternate branch that starts before this block, same format.
+///           - curhead: (boolean?) true on the last undone block, used by a redo.
+///           - newhead: (boolean?) true on the last added block.
+///           - save: (integer?) Write count, on the last block before a write.
+///           - seq: (integer) Undo sequence number, as in |:undolist|.
+///           - time: (integer) Time of the change, in seconds since the epoch.
+///         - save_cur: (integer) Write count of the current position.
+///         - save_last: (integer) Write count of the last write, 0 if none.
+///         - seq_cur: (integer) Sequence number of the current position.
+///         - seq_last: (integer) Highest sequence number used.
+///         - synced: (boolean) Whether the last undo block was synced. |undo-blocks|
+///         - time_cur: (integer) Time last used by |:earlier| and related commands.
+DictAs(undotree) nvim_buf_get_undotree(Buffer buf, Arena *arena, Error *err)
+  FUNC_API_SINCE(16)
+{
+  buf_T *b = find_buffer_by_handle(buf, err);
+  if (!b) {
+    return (Dict)ARRAY_DICT_INIT;
+  }
+  Dict rv = arena_dict(arena, 7);
+  PUT_C(rv, "entries", ARRAY_OBJ(undo_entries(b, b->b_u_oldhead, arena)));
+  PUT_C(rv, "save_cur", INTEGER_OBJ(b->b_u_save_nr_cur));
+  PUT_C(rv, "save_last", INTEGER_OBJ(b->b_u_save_nr_last));
+  PUT_C(rv, "seq_cur", INTEGER_OBJ(b->b_u_seq_cur));
+  PUT_C(rv, "seq_last", INTEGER_OBJ(b->b_u_seq_last));
+  PUT_C(rv, "synced", BOOLEAN_OBJ(b->b_u_synced));
+  PUT_C(rv, "time_cur", INTEGER_OBJ((Integer)b->b_u_time_cur));
+  return rv;
+}
+
 /// Checks whether the |FileType| event was triggered for a buffer with a non-empty 'filetype' by
 /// the autocommands being executed, like |did_filetype()|. False after `:setf FALLBACK`.
 ///

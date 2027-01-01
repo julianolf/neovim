@@ -2332,6 +2332,35 @@ describe('api/buf', function()
     end)
   end)
 
+  it('nvim_buf_get_undotree', function()
+    local buf = api.nvim_get_current_buf()
+    local tree = api.nvim_buf_get_undotree(buf)
+    eq({}, tree.entries)
+    eq({ 0, 0, true }, { tree.seq_cur, tree.seq_last, tree.synced })
+    feed('ia<Esc>')
+    feed('u')
+    feed('ib<Esc>')
+    command('write! Xtest_undotree | call delete("Xtest_undotree")')
+    feed('ic<Esc>u')
+    tree = api.nvim_buf_get_undotree(0)
+    eq({ 2, 3, 1, 1 }, { tree.seq_cur, tree.seq_last, tree.save_cur, tree.save_last })
+    -- seq 1 is an alternate branch of seq 2; seq 3 was undone, so it is the redo position.
+    eq(2, #tree.entries)
+    eq({ { seq = 1, time = tree.entries[1].alt[1].time } }, tree.entries[1].alt)
+    eq({ 2, 1, 3, true, true }, {
+      tree.entries[1].seq,
+      tree.entries[1].save,
+      tree.entries[2].seq,
+      tree.entries[2].newhead,
+      tree.entries[2].curhead,
+    })
+    -- Same tree as undotree().
+    local vimtree = fn.undotree(buf)
+    eq(vimtree.entries[1].alt[1].seq, tree.entries[1].alt[1].seq)
+    eq(vimtree.seq_cur, tree.seq_cur)
+    eq('Invalid buffer id: 999', pcall_err(api.nvim_buf_get_undotree, 999))
+  end)
+
   it('nvim_buf_is_filetype_set', function()
     command('autocmd BufNewFile *.xft setfiletype xft')
     command('autocmd BufNewFile *.xft lua _G.res = vim.api.nvim_buf_is_filetype_set(0)')

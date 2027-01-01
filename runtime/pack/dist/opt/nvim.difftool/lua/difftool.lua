@@ -34,6 +34,27 @@ local layout = {
 }
 
 local util = require('vim._core.util')
+local uv = vim.uv
+
+--- @param path string
+--- @return boolean
+local function is_dir(path)
+  return (uv.fs_stat(path) or {}).type == 'directory'
+end
+
+--- @param path string
+--- @return boolean
+local function is_readable_file(path)
+  local stat = uv.fs_stat(path)
+  return stat ~= nil and stat.type ~= 'directory' and uv.fs_access(path, 'R') == true
+end
+
+--- Resolves symlinks, keeping paths that do not exist.
+--- @param path string
+--- @return string
+local function resolve(path)
+  return uv.fs_realpath(path) or path
+end
 
 --- Clean up the layout state, autocmds and quickfix list
 --- @param with_qf boolean whether the layout included a quickfix window
@@ -125,8 +146,8 @@ local function diff_dirs_diffr(left_dir, right_dir, opt)
   for _, line in ipairs(lines) do
     local modified_left, modified_right = line:match("^Files '?(.-)'? and '?(.-)'? differ$")
     if modified_left and modified_right then
-      local left_exists = vim.fn.filereadable(modified_left) == 1
-      local right_exists = vim.fn.filereadable(modified_right) == 1
+      local left_exists = is_readable_file(modified_left)
+      local right_exists = is_readable_file(modified_right)
       local status = '?'
       if left_exists and right_exists then
         status = 'M'
@@ -135,8 +156,8 @@ local function diff_dirs_diffr(left_dir, right_dir, opt)
       elseif right_exists then
         status = 'A'
       end
-      local left = vim.fn.resolve(vim.fs.abspath(modified_left))
-      local right = vim.fn.resolve(vim.fs.abspath(modified_right))
+      local left = resolve(vim.fs.abspath(modified_left))
+      local right = resolve(vim.fs.abspath(modified_right))
       table.insert(qf_entries, {
         filename = right,
         text = status,
@@ -230,9 +251,9 @@ local function diff_dirs_builtin(left_dir, right_dir, opt)
     for _, full_path in ipairs(files) do
       local rel_path = vim.fs.relpath(dir_path, full_path)
       if rel_path then
-        full_path = vim.fn.resolve(full_path)
+        full_path = resolve(full_path)
 
-        if vim.fn.isdirectory(full_path) == 0 then
+        if not is_dir(full_path) then
           all_paths[rel_path] = all_paths[rel_path] or { left = nil, right = nil }
 
           if is_left then
@@ -301,7 +322,9 @@ local function diff_dirs_builtin(left_dir, right_dir, opt)
         similarity =
           calculate_similarity(files.left, files.right, opt.rename.chunk_size, chunk_cache)
       else
-        similarity = vim.fn.getfsize(files.left) == vim.fn.getfsize(files.right) and 1 or 0
+        similarity = (uv.fs_stat(files.left) or {}).size == (uv.fs_stat(files.right) or {}).size
+            and 1
+          or 0
       end
       if similarity < 1 then
         status = renamed[rel_path] and 'R' or 'M'
@@ -338,7 +361,7 @@ end
 local function diff_dirs(left_dir, right_dir, opt)
   local method = opt.method
   if method == 'auto' then
-    if not opt.rename.detect and vim.fn.executable('diff') == 1 then
+    if not opt.rename.detect and vim.api.nvim_exepath('diff') ~= '' then
       method = 'diffr'
     else
       method = 'builtin'
@@ -492,9 +515,9 @@ function M.open(left, right, opt)
   left = vim.fs.normalize(left)
   right = vim.fs.normalize(right)
 
-  if vim.fn.isdirectory(left) == 1 and vim.fn.isdirectory(right) == 1 then
+  if is_dir(left) and is_dir(right) then
     diff_dirs(left, right, config)
-  elseif vim.fn.filereadable(left) == 1 and vim.fn.filereadable(right) == 1 then
+  elseif is_readable_file(left) and is_readable_file(right) then
     diff_files(left, right)
   else
     vim.notify('Both arguments must be files or directories', vim.log.levels.ERROR)
