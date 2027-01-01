@@ -584,9 +584,6 @@ error('Cannot require a meta file')
 --- @field zindex? integer
 --- @field _cmdline_offset? integer
 
---- @class vim.api.keyset.win_get_word
---- @field big? boolean
-
 --- @class vim.api.keyset.win_resize
 --- @field anchor? string
 

@@ -5386,23 +5386,6 @@ nvim_win_get_width({win})                               *nvim_win_get_width()*
     Return: ~
         (`integer`) Width as a count of columns
 
-nvim_win_get_word({win}, {opts})                         *nvim_win_get_word()*
-    Gets the word under the cursor of a window, like `expand('<cword>')`: the
-    keyword under or after the cursor, else the non-blank text there.
-    'iskeyword' of the buffer of the window applies.
-
-    Attributes: ~
-        Since: 0.14.0
-
-    Parameters: ~
-      • {win}   (`integer`) |window-ID|, or 0 for current window
-      • {opts}  (`vim.api.keyset.win_get_word?`) Optional parameters.
-                • big: (boolean, default false) Get the |WORD| instead, like
-                  `expand('<cWORD>')`.
-
-    Return: ~
-        (`string`) The word, or "" if there is none.
-
 nvim_win_hide({win})                                         *nvim_win_hide()*
     Closes the window and hides the buffer it contains (like |:hide| with a
     |window-ID|; unrelated to the `hide` flag of |nvim_open_win()|,

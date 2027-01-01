@@ -26,7 +26,6 @@
 #include "nvim/memory_defs.h"
 #include "nvim/message.h"
 #include "nvim/move.h"
-#include "nvim/normal.h"
 #include "nvim/option_vars.h"
 #include "nvim/plines.h"
 #include "nvim/pos_defs.h"
@@ -858,40 +857,6 @@ ArrayOf(Integer, 2) nvim_win_search(Window win, String pattern, Dict(win_search)
   Array rv = arena_array(arena, 2);
   ADD_C(rv, INTEGER_OBJ(pos.lnum));
   ADD_C(rv, INTEGER_OBJ(pos.col));
-  return rv;
-}
-
-/// Gets the word under the cursor of a window, like `expand('<cword>')`: the keyword under or
-/// after the cursor, else the non-blank text there. 'iskeyword' of the buffer of the window
-/// applies.
-///
-/// @param win  |window-ID|, or 0 for current window
-/// @param opts  Optional parameters.
-///              - big: (boolean, default false) Get the |WORD| instead, like `expand('<cWORD>')`.
-/// @param[out] err Error details, if any
-/// @return The word, or "" if there is none.
-String nvim_win_get_word(Window win, Dict(win_get_word) *opts, Arena *arena, Error *err)
-  FUNC_API_SINCE(16)
-{
-  win_T *wp = find_window_by_handle(win, err);
-  if (wp == NULL) {
-    return (String)STRING_INIT;
-  }
-
-  String rv = STRING_INIT;
-  CtxSwitch switchwin;
-  if (ctx_switch(&switchwin, wp, NULL, NULL, kCtxNoEvents | kCtxNoDisplay)) {
-    char *text;
-    emsg_off++;
-    size_t len = find_ident_under_cursor(&text,
-                                         opts->big ? FIND_STRING : (FIND_IDENT | FIND_STRING),
-                                         NULL);
-    emsg_off--;
-    if (len > 0) {
-      rv = arena_string(arena, cbuf_as_string(text, len));
-    }
-  }
-  ctx_restore(&switchwin);
   return rv;
 }
 

@@ -3269,16 +3269,6 @@ function vim.api.nvim_win_get_virtcol(win, row, col) end
 --- @return integer # Width as a count of columns
 function vim.api.nvim_win_get_width(win) end
 
---- Gets the word under the cursor of a window, like `expand('<cword>')`: the keyword under or
---- after the cursor, else the non-blank text there. 'iskeyword' of the buffer of the window
---- applies.
----
---- @param win integer `window-ID`, or 0 for current window
---- @param opts vim.api.keyset.win_get_word? Optional parameters.
---- - big: (boolean, default false) Get the `WORD` instead, like `expand('<cWORD>')`.
---- @return string # The word, or "" if there is none.
-function vim.api.nvim_win_get_word(win, opts) end
-
 --- Closes the window and hides the buffer it contains (like `:hide` with a `window-ID`; unrelated
 --- to the `hide` flag of `nvim_open_win()`, `nvim_win_get_config()`).
 ---
