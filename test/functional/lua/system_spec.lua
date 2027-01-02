@@ -180,8 +180,9 @@ describe('vim.system', function()
   it('SystemObj:close() stops the process (SIGTERM, SIGKILL), also via Task:close()', function()
     eq(
       { 15, true, 15 },
-      exec_lua(function(nvim_prog)
-        local cmd = { nvim_prog, '--clean', '--headless' }
+      exec_lua(function()
+        -- Not nvim: it handles SIGTERM and exits with a code once started (racy).
+        local cmd = { 'sleep', '10' }
         local closed = false
         local obj = vim.system(cmd)
         obj:close(function()
@@ -208,7 +209,7 @@ describe('vim.system', function()
           return task:completed()
         end))
         return { obj:wait(0).signal, closed_again, assert(task_obj):wait(0).signal }
-      end, n.nvim_prog)
+      end)
     )
 
     -- Escalates to SIGKILL after 2s, if SIGTERM doesn't stop it. Does not wait for its descendant
