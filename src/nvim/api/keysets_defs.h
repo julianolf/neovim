@@ -568,7 +568,7 @@ typedef struct {
   LuaRef on_stderr;
   LuaRef on_stdout;
   Boolean pty;
-  String stdin;
+  String stdin_mode DictKey(stdin);  // stdin is a macro on BSD
   Boolean term;
   Integer width;
 } Dict(proc_start);

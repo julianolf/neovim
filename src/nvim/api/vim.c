@@ -2701,10 +2701,10 @@ Integer nvim_proc_start(Union(String, ArrayOf(String)) cmd, Dict(proc_start) *op
   o.width = (uint16_t)opts->width;
   o.height = (uint16_t)opts->height;
   if (HAS_KEY(opts, proc_start, stdin)) {
-    if (strequal(opts->stdin.data, "null")) {
+    if (strequal(opts->stdin_mode.data, "null")) {
       o.stdin_mode = kChannelStdinNull;
     } else {
-      VALIDATE_S(strequal(opts->stdin.data, "pipe"), "stdin", opts->stdin.data, {
+      VALIDATE_S(strequal(opts->stdin_mode.data, "pipe"), "stdin", opts->stdin_mode.data, {
         goto fail;
       });
     }
