@@ -2122,31 +2122,9 @@ void apply_optionset_autocmd_now(OptIndex opt_idx, int opt_flags, Object oldval,
     PUT_C(data, "oldglobal", oldglobal.type == kObjectTypeUnset ? NIL : oldglobal);
   }
 
-  // Interpreter bridge: the same values as v:option_* for Vimscript autocommands.
-  typval_T oldval_tv = opt_to_tv(oldval, false);
-  typval_T newval_tv = opt_to_tv(newval, false);
-  typval_T oldlocal_tv = opt_to_tv(oldlocal, false);
-  typval_T oldglobal_tv = opt_to_tv(oldglobal, false);
-  set_vim_var_tv(VV_OPTION_OLD, &oldval_tv);
-  set_vim_var_tv(VV_OPTION_NEW, &newval_tv);
-  set_vim_var_string(VV_OPTION_TYPE, (opt_flags & OPT_LOCAL) ? "local" : "global", -1);
-  set_vim_var_string(VV_OPTION_COMMAND, command, -1);
-  if (has_oldlocal) {
-    set_vim_var_tv(VV_OPTION_OLDLOCAL, &oldlocal_tv);
-  }
-  if (has_oldglobal) {
-    set_vim_var_tv(VV_OPTION_OLDGLOBAL, &oldglobal_tv);
-  }
-
   optionset_busy = true;
   apply_autocmds_data(EVENT_OPTIONSET, options[opt_idx].fullname, NULL, false, NULL, NULL, data);
   optionset_busy = false;
-  reset_v_option_vars();
-
-  tv_clear(&oldval_tv);
-  tv_clear(&newval_tv);
-  tv_clear(&oldlocal_tv);
-  tv_clear(&oldglobal_tv);
 }
 
 /// For 'modified', the event is deferred.

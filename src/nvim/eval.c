@@ -178,6 +178,12 @@ static const struct {
   { EVENT_SWAPEXISTS, "swapname", VV_SWAPNAME },
   { EVENT_FILECHANGEDSHELL, "reason", VV_FCS_REASON },
   { EVENT_TERMREQUEST, "sequence", VV_TERMREQUEST },
+  { EVENT_OPTIONSET, "new", VV_OPTION_NEW },
+  { EVENT_OPTIONSET, "old", VV_OPTION_OLD },
+  { EVENT_OPTIONSET, "oldlocal", VV_OPTION_OLDLOCAL },
+  { EVENT_OPTIONSET, "oldglobal", VV_OPTION_OLDGLOBAL },
+  { EVENT_OPTIONSET, "type", VV_OPTION_TYPE },
+  { EVENT_OPTIONSET, "command", VV_OPTION_COMMAND },
 };
 
 /// Set the v: variables of "event" from its event data, see event_vvars[].
@@ -188,18 +194,21 @@ static void set_event_vvars(event_T event, Dict data)
       continue;
     }
     for (size_t j = 0; j < data.size; j++) {
-      if (data.items[j].value.type == kObjectTypeString
-          && strequal(data.items[j].key.data, event_vvars[i].key)) {
-        String s = data.items[j].value.data.string;
-        set_vim_var_string(event_vvars[i].idx, s.data, (ptrdiff_t)s.size);
+      if (!strequal(data.items[j].key.data, event_vvars[i].key)) {
+        continue;
       }
+      typval_T tv;
+      Error err = ERROR_INIT;
+      object_to_vim(data.items[j].value, &tv, &err);
+      api_clear_error(&err);
+      set_vim_var_tv(event_vvars[i].idx, &tv);
+      tv_clear(&tv);
     }
   }
 }
 
-/// Set v:event to a fixed copy of "data" of "event", for Vimscript autocommands. Saves what v:event
-/// held in "save": undo with restore_v_event(). The keys are not read-only yet, so that the caller
-/// can add writable ones before tv_dict_set_keys_readonly().
+/// Set v:event to a fixed, read-only copy of "data" of "event", for Vimscript autocommands. Saves
+/// what v:event held in "save": undo with restore_v_event().
 dict_T *set_v_event(event_T event, Dict data, save_v_event_T *save)
 {
   set_event_vvars(event, data);
@@ -220,11 +229,87 @@ dict_T *set_v_event(event_T event, Dict data, save_v_event_T *save)
     tv_dict_add_tv(v_event, data.items[i].key.data, data.items[i].key.size, &tv);
     tv_clear(&tv);
   }
+  tv_dict_set_keys_readonly(v_event);
   return v_event;
 }
 
-void restore_v_event(dict_T *v_event, save_v_event_T *sve)
+/// Interpreter bridge: the v: variable that Vimscript autocommands answer "event" through.
+static typval_T *answer_vvar(event_T event)
 {
+  switch (event) {
+  case EVENT_CMDLINELEAVE: {
+    // Not read-only, unlike the rest of v:event.
+    dict_T *v_event = get_vim_var_dict(VV_EVENT);
+    dictitem_T *di = tv_dict_find(v_event, S_LEN("abort"));
+    if (di == NULL) {
+      tv_dict_add_bool(v_event, S_LEN("abort"), kBoolVarFalse);
+      di = tv_dict_find(v_event, S_LEN("abort"));
+    }
+    return &di->di_tv;
+  }
+  case EVENT_INSERTENTER:
+  case EVENT_INSERTCHARPRE:
+    return get_vim_var_tv(VV_CHAR);
+  case EVENT_SWAPEXISTS:
+    return get_vim_var_tv(VV_SWAPCHOICE);
+  case EVENT_FILECHANGEDSHELL:
+    return get_vim_var_tv(VV_FCS_CHOICE);
+  default:
+    abort();  // event has no answer
+  }
+}
+
+/// Whether "event" answers through v:char, which corestate.zig owns.
+static bool answer_is_char(event_T event)
+{
+  return event == EVENT_INSERTENTER || event == EVENT_INSERTCHARPRE;
+}
+
+/// Interpreter bridge: give the answer to Vimscript autocommands.
+void answer_to_vim(const AutoAnswer *answer)
+{
+  if (answer_is_char(answer->event)) {
+    const Object *v = answer->value;
+    corestr_set(kCoreStrChar, v->type == kObjectTypeString ? v->data.string.data : NULL,
+                v->type == kObjectTypeString ? (ptrdiff_t)v->data.string.size : -1);
+    return;
+  }
+  typval_T tv;
+  Error err = ERROR_INIT;
+  object_to_vim(*answer->value, &tv, &err);
+  api_clear_error(&err);
+  typval_T *vvar = answer_vvar(answer->event);
+  tv_clear(vvar);
+  *vvar = tv;
+}
+
+/// Interpreter bridge: take the answer a Vimscript autocommand may have set.
+void answer_from_vim(const AutoAnswer *answer)
+{
+  Object value = vim_to_object(answer_vvar(answer->event), NULL, false);
+  if (answer->value->type == kObjectTypeBoolean && value.type == kObjectTypeInteger) {
+    value = BOOLEAN_OBJ(value.data.integer != 0);  // `let v:event.abort = 1`
+  }
+  api_free_object(*answer->value);
+  *answer->value = value;
+}
+
+/// Interpreter bridge: clear the v: variable the answer of "event" went through.
+void answer_clear_vim(event_T event)
+{
+  if (answer_is_char(event)) {
+    corestr_set(kCoreStrChar, NULL, -1);
+  } else if (event != EVENT_CMDLINELEAVE) {  // v:event.abort goes with v:event
+    tv_clear(answer_vvar(event));
+    *answer_vvar(event) = (typval_T){ .v_type = VAR_STRING, .vval.v_string = NULL };
+  }
+}
+
+void restore_v_event(event_T event, dict_T *v_event, save_v_event_T *sve)
+{
+  if (event == EVENT_OPTIONSET) {
+    reset_v_option_vars();  // v:option_* are only valid during OptionSet
+  }
   tv_dict_free_contents(v_event);
   if (sve->sve_did_save) {
     v_event->dv_hashtab = sve->sve_hashtab;

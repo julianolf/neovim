@@ -38,6 +38,7 @@
 #include "nvim/gettext_defs.h"
 #include "nvim/globals.h"
 #include "nvim/hashtab.h"
+#include "nvim/insexpand.h"
 #include "nvim/lua/executor.h"
 #include "nvim/macros_defs.h"
 #include "nvim/mbyte.h"
@@ -588,25 +589,45 @@ void restore_vimvar(int idx, typval_T *save_tv)
   }
 }
 
-/// Update the v: variables that are derived from editor state before a script reads them.
-static void vimvars_refresh(void)
+/// Update the v: variables that are derived from editor state before a script reads them: the
+/// one named "name" ("len" bytes), or all of them when "name" is NULL.
+static void vimvars_refresh(const char *name, size_t len)
 {
-  set_vim_var_nr(VV_HLSEARCH, !Search.no_hlsearch && p_hls);
-  set_vim_var_nr(VV_SEARCHFORWARD, search_forward());
-  set_vim_var_nr(VV_ECHOSPACE, sc_col - 1);
-  set_vim_var_nr(VV_DYING, v_dying);
-  if (v_exiting < 0) {
-    set_vim_var_special(VV_EXITING, kSpecialVarNull);
-  } else {
-    set_vim_var_type(VV_EXITING, VAR_NUMBER);
-    set_vim_var_nr(VV_EXITING, v_exiting);
+#define WANT(s) (name == NULL || (len == STRLEN_LITERAL(s) && memcmp(name, s, len) == 0))
+  if (WANT("hlsearch")) {
+    set_vim_var_nr(VV_HLSEARCH, !Search.no_hlsearch && p_hls);
   }
+  if (WANT("searchforward")) {
+    set_vim_var_nr(VV_SEARCHFORWARD, search_forward());
+  }
+  if (WANT("echospace")) {
+    set_vim_var_nr(VV_ECHOSPACE, sc_col - 1);
+  }
+  if (WANT("dying")) {
+    set_vim_var_nr(VV_DYING, v_dying);
+  }
+  if (WANT("exiting")) {
+    if (v_exiting < 0) {
+      set_vim_var_special(VV_EXITING, kSpecialVarNull);
+    } else {
+      set_vim_var_type(VV_EXITING, VAR_NUMBER);
+      set_vim_var_nr(VV_EXITING, v_exiting);
+    }
+  }
+  if (WANT("completed_item")) {
+    typval_T tv;
+    object_to_vim(get_completed_item(), &tv, NULL);
+    tv.vval.v_dict->dv_lock = VAR_FIXED;
+    set_vim_var_dict(VV_COMPLETED_ITEM, tv.vval.v_dict);
+    tv_dict_unref(tv.vval.v_dict);
+  }
+#undef WANT
 }
 
 /// List Vim variables.
 static void list_vim_vars(int *first)
 {
-  vimvars_refresh();
+  vimvars_refresh(NULL, 0);
   list_hashtable_vars(&vimvarht, "v:", false, first);
 }
 
@@ -1880,7 +1901,7 @@ hashtab_T *get_globvar_ht(void)
 dict_T *get_vimvar_dict(void)
   FUNC_ATTR_NONNULL_RET
 {
-  vimvars_refresh();
+  vimvars_refresh(NULL, 0);
   return &vimvardict;
 }
 
@@ -2183,19 +2204,34 @@ char *v_exception(char *oldval)
   return NULL;
 }
 
-/// Set v:cmdarg to "newval", taking ownership, and return the old value for a later
-/// set_cmdarg(NULL, oldval). With "newval" NULL: free v:cmdarg, restore "oldarg" and return NULL.
-char *set_cmdarg(char *newval, char *oldarg)
+/// v:cmdarg and v:cmdbang saved by cmdarg_vvars_push().
+typedef struct {
+  char *cmdarg;
+  varnumber_T cmdbang;
+} CmdargVvars;
+
+/// Interpreter bridge: set v:cmdarg and v:cmdbang for the Vimscript autocommands of a file read or
+/// write command. Returns the old values, to pass to cmdarg_vvars_pop().
+void *cmdarg_vvars_push(const char *cmdarg, bool bang)
 {
+  CmdargVvars *save = xmalloc(sizeof(*save));
   typval_T *tv = get_vim_var_tv(VV_CMDARG);
-  char *oldval = tv->vval.v_string;
-  if (newval == NULL) {
-    xfree(oldval);
-    tv->vval.v_string = oldarg;
-    return NULL;
-  }
-  tv->vval.v_string = newval;
-  return oldval;
+  save->cmdarg = tv->vval.v_string;
+  tv->vval.v_string = xstrdup(cmdarg);
+  save->cmdbang = get_vim_var_nr(VV_CMDBANG);
+  set_vim_var_nr(VV_CMDBANG, bang);
+  return save;
+}
+
+/// Restore the v:cmdarg and v:cmdbang that cmdarg_vvars_push() returned.
+void cmdarg_vvars_pop(void *saved)
+{
+  CmdargVvars *save = saved;
+  typval_T *tv = get_vim_var_tv(VV_CMDARG);
+  xfree(tv->vval.v_string);
+  tv->vval.v_string = save->cmdarg;
+  set_vim_var_nr(VV_CMDBANG, save->cmdbang);
+  xfree(save);
 }
 
 /// Get or set v:throwpoint.  If "oldval" == NULL, return the current value.
@@ -2470,7 +2506,7 @@ dictitem_T *find_var_in_ht(hashtab_T *const ht, int htname, const char *const va
   FUNC_ATTR_WARN_UNUSED_RESULT FUNC_ATTR_NONNULL_ALL
 {
   if (ht == &vimvarht) {
-    vimvars_refresh();
+    vimvars_refresh(varname_len == 0 ? NULL : varname, varname_len);
   }
   if (varname_len == 0) {
     // Must be something like "s:", otherwise "ht" would be NULL.
@@ -2776,6 +2812,11 @@ static void list_one_var_a(const char *prefix, const char *name, const ptrdiff_t
 bool before_set_vvar(const char *const varname, dictitem_T *const di, typval_T *const tv,
                      const bool copy, const bool watched, bool *const type_error)
 {
+  if (tv->v_type == VAR_DICT && strcmp(varname, "completed_item") == 0) {
+    // insexpand.c owns it; v:completed_item is a copy made when read.
+    set_completed_item_object(vim_to_object(tv, NULL, false));
+    return false;
+  }
   if (tv->v_type == VAR_LIST && strcmp(varname, "oldfiles") == 0) {
     typval_T oldtv = TV_INITIAL_VALUE;
     if (watched) {

@@ -1299,7 +1299,6 @@ static void deferred_event(void **argv)
     save_v_event_T save_v_event;
     dict_T *v_event = set_v_event(event, data && data->type == kObjectTypeDict
                                   ? data->data.dict : (Dict)ARRAY_DICT_INIT, &save_v_event);
-    tv_dict_set_keys_readonly(v_event);
 
     win_T *win = curwin;  // before ctx_switch() may make the context window current
 
@@ -1308,7 +1307,7 @@ static void deferred_event(void **argv)
     apply_autocmds_group(event, fname, fname_io, false, group, buf, win, eap, data, false);
     ctx_restore(&aco);
 
-    restore_v_event(v_event, &save_v_event);
+    restore_v_event(event, v_event, &save_v_event);
   }
 
   xfree(fname);
@@ -1369,11 +1368,10 @@ bool apply_autocmds_data(event_T event, char *fname, char *fname_io, bool force,
 {
   save_v_event_T save_v_event;
   dict_T *v_event = set_v_event(event, data, &save_v_event);
-  tv_dict_set_keys_readonly(v_event);
   Object obj = DICT_OBJ(data);
   bool retval = apply_autocmds_group(event, fname, fname_io, force, AUGROUP_ALL, buf,
                                      win ? win : curwin, NULL, &obj, false);
-  restore_v_event(v_event, &save_v_event);
+  restore_v_event(event, v_event, &save_v_event);
   return retval;
 }
 
@@ -1395,67 +1393,6 @@ static const char *answer_key(event_T event)
   }
 }
 
-/// Interpreter bridge: the v: variable that Vimscript autocommands answer "event" through.
-static typval_T *answer_vvar(event_T event)
-{
-  switch (event) {
-  case EVENT_CMDLINELEAVE: {
-    // Not read-only, unlike the rest of v:event.
-    dict_T *v_event = get_vim_var_dict(VV_EVENT);
-    dictitem_T *di = tv_dict_find(v_event, S_LEN("abort"));
-    if (di == NULL) {
-      tv_dict_add_bool(v_event, S_LEN("abort"), kBoolVarFalse);
-      di = tv_dict_find(v_event, S_LEN("abort"));
-    }
-    return &di->di_tv;
-  }
-  case EVENT_INSERTENTER:
-  case EVENT_INSERTCHARPRE:
-    return get_vim_var_tv(VV_CHAR);
-  case EVENT_SWAPEXISTS:
-    return get_vim_var_tv(VV_SWAPCHOICE);
-  case EVENT_FILECHANGEDSHELL:
-    return get_vim_var_tv(VV_FCS_CHOICE);
-  default:
-    abort();  // event has no answer
-  }
-}
-
-/// Whether "event" answers through v:char, which corestate.zig owns.
-static bool answer_is_char(event_T event)
-{
-  return event == EVENT_INSERTENTER || event == EVENT_INSERTCHARPRE;
-}
-
-/// Interpreter bridge: give the answer to Vimscript autocommands.
-static void answer_to_vim(const AutoAnswer *answer)
-{
-  if (answer_is_char(answer->event)) {
-    const Object *v = answer->value;
-    corestr_set(kCoreStrChar, v->type == kObjectTypeString ? v->data.string.data : NULL,
-                v->type == kObjectTypeString ? (ptrdiff_t)v->data.string.size : -1);
-    return;
-  }
-  typval_T tv;
-  Error err = ERROR_INIT;
-  object_to_vim(*answer->value, &tv, &err);
-  api_clear_error(&err);
-  typval_T *vvar = answer_vvar(answer->event);
-  tv_clear(vvar);
-  *vvar = tv;
-}
-
-/// Interpreter bridge: take the answer a Vimscript autocommand may have set.
-static void answer_from_vim(const AutoAnswer *answer)
-{
-  Object value = vim_to_object(answer_vvar(answer->event), NULL, false);
-  if (answer->value->type == kObjectTypeBoolean && value.type == kObjectTypeInteger) {
-    value = BOOLEAN_OBJ(value.data.integer != 0);  // `let v:event.abort = 1`
-  }
-  api_free_object(*answer->value);
-  *answer->value = value;
-}
-
 /// Execute autocommands for "event" with event data "data", like apply_autocmds_data(); callbacks
 /// may answer by setting a key of `ev.data` (Lua) or a v: variable (Vimscript), see answer_key().
 ///
@@ -1466,20 +1403,14 @@ bool apply_autocmds_answer(event_T event, char *fname, char *fname_io, bool forc
 {
   save_v_event_T save_v_event;
   dict_T *v_event = set_v_event(event, data, &save_v_event);
-  tv_dict_set_keys_readonly(v_event);
   AutoAnswer ans = { .event = event, .key = answer_key(event), .value = answer };
   answer_to_vim(&ans);
   Object obj = DICT_OBJ(data);
   bool retval = apply_autocmds_ext(event, fname, fname_io, force, AUGROUP_ALL, buf, curwin, NULL,
                                    &obj, &ans, false);
   answer_from_vim(&ans);
-  if (answer_is_char(event)) {
-    corestr_set(kCoreStrChar, NULL, -1);
-  } else if (event != EVENT_CMDLINELEAVE) {  // v:event.abort goes with v:event
-    tv_clear(answer_vvar(event));
-    *answer_vvar(event) = (typval_T){ .v_type = VAR_STRING, .vval.v_string = NULL };
-  }
-  restore_v_event(v_event, &save_v_event);
+  answer_clear_vim(event);
+  restore_v_event(event, v_event, &save_v_event);
   return retval;
 }
 
@@ -1638,7 +1569,6 @@ static bool apply_autocmds_ext(event_T event, char *fname, char *fname_io, bool 
   char *sfname = NULL;  // short file name
   bool retval = false;
   static int nesting = 0;
-  char *save_cmdarg;
   static bool filechangeshell_busy = false;
   proftime_T wait_time;
   bool did_save_redobuff = false;
@@ -1910,13 +1840,7 @@ static bool apply_autocmds_ext(event_T event, char *fname, char *fname_io, bool 
     patcmd.answer = answer;
 
     // Interpreter bridge: v:cmdarg and v:cmdbang (only when there is a matching pattern)
-    varnumber_T save_cmdbang = get_vim_var_nr(VV_CMDBANG);
-    if (eap != NULL) {
-      save_cmdarg = set_cmdarg(xstrdup(cmdarg), NULL);
-      set_vim_var_nr(VV_CMDBANG, eap->forceit);
-    } else {
-      save_cmdarg = NULL;  // avoid gcc warning
-    }
+    void *save_cmdarg = eap != NULL ? cmdarg_vvars_push(cmdarg, eap->forceit) : NULL;
     retval = true;
 
     // Make sure cursor and topline are valid.  The first time the current
@@ -1940,9 +1864,8 @@ static bool apply_autocmds_ext(event_T event, char *fname, char *fname_io, bool 
       reset_lnums();
     }
 
-    if (eap != NULL) {
-      set_cmdarg(NULL, save_cmdarg);
-      set_vim_var_nr(VV_CMDBANG, save_cmdbang);
+    if (save_cmdarg != NULL) {
+      cmdarg_vvars_pop(save_cmdarg);
     }
     xfree(cmdarg);
     // delete from active_apc_list

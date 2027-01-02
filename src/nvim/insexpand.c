@@ -700,8 +700,7 @@ static compl_T *find_original_text_match(void)
 static void do_autocmd_completedone(int c, int mode, String *word)
 {
   MAXSIZE_TEMP_DICT(data, 4);
-  PUT_C(data, "completed_item",
-        completed_item.type == kObjectTypeDict ? completed_item : DICT_OBJ((Dict)ARRAY_DICT_INIT));
+  PUT_C(data, "completed_item", get_completed_item());
 
   if (word == NULL || word->data == NULL) {
     PUT_C(data, "complete_word", STRING_OBJ(STATIC_CSTR_AS_STRING("")));
@@ -1509,8 +1508,7 @@ static Dict complete_item_dict(compl_T *match, bool add_match, Arena *arena)
   return d;
 }
 
-/// Set the last inserted completion item to "match", or clear it with NULL.
-/// Also sets v:completed_item.
+/// Set the last inserted completion item (v:completed_item) to "match", or clear it with NULL.
 static void set_completed_item(compl_T *match)
 {
   Arena arena = ARENA_EMPTY;
@@ -1518,12 +1516,19 @@ static void set_completed_item(compl_T *match)
   completed_item = copy_object(DICT_OBJ(match != NULL ? complete_item_dict(match, false, &arena)
                                                       : (Dict)ARRAY_DICT_INIT), NULL);
   arena_mem_free(arena_finish(&arena));
+}
 
-  typval_T tv;
-  object_to_vim(completed_item, &tv, NULL);
-  tv.vval.v_dict->dv_lock = VAR_FIXED;
-  set_vim_var_dict(VV_COMPLETED_ITEM, tv.vval.v_dict);
-  tv_dict_unref(tv.vval.v_dict);
+/// Replace the last inserted completion item (v:completed_item) with "item", taking ownership.
+void set_completed_item_object(Object item)
+{
+  api_free_object(completed_item);
+  completed_item = item;
+}
+
+/// The last inserted completion item (v:completed_item), an empty Dict if none. Owned here.
+Object get_completed_item(void)
+{
+  return completed_item.type == kObjectTypeDict ? completed_item : DICT_OBJ((Dict)ARRAY_DICT_INIT);
 }
 
 /// Trigger the CompleteChanged autocmd event. Invoked each time the Insert mode
