@@ -1257,7 +1257,8 @@ describe('API', function()
           vim.wait(5000, function()
             return code ~= nil
           end)
-          return { echoed, code ~= nil and code > 128 } -- Killed by a signal.
+          -- Exited: by the signal, or by itself when the pty closes first.
+          return { echoed, code ~= nil }
         end, n.testprg('tty-test'))
       )
       -- term: runs in the current buffer.
