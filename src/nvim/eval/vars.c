@@ -2090,7 +2090,7 @@ void set_vim_var_char(int c)
   char buf[MB_MAXCHAR + 1];
   int buflen = utf_char2bytes(c, buf);
   buf[buflen] = NUL;
-  set_vim_var_string(VV_CHAR, buf, buflen);
+  corestr_set(kCoreStrChar, buf, buflen);
 }
 
 /// Set string v: variable to the given string
@@ -2265,6 +2265,7 @@ static const VimVarIndex corestr_vv[] = {
   [kCoreStrCharconvertTo] = VV_CC_TO,
   [kCoreStrRegister] = VV_REG,
   [kCoreStrStartreason] = VV_STARTREASON,
+  [kCoreStrChar] = VV_CHAR,
 };
 
 /// The v: variable that mirrors each flag in corestate.zig.

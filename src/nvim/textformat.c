@@ -881,7 +881,7 @@ int fex_format(linenr_T lnum, long count, int c)
   // 'formatexpr' may modify the buffer, so it runs without textlock.
   int r = eval_expr_option_number(&curbuf->b_p_fex, use_sandbox);
 
-  set_vim_var_string(VV_CHAR, NULL, -1);
+  corestr_set(kCoreStrChar, NULL, -1);
   current_sctx = save_sctx;
 
   return r;

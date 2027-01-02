@@ -1421,9 +1421,21 @@ static typval_T *answer_vvar(event_T event)
   }
 }
 
+/// Whether "event" answers through v:char, which corestate.zig owns.
+static bool answer_is_char(event_T event)
+{
+  return event == EVENT_INSERTENTER || event == EVENT_INSERTCHARPRE;
+}
+
 /// Interpreter bridge: give the answer to Vimscript autocommands.
 static void answer_to_vim(const AutoAnswer *answer)
 {
+  if (answer_is_char(answer->event)) {
+    const Object *v = answer->value;
+    corestr_set(kCoreStrChar, v->type == kObjectTypeString ? v->data.string.data : NULL,
+                v->type == kObjectTypeString ? (ptrdiff_t)v->data.string.size : -1);
+    return;
+  }
   typval_T tv;
   Error err = ERROR_INIT;
   object_to_vim(*answer->value, &tv, &err);
@@ -1461,7 +1473,9 @@ bool apply_autocmds_answer(event_T event, char *fname, char *fname_io, bool forc
   bool retval = apply_autocmds_ext(event, fname, fname_io, force, AUGROUP_ALL, buf, curwin, NULL,
                                    &obj, &ans, false);
   answer_from_vim(&ans);
-  if (event != EVENT_CMDLINELEAVE) {  // v:event.abort goes with v:event
+  if (answer_is_char(event)) {
+    corestr_set(kCoreStrChar, NULL, -1);
+  } else if (event != EVENT_CMDLINELEAVE) {  // v:event.abort goes with v:event
     tv_clear(answer_vvar(event));
     *answer_vvar(event) = (typval_T){ .v_type = VAR_STRING, .vval.v_string = NULL };
   }

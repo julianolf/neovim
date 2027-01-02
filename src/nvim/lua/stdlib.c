@@ -480,7 +480,6 @@ static const struct {
   VimVarIndex idx;
 } vvar_bridge[] = {
   { "oldfiles", VV_OLDFILES },  // scripts edit the list in place
-  { "char", VV_CHAR },          // set by many expression and event paths
 };
 
 /// Index of "name" in vvar_bridge, or -1.

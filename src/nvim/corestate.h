@@ -54,9 +54,10 @@ typedef enum {
   kCoreStrFnameNew,  ///< v:fname_new: the new file for 'diffexpr'.
   kCoreStrFnameDiff,  ///< v:fname_diff: the patch file for 'patchexpr'.
   kCoreStrCharconvertFrom,  ///< v:charconvert_from: the encoding to convert from, for 'charconvert'.
-  kCoreStrCharconvertTo,
+  kCoreStrCharconvertTo,    ///< v:charconvert_to: the encoding to convert to, for 'charconvert'.
   kCoreStrRegister,         ///< v:register: the register named for the current Normal mode command.
-  kCoreStrStartreason,      ///< v:startreason: why nvim started ("normal", "restart", ...).  ///< v:charconvert_to: the encoding to convert to, for 'charconvert'.
+  kCoreStrStartreason,      ///< v:startreason: why nvim started ("normal", "restart", ...).
+  kCoreStrChar,             ///< v:char: the typed character, for <expr> maps, 'formatexpr', events.
 } CoreStr;
 
 /// Never NULL; "" when unset. Valid until the next corestr_set() of the same string.

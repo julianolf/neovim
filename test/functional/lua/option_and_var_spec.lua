@@ -479,6 +479,28 @@ describe('lua stdlib', function()
       matches('v:oldfiles must be a list$', pcall_err(exec_lua, [[vim.v.oldfiles = 'a']]))
       eq({}, eval('v:oldfiles'))
 
+      -- v:char: set by core, answered through ev.data (Lua) or v:char (Vimscript).
+      eq('', exec_lua('return vim.v.char'))
+      matches('v:char is read%-only$', pcall_err(exec_lua, [[vim.v.char = 'x']]))
+      command([[autocmd InsertCharPre * if v:char ==# 'a' | let v:char = 'b' | endif]])
+      exec_lua(function()
+        _G.seen = {}
+        vim.api.nvim_create_autocmd('InsertCharPre', {
+          callback = function(ev)
+            table.insert(_G.seen, { vim.v.char, ev.data.char })
+          end,
+        })
+        vim.keymap.set('i', '<F2>', function()
+          return vim.v.char == '' and 'expr' or 'bad'
+        end, { expr = true })
+      end)
+      feed('oa<F2><Esc>')
+      eq('bexpr', api.nvim_get_current_line())
+      eq({ 'b', 'b' }, exec_lua('return _G.seen[1]'))
+      eq('', exec_lua('return vim.v.char'))
+      command('autocmd! InsertCharPre')
+      command('normal! dd')
+
       feed('i foo foo foo<Esc>0/foo<CR>')
       eq({ 1, 1 }, api.nvim_win_get_cursor(0))
       eq(1, eval('v:searchforward'))

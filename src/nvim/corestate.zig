@@ -97,6 +97,8 @@ pub const Str = enum(c_int) {
     register,
     /// `v:startreason`: why nvim started ("normal", "restart", ...).
     startreason,
+    /// `v:char`: the typed character, for `<expr>` maps, 'formatexpr' and some events.
+    char,
 };
 
 pub const Strings = struct {
