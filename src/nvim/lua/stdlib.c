@@ -481,7 +481,6 @@ static const struct {
 } vvar_bridge[] = {
   { "oldfiles", VV_OLDFILES },  // scripts edit the list in place
   { "char", VV_CHAR },          // set by many expression and event paths
-  { "event", VV_EVENT },        // vim.hl.on_yank() reads it in Vimscript autocommands
 };
 
 /// Index of "name" in vvar_bridge, or -1.

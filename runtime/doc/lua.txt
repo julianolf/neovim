@@ -3151,18 +3151,22 @@ vim.glob.to_lpeg({pattern})                               *vim.glob.to_lpeg()*
 ==============================================================================
 Lua module: vim.hl                                                    *vim.hl*
 
-vim.hl.hl_op({opts})                                          *vim.hl.hl_op()*
+vim.hl.hl_op({ev}, {opts})                                    *vim.hl.hl_op()*
     Highlights the affected text region during a |TextYankPost| or
     |TextPutPost| event.
 
-    Add this to your `init.vim`: >vim
-        autocmd TextYankPost * silent! lua vim.hl.hl_op {higroup='Visual', timeout=300}
-        autocmd TextPutPost  * silent! lua vim.hl.hl_op {higroup='Visual', timeout=300}
+    Use it as the autocommand callback: >lua
+        vim.api.nvim_create_autocmd({ 'TextYankPost', 'TextPutPost' }, {
+          callback = function(ev)
+            vim.hl.hl_op(ev, { higroup = 'Visual', timeout = 300 })
+          end,
+        })
 <
 
     Parameters: ~
+      • {ev}    (`vim.api.keyset.create_autocmd.callback_args`) Autocommand
+                callback argument; its `data` holds the event payload.
       • {opts}  (`table?`) Optional parameters
-                • event (default: vim.v.event) Event structure.
                 • higroup (default: "IncSearch") Highlight group for the text
                   region.
                 • on_macro (default: false) Highlight during |macro|

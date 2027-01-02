@@ -1946,8 +1946,8 @@ describe('completion', function()
         vim.fn.complete(1, { { word = 'foo', commit_chars = ' ' } })
       end)
       vim.api.nvim_create_autocmd('CompleteDone', {
-        callback = function()
-          _G.reason = vim.v.event.reason
+        callback = function(ev)
+          _G.reason = ev.data.reason
         end,
       })
     end)

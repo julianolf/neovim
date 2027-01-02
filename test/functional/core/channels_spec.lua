@@ -90,8 +90,8 @@ describe('channels', function()
     exec_lua(function()
       _G.closed_event = nil
       vim.api.nvim_create_autocmd('ChanClose', {
-        callback = function()
-          _G.closed_event = vim.deepcopy(vim.v.event.info)
+        callback = function(ev)
+          _G.closed_event = vim.deepcopy(ev.data.info)
         end,
       })
     end)
@@ -485,7 +485,7 @@ describe('channels', function()
     exec_lua([[
       vim.api.nvim_create_autocmd('ChanOpen', {
         callback = function(ev)
-          _G.chan = vim.v.event.info.id
+          _G.chan = ev.data.info.id
         end,
       })
       vim.api.nvim_create_autocmd('InsertEnter', {
@@ -508,7 +508,7 @@ describe('channels', function()
     exec_lua([[
       vim.api.nvim_create_autocmd('ChanInfo', {
         callback = function(ev)
-          _G.foo = vim.v.event.info.client.attributes.foo
+          _G.foo = ev.data.info.client.attributes.foo
         end,
       })
       vim.api.nvim_create_autocmd('InsertEnter', {

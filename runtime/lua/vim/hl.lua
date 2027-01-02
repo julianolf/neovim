@@ -154,24 +154,29 @@ local events_ns = api.nvim_create_namespace('nvim.hl.events')
 
 --- Highlights the affected text region during a |TextYankPost| or |TextPutPost| event.
 ---
---- Add this to your `init.vim`:
+--- Use it as the autocommand callback:
 ---
---- ```vim
---- autocmd TextYankPost * silent! lua vim.hl.hl_op {higroup='Visual', timeout=300}
---- autocmd TextPutPost  * silent! lua vim.hl.hl_op {higroup='Visual', timeout=300}
+--- ```lua
+--- vim.api.nvim_create_autocmd({ 'TextYankPost', 'TextPutPost' }, {
+---   callback = function(ev)
+---     vim.hl.hl_op(ev, { higroup = 'Visual', timeout = 300 })
+---   end,
+--- })
 --- ```
 ---
+--- @param ev vim.api.keyset.create_autocmd.callback_args Autocommand callback argument; its
+---              `data` holds the event payload.
 --- @param opts table|nil Optional parameters
----              - event     (default: vim.v.event) Event structure.
 ---              - higroup   (default: "IncSearch") Highlight group for the text region.
 ---              - on_macro  (default: false) Highlight during |macro| execution.
 ---              - on_visual (default: true) Highlight during |Visual| mode.
 ---              - priority  (default: |vim.hl.priorities|`.user`) Integer priority.
 ---              - timeout   (default: 150) Time in ms before highlight is cleared.
-function M.hl_op(opts)
+function M.hl_op(ev, opts)
+  vim.validate('ev', ev, 'table')
   vim.validate('opts', opts, 'table', true)
   opts = opts or {}
-  local event = opts.event or vim.v.event
+  local event = ev.data ---@type vim.v.event
   local on_macro = opts.on_macro or false
   local on_visual = (opts.on_visual ~= false)
 
@@ -213,13 +218,6 @@ function M.hl_op(opts)
     timer = timer,
     clear = clear,
   }
-end
-
---- @deprecated Use |vim.hl.hl_op()| instead.
---- @param opts? table
-function M.on_yank(opts)
-  vim.deprecate('vim.hl.on_yank', 'vim.hl.hl_op', '0.14')
-  return M.hl_op(opts)
 end
 
 return M

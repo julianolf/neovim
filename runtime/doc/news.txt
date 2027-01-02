@@ -40,6 +40,10 @@ LUA
 
 • |vim.hl.range()| takes a mark name (`"'["`), `"."` or `"v"` as a string
   position, not every |getpos()| argument.
+• |vim.hl.hl_op()| takes the autocommand callback argument first and reads
+  the event from its `data` instead of |v:event|: `vim.hl.hl_op(ev, opts)`.
+  `opts.event` and the deprecated `vim.hl.on_yank()` are removed.
+• `vim.v.event` is gone: read `ev.data` in autocommand callbacks.
 
 OPTIONS
 

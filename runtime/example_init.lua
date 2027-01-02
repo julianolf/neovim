@@ -63,8 +63,8 @@ vim.keymap.set({ 'n' }, '<A-l>', '<C-w>l')
 -- Try it with `yap` in normal mode. See `:h vim.hl.hl_op()`
 vim.api.nvim_create_autocmd('TextYankPost', {
   desc = 'Highlight when yanking (copying) text',
-  callback = function()
-    vim.hl.hl_op()
+  callback = function(ev)
+    vim.hl.hl_op(ev)
   end,
 })
 

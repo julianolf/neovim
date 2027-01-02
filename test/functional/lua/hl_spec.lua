@@ -232,11 +232,7 @@ describe('vim.hl.hl_op', function()
     command('new')
     n.feed('ifoo<esc>') -- set '[, ']
     exec_lua(function()
-      vim.hl.hl_op({
-        timeout = 10,
-        on_macro = true,
-        event = { operator = 'y', regtype = 'v' },
-      })
+      vim.hl.hl_op({ data = { operator = 'y', regtype = 'v' } }, { timeout = 10, on_macro = true })
       vim.cmd('bwipeout!')
     end)
     vim.uv.sleep(10)
@@ -246,10 +242,10 @@ describe('vim.hl.hl_op', function()
 
   it('does not close timer twice', function()
     exec_lua(function()
-      vim.hl.hl_op({ timeout = 10, on_macro = true, event = { operator = 'y' } })
+      vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = 10, on_macro = true })
       vim.uv.sleep(10)
       vim.schedule(function()
-        vim.hl.hl_op({ timeout = 0, on_macro = true, event = { operator = 'y' } })
+        vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = 0, on_macro = true })
       end)
     end)
     eq('', eval('v:errmsg'))
@@ -260,7 +256,7 @@ describe('vim.hl.hl_op', function()
     exec_lua(function()
       vim.api.nvim_buf_set_mark(0, '[', 1, 1, {})
       vim.api.nvim_buf_set_mark(0, ']', 1, 1, {})
-      vim.hl.hl_op({ timeout = math.huge, on_macro = true, event = { operator = 'y' } })
+      vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = math.huge, on_macro = true })
     end)
     local ns = api.nvim_create_namespace('nvim.hl.events')
     local win = api.nvim_get_current_win()
@@ -269,7 +265,7 @@ describe('vim.hl.hl_op', function()
     eq({ win }, api.nvim__ns_get(ns).wins)
     -- Use a new vim.hl.hl_op() call to cancel the previous timer
     exec_lua(function()
-      vim.hl.hl_op({ timeout = 0, on_macro = true, event = { operator = 'y' } })
+      vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = 0, on_macro = true })
     end)
   end)
 
@@ -278,7 +274,7 @@ describe('vim.hl.hl_op', function()
     exec_lua(function()
       vim.api.nvim_buf_set_mark(0, '[', 1, 1, {})
       vim.api.nvim_buf_set_mark(0, ']', 1, 1, {})
-      vim.hl.hl_op({ timeout = math.huge, on_macro = true, event = { operator = 'y' } })
+      vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = math.huge, on_macro = true })
     end)
     local ns = api.nvim_create_namespace('nvim.hl.events')
     eq(api.nvim_get_current_win(), api.nvim__ns_get(ns).wins[1])
@@ -286,7 +282,7 @@ describe('vim.hl.hl_op', function()
     exec_lua(function()
       vim.api.nvim_buf_set_mark(0, '[', 1, 1, {})
       vim.api.nvim_buf_set_mark(0, ']', 1, 1, {})
-      vim.hl.hl_op({ timeout = math.huge, on_macro = true, event = { operator = 'y' } })
+      vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = math.huge, on_macro = true })
     end)
     local win = api.nvim_get_current_win()
     eq({ win }, api.nvim__ns_get(ns).wins)
@@ -294,7 +290,7 @@ describe('vim.hl.hl_op', function()
     eq({ win }, api.nvim__ns_get(ns).wins)
     -- Use a new vim.hl.hl_op() call to cancel the previous timer
     exec_lua(function()
-      vim.hl.hl_op({ timeout = 0, on_macro = true, event = { operator = 'y' } })
+      vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = 0, on_macro = true })
     end)
   end)
 
@@ -303,7 +299,13 @@ describe('vim.hl.hl_op', function()
     screen:add_extra_attr_ids({
       [100] = { foreground = Screen.colors.Blue, background = Screen.colors.Yellow, bold = true },
     })
-    command('autocmd TextYankPost * lua vim.hl.hl_op{timeout=100000}')
+    exec_lua(function()
+      vim.api.nvim_create_autocmd('TextYankPost', {
+        callback = function(ev)
+          vim.hl.hl_op(ev, { timeout = 100000 })
+        end,
+      })
+    end)
     api.nvim_buf_set_lines(0, 0, -1, true, {
       [[foo(bar) 'baz']],
       [[foo(bar) 'baz']],
@@ -331,7 +333,7 @@ describe('vim.hl.hl_op', function()
     ]])
     -- Use a new vim.hl.hl_op() call to cancel the previous timer
     exec_lua(function()
-      vim.hl.hl_op({ timeout = 0, on_macro = true, event = { operator = 'y' } })
+      vim.hl.hl_op({ data = { operator = 'y' } }, { timeout = 0, on_macro = true })
     end)
   end)
 
@@ -340,7 +342,13 @@ describe('vim.hl.hl_op', function()
     screen:add_extra_attr_ids({
       [100] = { foreground = Screen.colors.Blue, background = Screen.colors.Yellow, bold = true },
     })
-    command('autocmd TextPutPost * lua vim.hl.hl_op{timeout=100000}')
+    exec_lua(function()
+      vim.api.nvim_create_autocmd('TextPutPost', {
+        callback = function(ev)
+          vim.hl.hl_op(ev, { timeout = 100000 })
+        end,
+      })
+    end)
     api.nvim_buf_set_lines(0, 0, -1, true, {
       [[foo(bar) '1']],
       [[foo(bar) '2']],
@@ -354,7 +362,7 @@ describe('vim.hl.hl_op', function()
     ]])
     -- Use a new vim.hl.hl_op() call to cancel the previous timer
     exec_lua(function()
-      vim.hl.hl_op({ timeout = 0, on_macro = true, event = { operator = 'p' } })
+      vim.hl.hl_op({ data = { operator = 'p' } }, { timeout = 0, on_macro = true })
     end)
   end)
 end)
