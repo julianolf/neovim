@@ -44,6 +44,7 @@ local tbl2callback = t_eval.tbl2callback
 local dict_watchers = t_eval.dict_watchers
 
 local lib = cimport(
+  './src/nvim/callback.h',
   './src/nvim/eval/typval.h',
   './src/nvim/memory.h',
   './src/nvim/mbyte.h',

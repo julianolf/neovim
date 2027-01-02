@@ -20,6 +20,7 @@
 #include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
 #include "nvim/buffer_updates.h"
+#include "nvim/callback.h"
 #include "nvim/change.h"
 #include "nvim/charset.h"
 #include "nvim/clipboard.h"

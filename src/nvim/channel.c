@@ -14,6 +14,7 @@
 #include "nvim/autocmd_defs.h"
 #include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/callback.h"
 #include "nvim/channel.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"

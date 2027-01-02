@@ -16,6 +16,7 @@
 #include "nvim/autocmd.h"
 #include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/callback.h"
 #include "nvim/change.h"
 #include "nvim/channel.h"
 #include "nvim/charset.h"
@@ -5060,23 +5061,11 @@ bool callback_from_typval(Callback *const callback, const typval_T *const arg)
   return true;
 }
 
-static int callback_depth = 0;
-
-int get_callback_depth(void)
-{
-  return callback_depth;
-}
-
 /// @return  whether the callback could be called.
 bool callback_call(Callback *const callback, const int argcount_in, typval_T *const argvars_in,
                    typval_T *const rettv)
   FUNC_ATTR_NONNULL_ALL
 {
-  if (callback_depth > p_mfd) {
-    emsg(_(e_command_too_recursive));
-    return false;
-  }
-
   partial_T *partial;
   char *name;
   switch (callback->type) {
@@ -5108,9 +5097,12 @@ bool callback_call(Callback *const callback, const int argcount_in, typval_T *co
       ADD_C(luaargs, vim_to_object(&argvars_in[i], &arena, false));
     }
     Error err = ERROR_INIT;
-    callback_depth++;
+    if (!callback_enter()) {
+      arena_mem_free(arena_finish(&arena));
+      return false;
+    }
     Object result = nlua_call_ref(callback->data.luaref, NULL, luaargs, kRetObject, &arena, &err);
-    callback_depth--;
+    callback_leave();
     const bool ok = !ERROR_SET(&err);
     if (!ok) {
       semsg_multiline("emsg", "E5108: %s", err.msg);
@@ -5125,9 +5117,11 @@ bool callback_call(Callback *const callback, const int argcount_in, typval_T *co
   case kCallbackExpr: {
     // Evaluate Vimscript expression ("expr" options).
     // Optimization: If the expression is "FuncName()" call the function directly.
-    callback_depth++;
+    if (!callback_enter()) {
+      return false;
+    }
     int r = eval0_simple_funccal(skipwhite(callback->data.expr), rettv, NULL, &EVALARG_EVALUATE);
-    callback_depth--;
+    callback_leave();
     clear_evalarg(&EVALARG_EVALUATE, NULL);
     return r == OK;
   }
@@ -5143,44 +5137,19 @@ bool callback_call(Callback *const callback, const int argcount_in, typval_T *co
   funcexe.fe_evaluate = true;
   funcexe.fe_partial = partial;
 
-  callback_depth++;
+  if (!callback_enter()) {
+    return false;
+  }
   int ret = call_func(name, -1, rettv, argcount_in, argvars_in, &funcexe);
-  callback_depth--;
+  callback_leave();
   return ret;
 }
 
-/// Calls "callback" with API values: a Lua callback gets "args" directly, a Vimscript one gets
-/// them converted (and its result converted back).
-///
-/// @param  args   Arguments; their LuaRefs are not taken.
-/// @param  arena  Allocates "*ret" (NULL: allocate it, free it with api_free_object()).
-/// @param[out]  ret  The return value, NIL if the callback returned nothing.
-/// @return whether the callback was called (no error).
-bool callback_call_api(Callback *callback, Array args, Arena *arena, Object *ret)
+/// Interpreter bridge for callback_call_api(): calls a Vimscript "callback" with "args" converted
+/// to typval, and converts its result back.
+bool callback_call_vim(Callback *callback, Array args, Arena *arena, Object *ret)
   FUNC_ATTR_NONNULL_ARG(1, 4)
 {
-  *ret = NIL;
-  if (callback->type == kCallbackNone) {
-    return false;
-  }
-  if (callback->type == kCallbackLua) {
-    if (callback_depth > p_mfd) {
-      emsg(_(e_command_too_recursive));
-      return false;
-    }
-    Error err = ERROR_INIT;
-    callback_depth++;
-    *ret = nlua_call_ref(callback->data.luaref, NULL, args, kRetObject, arena, &err);
-    callback_depth--;
-    if (ERROR_SET(&err)) {
-      semsg_multiline("emsg", "E5108: %s", err.msg);
-      api_clear_error(&err);
-      *ret = NIL;
-      return false;
-    }
-    return true;
-  }
-
   // Vimscript callback: convert at the interpreter boundary.
   assert(args.size <= MAX_FUNC_ARGS);
   typval_T argv[MAX_FUNC_ARGS + 1];

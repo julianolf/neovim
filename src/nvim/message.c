@@ -18,6 +18,7 @@
 #include "nvim/ascii_defs.h"
 #include "nvim/autocmd.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/callback.h"
 #include "nvim/channel.h"
 #include "nvim/charset.h"
 #include "nvim/corestate.h"

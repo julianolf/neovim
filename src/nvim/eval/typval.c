@@ -10,6 +10,7 @@
 #include "nvim/ascii_defs.h"
 #include "nvim/assert_defs.h"
 #include "nvim/buffer_defs.h"
+#include "nvim/callback.h"
 #include "nvim/charset.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
@@ -1889,31 +1890,6 @@ bool tv_callback_equal(const Callback *cb1, const Callback *cb2)
   return false;
 }
 
-/// Unref/free callback
-void callback_free(Callback *callback)
-  FUNC_ATTR_NONNULL_ALL
-{
-  switch (callback->type) {
-  case kCallbackFuncref:
-    func_unref(callback->data.funcref);
-    xfree(callback->data.funcref);
-    break;
-  case kCallbackPartial:
-    partial_unref(callback->data.partial);
-    break;
-  case kCallbackLua:
-    NLUA_CLEAR_REF(callback->data.luaref);
-    break;
-  case kCallbackExpr:
-    xfree(callback->data.expr);
-    break;
-  case kCallbackNone:
-    break;
-  }
-  callback->type = kCallbackNone;
-  callback->data.funcref = NULL;
-}
-
 /// Copy a callback into a typval_T.
 void callback_put(Callback *cb, typval_T *tv)
   FUNC_ATTR_NONNULL_ALL
@@ -1939,57 +1915,6 @@ void callback_put(Callback *cb, typval_T *tv)
     tv->vval.v_special = kSpecialVarNull;
     break;
   }
-}
-
-// Copy callback from "src" to "dest", incrementing the refcounts.
-void callback_copy(Callback *dest, Callback *src)
-  FUNC_ATTR_NONNULL_ALL
-{
-  dest->type = src->type;
-  switch (src->type) {
-  case kCallbackPartial:
-    dest->data.partial = src->data.partial;
-    dest->data.partial->pt_refcount++;
-    break;
-  case kCallbackFuncref:
-    dest->data.funcref = xstrdup(src->data.funcref);
-    func_ref(src->data.funcref);
-    break;
-  case kCallbackLua:
-    dest->data.luaref = api_new_luaref(src->data.luaref);
-    break;
-  case kCallbackExpr:
-    dest->data.expr = xstrdup(src->data.expr);
-    break;
-  default:
-    dest->data.funcref = NULL;
-    break;
-  }
-}
-
-/// Generate a string description of a callback
-char *callback_to_string(Callback *cb, Arena *arena)
-{
-  if (cb->type == kCallbackLua) {
-    return nlua_funcref_str(cb->data.luaref, arena, true);
-  }
-
-  const size_t msglen = 100;
-  char *msg = xmallocz(msglen);
-
-  switch (cb->type) {
-  case kCallbackFuncref:
-    // TODO(tjdevries): Is this enough space for this?
-    snprintf(msg, msglen, "<vim function: %s>", cb->data.funcref);
-    break;
-  case kCallbackPartial:
-    snprintf(msg, msglen, "<vim partial: %s>", cb->data.partial->pt_name);
-    break;
-  default:
-    *msg = NUL;
-    break;
-  }
-  return msg;
 }
 
 /// Remove watcher from a dictionary
