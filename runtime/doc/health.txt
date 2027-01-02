@@ -83,7 +83,6 @@ Create a healthcheck                                              *health-dev*
 Healthchecks are functions that check the user environment, configuration, or
 any other prerequisites that a plugin cares about. Nvim ships with
 healthchecks in:
-• $VIMRUNTIME/autoload/health/
 • $VIMRUNTIME/lua/vim/lsp/health.lua
 • $VIMRUNTIME/lua/vim/treesitter/health.lua
 • and more...

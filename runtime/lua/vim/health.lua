@@ -75,7 +75,6 @@
 ---
 --- Healthchecks are functions that check the user environment, configuration, or any other
 --- prerequisites that a plugin cares about. Nvim ships with healthchecks in:
---- - $VIMRUNTIME/autoload/health/
 --- - $VIMRUNTIME/lua/vim/lsp/health.lua
 --- - $VIMRUNTIME/lua/vim/treesitter/health.lua
 --- - and more...
@@ -123,51 +122,40 @@ local async = require('vim.async') --- @type vim.async._core
 local s_output = {} ---@type string[]
 local check_summary = { warn = 0, error = 0 }
 
---- From a path return a list [{name}, {func}, {type}] representing a healthcheck
+--- From the path of a health module return a list [{name}, {func}] representing a healthcheck
 --- @param path string
---- @return [string, string, 'l'|'v']
+--- @return [string, string]
 local function filepath_to_healthcheck(path)
   path = vim.fs.abspath(vim.fs.normalize(path))
+  local rtp_lua = vim
+    .iter(vim.api.nvim_get_runtime_file('lua/', true))
+    :map(function(dir)
+      return vim.fs.abspath(vim.fs.normalize(dir))
+    end)
+    :find(function(dir)
+      return vim.fs.relpath(dir, path)
+    end)
+  -- The healthcheck path came from nvim_get_runtime_file(), so a runtime directory must match.
+  assert(rtp_lua)
+  -- "/path/to/rtp/lua/foo/bar/health.lua" => "foo/bar/health.lua"
+  -- "/another/rtp/lua/baz/health/init.lua" => "baz/health/init.lua"
+  local subpath = path:gsub('^' .. vim.pesc(rtp_lua), ''):gsub('^/+', '')
   local name --- @type string
-  local func --- @type string
-  local filetype --- @type 'l'|'v'
-  if path:find('vim$') then
-    name = vim.fs.basename(path):gsub('%.vim$', '')
-    func = 'health#' .. name .. '#check'
-    filetype = 'v'
+  if vim.fs.basename(subpath) == 'health.lua' then
+    -- */health.lua
+    name = vim.fs.dirname(subpath)
   else
-    local rtp_lua = vim
-      .iter(vim.api.nvim_get_runtime_file('lua/', true))
-      :map(function(dir)
-        return vim.fs.abspath(vim.fs.normalize(dir))
-      end)
-      :find(function(dir)
-        return vim.fs.relpath(dir, path)
-      end)
-    -- The healthcheck path came from nvim_get_runtime_file(), so a runtime directory must match.
-    assert(rtp_lua)
-    -- "/path/to/rtp/lua/foo/bar/health.lua" => "foo/bar/health.lua"
-    -- "/another/rtp/lua/baz/health/init.lua" => "baz/health/init.lua"
-    local subpath = path:gsub('^' .. vim.pesc(rtp_lua), ''):gsub('^/+', '')
-    if vim.fs.basename(subpath) == 'health.lua' then
-      -- */health.lua
-      name = vim.fs.dirname(subpath)
-    else
-      -- */health/init.lua
-      name = vim.fs.dirname(vim.fs.dirname(subpath))
-    end
-    name = name:gsub('/', '.')
-
-    func = 'require("' .. name .. '.health").check()'
-    filetype = 'l'
+    -- */health/init.lua
+    name = vim.fs.dirname(vim.fs.dirname(subpath))
   end
-  return { name, func, filetype }
+  name = name:gsub('/', '.')
+  return { name, 'require("' .. name .. '.health").check()' }
 end
 
 --- @param plugin_names string
---- @return [string, string, 'l'|'v'|''][] { {name, func, type}, ... } representing healthchecks
+--- @return [string, string][] { {name, func}, ... } representing healthchecks; func is '' if missing
 local function get_healthcheck_list(plugin_names)
-  local healthchecks = {} --- @type [string, string, 'l'|'v'|''][]
+  local healthchecks = {} --- @type [string, string][]
   local plugin_names_list = vim.split(plugin_names, ' ')
   for _, p in pairs(plugin_names_list) do
     -- support vim/lsp/health{/init/}.lua as :checkhealth vim.lsp
@@ -175,15 +163,11 @@ local function get_healthcheck_list(plugin_names)
     p = p:gsub('%.', '/')
     p = p:gsub('*', '**')
 
-    local paths = vim.api.nvim_get_runtime_file('autoload/health/' .. p .. '.vim', true)
-    vim.list_extend(
-      paths,
-      vim.api.nvim_get_runtime_file('lua/**/' .. p .. '/health/init.lua', true)
-    )
+    local paths = vim.api.nvim_get_runtime_file('lua/**/' .. p .. '/health/init.lua', true)
     vim.list_extend(paths, vim.api.nvim_get_runtime_file('lua/**/' .. p .. '/health.lua', true))
 
     if vim.tbl_count(paths) == 0 then
-      healthchecks[#healthchecks + 1] = { p, '', '' } -- healthcheck not found
+      healthchecks[#healthchecks + 1] = { p, '' } -- healthcheck not found
     else
       local unique_paths = {} --- @type table<string, boolean>
       for _, v in pairs(paths) do
@@ -203,13 +187,13 @@ local function get_healthcheck_list(plugin_names)
 end
 
 --- @param plugin_names string
---- @return table<string, [string, 'l'|'v'|'']> {name: [func, type], ..} representing healthchecks
+--- @return table<string, string> {name: func, ..} representing healthchecks
 local function get_healthcheck(plugin_names)
   local health_list = get_healthcheck_list(plugin_names)
-  local healthchecks = {} --- @type table<string, [string, 'l'|'v'|'']>
+  local healthchecks = {} --- @type table<string, string>
   for _, c in pairs(health_list) do
     if c[1] ~= 'vim' then
-      healthchecks[c[1]] = { c[2], c[3] }
+      healthchecks[c[1]] = c[2]
     end
   end
 
@@ -324,32 +308,24 @@ function M.error(msg, ...)
   check_summary['error'] = check_summary['error'] + 1
 end
 
+--- Transforms "../lua/vim/lsp/health.lua" into "vim.lsp".
 ---@param path string
 ---@return string
 local path2name = function(path)
-  if vim.fs.ext(path) == 'lua' then
-    -- Lua: transform "../lua/vim/lsp/health.lua" into "vim.lsp"
+  -- Get full path, make sure all slashes are '/'
+  path = vim.fs.normalize(path)
 
-    -- Get full path, make sure all slashes are '/'
-    path = vim.fs.normalize(path)
+  -- Remove everything up to the last /lua/ folder
+  path = path:gsub('^.*/lua/', '')
 
-    -- Remove everything up to the last /lua/ folder
-    path = path:gsub('^.*/lua/', '')
+  -- Remove the filename (health.lua) or (health/init.lua)
+  path = vim.fs.dirname(path:gsub('/init%.lua$', ''))
 
-    -- Remove the filename (health.lua) or (health/init.lua)
-    path = vim.fs.dirname(path:gsub('/init%.lua$', ''))
-
-    -- Change slashes to dots
-    path = path:gsub('/', '.')
-
-    return path
-  else
-    -- Vim: transform "../autoload/health/provider.vim" into "provider"
-    return (vim.fs.basename(path):gsub('(.)%.[^.]*$', '%1'))
-  end
+  -- Change slashes to dots
+  return (path:gsub('/', '.'))
 end
 
-local PATTERNS = { '/autoload/health/*.vim', '/lua/**/**/health.lua', '/lua/**/**/health/init.lua' }
+local PATTERNS = { '/lua/**/**/health.lua', '/lua/**/**/health/init.lua' }
 --- :checkhealth completion function used by cmdexpand.c get_healthcheck_names()
 M._complete = function()
   ---@type table<string,boolean>
@@ -491,18 +467,13 @@ function M._check(eap)
     local progress_msg = progress_report(total_checks)
     local check_idx = 1
     for _, name in ipairs(names) do
-      local value = healthchecks[name]
+      local func = healthchecks[name]
       progress_msg('running', check_idx, 'checking %s', name)
-      local func = value[1]
-      local type = value[2]
       s_output = {}
       check_summary = { warn = 0, error = 0 }
 
       if func == '' then
         M.error('No healthcheck found for "' .. name .. '" plugin.')
-      end
-      if type == 'v' then
-        vim.fn.call(func, {})
       else
         local f = assert(loadstring(func))
         --- @diagnostic disable-next-line: assign-type-mismatch

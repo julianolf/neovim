@@ -44,6 +44,8 @@ LUA
   the event from its `data` instead of |v:event|: `vim.hl.hl_op(ev, opts)`.
   `opts.event` and the deprecated `vim.hl.on_yank()` are removed.
 • `vim.v.event` is gone: read `ev.data` in autocommand callbacks.
+• |:checkhealth| only runs Lua healthchecks (`lua/**/health.lua`): Vimscript
+  `autoload/health/*.vim` checks are no longer found.
 
 OPTIONS
 

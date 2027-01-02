@@ -15,6 +15,7 @@ local assert_alive = n.assert_alive
 local fn = n.fn
 local api = n.api
 local retry = t.retry
+local finally = t.finally
 
 describe(':checkhealth', function()
   it('detects invalid $VIMRUNTIME', function()
@@ -350,6 +351,21 @@ describe('vim.health', function()
 
         - ❌ ERROR No healthcheck found for "non_existent_healthcheck" plugin.
         ]])
+    end)
+
+    it('ignores Vimscript healthchecks', function()
+      n.mkdir_p('Xhealth_vim/autoload/health')
+      t.write_file(
+        'Xhealth_vim/autoload/health/vimcheck.vim',
+        "function! health#vimcheck#check()\n  lua vim.health.ok('ran')\nendfunction\n"
+      )
+      finally(function()
+        n.rmdir('Xhealth_vim')
+      end)
+      command('set runtimepath+=Xhealth_vim')
+      eq({}, getcompletion('vimcheck', 'checkhealth'))
+      command('checkhealth vimcheck')
+      matches('No healthcheck found for "vimcheck" plugin', curbuf_contents())
     end)
 
     it('does not use vim.health as a healthcheck', function()
