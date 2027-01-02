@@ -50,6 +50,9 @@ PLUGINS
 • |matchparen| highlights with extmarks instead of |matchaddpos()|, so its
   highlights are no longer listed by |getmatches()|, and a pair that is also
   a 'hlsearch' match shows |hl-Search|.
+• The |ft-shada| viewer is written in Lua, and the `autoload/msgpack.vim`
+  library (`msgpack#string()`, `msgpack#eval()`, …) that only it used is
+  removed.
 
 TREESITTER
 

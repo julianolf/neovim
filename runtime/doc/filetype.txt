@@ -1084,15 +1084,15 @@ displayed in the following format: >
 
     Type with timestamp YYYY-mm-ddTHH:MM:SS:
       % Key__  Description___  Value
-      + fooba  foo bar baz fo  {msgpack-value}
-      + abcde  abc def ghi jk  {msgpack-value}
+      + fooba  foo bar baz fo  {value}
+      + abcde  abc def ghi jk  {value}
     Other type with timestamp YYYY-mm-ddTHH:MM:SS:
       @ Description__  Value
-      - foo bar baz t  {msgpack-value}
+      - foo bar baz t  {value}
       # Expected more elements in list
     Some other type with timestamp YYYY-mm-ddTHH:MM:SS:
       # Unexpected type: type instead of map
-      = {msgpack-value}
+      = {value}
 
 Filetype plugin defines all |Cmd-event|s.  Defined |SourceCmd| event makes
 "source file.shada" be equivalent to "|:rshada| file.shada".  |BufWriteCmd|,
@@ -1116,10 +1116,9 @@ Format description:
 2. Each entry starts with line that has format "{type} with timestamp
    {timestamp}:". {timestamp} is |strftime()|-formatted string representing
    actual Unix timestamp value. First strftime() argument is equal to
-   `%Y-%m-%dT%H:%M:%S`.  When writing this timestamp is parsed using
-   |msgpack#strptime()|, with caching (it remembers which timestamp produced
-   particular strftime() output and uses this value if you did not change
-   timestamp). {type} is one of
+   `%Y-%m-%dT%H:%M:%S`.  When writing this timestamp is parsed back, with
+   caching (it remembers which timestamp produced particular strftime()
+   output and uses this value if you did not change timestamp). {type} is one of
     1 - Header
     2 - Search pattern
     3 - Replacement string
@@ -1138,7 +1137,7 @@ Format description:
 3. After header there is one of the following lines:
    1. "  % Key__  Description__  Value": map header.  After mapping header
       follows a table which may contain comments and lines consisting of
-      "  +", key, description and |{msgpack-value}|.  Key is separated by at
+      "  +", key, description and |shada-value|.  Key is separated by at
       least two spaces with description, description is separated by at least
       two spaces with the value.  Each key in the map must be at most as wide
       as "Key__" header: "Key" allows at most 3-byte keys, "Key__" allows at
@@ -1149,8 +1148,8 @@ Format description:
       on width and contents, except that empty descriptions are allowed.
       Description column may be omitted.
 
-      When writing description is ignored.  Keys with values |msgpack#equal|
-      to default ones are ignored.  Order of keys is preserved.  All keys are
+      When writing description is ignored.  Keys with values equal to default
+      ones are ignored.  Order of keys is preserved.  All keys are
       treated as strings (not binary strings).
 
       Note: specifically for buffer list entries it is allowed to have more
@@ -1215,9 +1214,24 @@ Format description:
           = [SEARCH, "foo", '/']
 <
       Note: special array syntax for register entries is not recognized here.
-   3. "  = {msgpack-value}": raw values.  |{msgpack-value}| in this case may
-      have absolutely any type.  Special array syntax for register entries is
-      not recognized here as well.
+   3. "  = {value}": raw values.  |shada-value| in this case may have
+      absolutely any type.  Special array syntax for register entries is not
+      recognized here as well.
+
+							*shada-value*
+Values are written like this:
+- Maps as "{key1: value1, key2: value2}".  Keys may be any value.
+- Arrays as "[value1, value2]".
+- Strings as `"abc"` (the `="abc"` form is also read), and extension
+  values as `+(10)"ext"` (10 is the extension type).  Inside strings "\0" is
+  a NUL byte, "\n" a line feed, "\"" a double quote and "\\" a backslash.
+- Integers in decimal, those beyond 64-bit signed as "0x" followed by 16
+  hexadecimal digits.  When reading, C-style character constants like `'/'`
+  (47) and `'\0'` (the number is decimal) are integers too.
+- Floats like |string()| writes them, and "inf", "-inf" and "nan".
+- Booleans as "TRUE" or "FALSE", nil as "NIL".
+- Enum values by name: history types "CMD", "SEARCH", "EXPR", "INPUT" and
+  "DEBUG", register types "CHARACTERWISE", "LINEWISE" and "BLOCKWISE".
 
 
 RUST							*ft-rust*
