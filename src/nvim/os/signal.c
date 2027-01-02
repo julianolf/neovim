@@ -195,9 +195,7 @@ static char *signal_name(int signum)
 static void deadly_signal(int signum)
   FUNC_ATTR_NORETURN
 {
-  // Set the v:dying variable.
-  set_vim_var_nr(VV_DYING, 1);
-  v_dying = 1;
+  v_dying = 1;  // v:dying
 
   ILOG("got signal %d (%s)", signum, signal_name(signum));
 

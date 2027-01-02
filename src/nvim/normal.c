@@ -976,7 +976,7 @@ static void normal_finish_command(NormalState *s, CmdFrame *frame)
       && !s->oa.op_type
       && (s->idx < 0 || !(nv_cmds[s->idx].cmd_flags & NV_KEEPREG))) {
     clearop(&s->oa);
-    set_reg_var(get_default_register_name());
+    corestr_set_register(get_default_register_name());
   }
 
   // Get the length of mapped chars again after typing a count, second
@@ -1012,7 +1012,7 @@ normal_end:
   msg_nowait = false;
 
   if (finish_op || did_visual_op) {
-    set_reg_var(get_default_register_name());
+    corestr_set_register(get_default_register_name());
   }
 
   const bool prev_finish_op = finish_op;
@@ -5011,7 +5011,7 @@ static void nv_regname(cmdarg_T *cap)
   if (cap->nchar != NUL && valid_yank_reg(cap->nchar, false)) {
     cap->oap->regname = cap->nchar;
     cap->opcount = cap->count0;         // remember count before '"'
-    set_reg_var(cap->oap->regname);
+    corestr_set_register(cap->oap->regname);
   } else {
     clearopbeep(cap->oap);
   }

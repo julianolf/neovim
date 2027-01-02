@@ -3402,7 +3402,6 @@ static void attention_message(buf_T *buf, char *fname, char *fhname, StringBuild
 /// @return  a value for equivalent to do_dialog().
 static sea_choice_T do_swapexists(buf_T *buf, char *fname)
 {
-  set_vim_var_string(VV_SWAPNAME, fname, -1);
   MAXSIZE_TEMP_DICT(data, 2);
   PUT_C(data, "swapname", CSTR_AS_OBJ(fname));
   PUT_C(data, "swapcommand", STRING_OBJ(cstr_as_string(corestr_get(kCoreStrSwapcommand))));
@@ -3414,8 +3413,6 @@ static sea_choice_T do_swapexists(buf_T *buf, char *fname)
   allbuf_lock++;
   apply_autocmds_answer(EVENT_SWAPEXISTS, buf->b_fname, NULL, false, NULL, data, &answer);
   allbuf_lock--;
-
-  set_vim_var_string(VV_SWAPNAME, NULL, -1);
 
   char choice = answer.type == kObjectTypeString && answer.data.string.size > 0
                 ? answer.data.string.data[0] : NUL;

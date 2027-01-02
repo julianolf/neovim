@@ -64,6 +64,10 @@ typedef enum {
 const char *corestr_get(CoreStr s);
 /// Store a copy of "value" ("len" bytes, or up to NUL when negative). NULL clears it.
 void corestr_set(CoreStr s, const char *value, ptrdiff_t len);
+/// Set v:register to register "regname"; 0 and ' ' mean the unnamed register.
+void corestr_set_register(int regname);
+/// Set v:char to character "c".
+void corestr_set_char(int c);
 
 /// Boolean state.
 typedef enum {
@@ -71,6 +75,7 @@ typedef enum {
   kCoreFlagCascading,    ///< v:cascading: multicursor is replaying an edit on the other cursors.
   kCoreFlagVimDidInit,   ///< v:vim_did_init: startup scripts have run, plugins are next.
   kCoreFlagVimDidEnter,  ///< v:vim_did_enter: startup is done, just before VimEnter.
+  kCoreFlagProfiling,    ///< v:profiling: ":profile start" was used.
 } CoreFlag;
 
 bool coreflag_get(CoreFlag f);

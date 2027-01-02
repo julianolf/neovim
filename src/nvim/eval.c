@@ -167,11 +167,42 @@ dict_T *get_v_event(save_v_event_T *sve)
   return v_event;
 }
 
-/// Set v:event to a fixed copy of "data", for Vimscript autocommands. Saves what v:event held in
-/// "save": undo with restore_v_event(). The keys are not read-only yet, so that the caller can add
-/// writable ones before tv_dict_set_keys_readonly().
-dict_T *set_v_event(Dict data, save_v_event_T *save)
+/// v: variables that Vimscript autocommands of an event read instead of a key of `ev.data`.
+static const struct {
+  event_T event;
+  const char *key;
+  VimVarIndex idx;
+} event_vvars[] = {
+  { EVENT_INSERTENTER, "insertmode", VV_INSERTMODE },
+  { EVENT_INSERTCHANGE, "insertmode", VV_INSERTMODE },
+  { EVENT_SWAPEXISTS, "swapname", VV_SWAPNAME },
+  { EVENT_FILECHANGEDSHELL, "reason", VV_FCS_REASON },
+  { EVENT_TERMREQUEST, "sequence", VV_TERMREQUEST },
+};
+
+/// Set the v: variables of "event" from its event data, see event_vvars[].
+static void set_event_vvars(event_T event, Dict data)
 {
+  for (size_t i = 0; i < ARRAY_SIZE(event_vvars); i++) {
+    if (event_vvars[i].event != event) {
+      continue;
+    }
+    for (size_t j = 0; j < data.size; j++) {
+      if (data.items[j].value.type == kObjectTypeString
+          && strequal(data.items[j].key.data, event_vvars[i].key)) {
+        String s = data.items[j].value.data.string;
+        set_vim_var_string(event_vvars[i].idx, s.data, (ptrdiff_t)s.size);
+      }
+    }
+  }
+}
+
+/// Set v:event to a fixed copy of "data" of "event", for Vimscript autocommands. Saves what v:event
+/// held in "save": undo with restore_v_event(). The keys are not read-only yet, so that the caller
+/// can add writable ones before tv_dict_set_keys_readonly().
+dict_T *set_v_event(event_T event, Dict data, save_v_event_T *save)
+{
+  set_event_vvars(event, data);
   dict_T *v_event = get_v_event(save);
   for (size_t i = 0; i < data.size; i++) {
     Error err = ERROR_INIT;

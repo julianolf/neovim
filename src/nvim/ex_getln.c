@@ -25,6 +25,7 @@
 #include "nvim/cmdexpand_defs.h"
 #include "nvim/cmdhist.h"
 #include "nvim/context.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/digraph.h"
 #include "nvim/drawscreen.h"
@@ -851,7 +852,7 @@ static uint8_t *command_line_enter(int firstc, int count, int indent, bool clear
 
   // Trigger CmdlineLeavePre autocommands if not already triggered.
   if (!s->event_cmdlineleavepre_triggered) {
-    set_vim_var_char(s->c);  // Set v:char
+    corestr_set_char(s->c);  // Set v:char
     trigger_cmd_autocmd(s->cmdline_type, EVENT_CMDLINELEAVEPRE);
   }
 
@@ -861,7 +862,7 @@ static uint8_t *command_line_enter(int firstc, int count, int indent, bool clear
     PUT_C(data, "cmdlevel", INTEGER_OBJ(ccline.level));
     // A callback can set "abort" to cancel the command line.
     Object abort = BOOLEAN_OBJ(s->gotesc);
-    set_vim_var_char(s->c);  // Set v:char
+    corestr_set_char(s->c);  // Set v:char
     TRY_WRAP(&err, {
       apply_autocmds_answer(EVENT_CMDLINELEAVE, firstcbuf, firstcbuf, false, curbuf, data, &abort);
       // error printed below, to avoid redraw issues
@@ -1365,7 +1366,7 @@ static int command_line_execute(VimState *state, int key)
   // Trigger CmdlineLeavePre autocommand
   if ((KeyTyped && (s->c == '\n' || s->c == '\r' || s->c == K_KENTER || s->c == ESC))
       || s->c == Ctrl_C) {
-    set_vim_var_char(s->c);  // Set v:char
+    corestr_set_char(s->c);  // Set v:char
     trigger_cmd_autocmd(s->cmdline_type, EVENT_CMDLINELEAVEPRE);
     s->event_cmdlineleavepre_triggered = true;
     if ((s->c == ESC || s->c == Ctrl_C) && (wim_flags[0] & kOptWimFlagList)) {

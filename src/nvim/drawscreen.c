@@ -1200,7 +1200,6 @@ void comp_col(void)
   if (ru_col <= 0) {
     ru_col = 1;
   }
-  set_vim_var_nr(VV_ECHOSPACE, sc_col - 1);
 }
 
 /// Redraw entire window "wp" if "auto" 'signcolumn' width has changed.

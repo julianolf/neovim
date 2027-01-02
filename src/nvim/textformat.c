@@ -8,6 +8,7 @@
 #include "nvim/buffer_defs.h"
 #include "nvim/change.h"
 #include "nvim/charset.h"
+#include "nvim/corestate.h"
 #include "nvim/cursor.h"
 #include "nvim/drawscreen.h"
 #include "nvim/eval.h"
@@ -874,7 +875,7 @@ int fex_format(linenr_T lnum, long count, int c)
   // Set v:char to the character to be inserted (can be NUL).
   corenum_set(kCoreNumLnum, (varnumber_T)lnum);
   cmdcount_set(count, cmdcount_get().count1, false);
-  set_vim_var_char(c);
+  corestr_set_char(c);
 
   current_sctx = curbuf->b_p_script_ctx[kBufOptFormatexpr];
 

@@ -274,7 +274,6 @@ void restore_search_patterns(void)
     free_spat(&spats[i]);
     spats[i] = saved_spats[i];
   }
-  set_vv_searchforward();
   xfree(mr_pattern);
   mr_pattern = saved_mr_pattern;
   mr_patternlen = saved_mr_patternlen;
@@ -349,7 +348,6 @@ void restore_last_search_pattern(void)
   spats[RE_SEARCH] = saved_last_search_spat;
   saved_last_search_spat.pat = NULL;
   saved_last_search_spat.patlen = 0;
-  set_vv_searchforward();
   last_idx = saved_last_idx;
   set_no_hlsearch(saved_no_hlsearch);
 }
@@ -489,7 +487,6 @@ char *last_search_pat(void)
 void reset_search_dir(void)
 {
   spats[0].off.dir = '/';
-  set_vv_searchforward();
 }
 
 // Set the last search pattern.  For ":let @/ =" and ShaDa file.
@@ -510,7 +507,6 @@ void set_last_search_pat(const char *s, int idx, int magic, bool setlast)
   spats[idx].magic = magic;
   spats[idx].no_scs = false;
   spats[idx].off.dir = '/';
-  set_vv_searchforward();
   spats[idx].off.line = false;
   spats[idx].off.end = false;
   spats[idx].off.off = 0;
@@ -1001,11 +997,6 @@ void set_search_direction(int cdir)
   spats[0].off.dir = (char)cdir;
 }
 
-static void set_vv_searchforward(void)
-{
-  set_vim_var_nr(VV_SEARCHFORWARD, search_forward());
-}
-
 /// Whether "n" searches forward (v:searchforward).
 bool search_forward(void)
 {
@@ -1016,7 +1007,6 @@ bool search_forward(void)
 void set_search_forward(bool forward)
 {
   set_search_direction(forward ? '/' : '?');
-  set_vv_searchforward();
 }
 
 // Return the number of the first subpat that matched.
@@ -1181,7 +1171,6 @@ int do_search(oparg_T *oap, int dirc, int search_delim, char *pat, size_t patlen
     dirc = (uint8_t)spats[0].off.dir;
   } else {
     spats[0].off.dir = (char)dirc;
-    set_vv_searchforward();
   }
   if (options & SEARCH_REV) {
     dirc = dirc == '/' ? '?' : '/';
@@ -3637,7 +3626,6 @@ void set_search_pattern(const SearchPattern pat)
 {
   free_spat(&spats[0]);
   memcpy(&(spats[0]), &pat, sizeof(spats[0]));
-  set_vv_searchforward();
 }
 
 /// Set last substitute pattern

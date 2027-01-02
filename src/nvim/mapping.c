@@ -20,6 +20,7 @@
 #include "nvim/charset.h"
 #include "nvim/cmdexpand.h"
 #include "nvim/cmdexpand_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/errors.h"
 #include "nvim/eval.h"
 #include "nvim/eval/typval.h"
@@ -1670,7 +1671,7 @@ char *eval_map_expr(mapblock_T *mp, int c)
   // Forbid changing text or using ":normal" to avoid most of the bad side
   // effects.  Also restore the cursor position.
   expr_map_lock++;
-  set_vim_var_char(c);    // set v:char to the typed character
+  corestr_set_char(c);    // set v:char to the typed character
   const pos_T save_cursor = curwin->w_cursor;
   const int save_msg_col = msg_col;
   const int save_msg_row = msg_row;

@@ -8089,7 +8089,6 @@ static void ex_digraphs(exarg_T *eap)
 void set_no_hlsearch(bool flag)
 {
   Search.no_hlsearch = flag;
-  set_vim_var_nr(VV_HLSEARCH, !Search.no_hlsearch && p_hls);
 }
 
 /// ":nohlsearch"

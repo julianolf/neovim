@@ -3158,7 +3158,6 @@ int buf_check_timestamp(buf_T *buf)
       // autocommands.
       // Avoid being called recursively by setting "busy".
       busy = true;
-      set_vim_var_string(VV_FCS_REASON, reason, (int)reasonlen);
       MAXSIZE_TEMP_DICT(data, 1);
       PUT_C(data, "reason", STRING_OBJ(cbuf_as_string(reason, reasonlen)));
       // A callback can set "choice" to say what to do with the buffer.

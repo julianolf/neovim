@@ -254,8 +254,6 @@ static void emit_termrequest(void **argv)
   }
   ghostty_tracked_grid_ref_free(cursor_ref);
 
-  set_vim_var_string(VV_TERMREQUEST, sequence, (ptrdiff_t)sequence_length);
-
   MAXSIZE_TEMP_ARRAY(cursor, 2);
   ADD_C(cursor, INTEGER_OBJ(row));
   ADD_C(cursor, INTEGER_OBJ(pos.x));
@@ -269,8 +267,7 @@ static void emit_termrequest(void **argv)
         kTermRequestTerminatorBel ? STATIC_CSTR_AS_OBJ("\x07") : STATIC_CSTR_AS_OBJ("\x1b\\"));
 
   term->refcount++;
-  apply_autocmds_group(EVENT_TERMREQUEST, NULL, NULL, true, AUGROUP_ALL, buf, curwin, NULL,
-                       &DICT_OBJ(data), false);
+  apply_autocmds_data(EVENT_TERMREQUEST, NULL, NULL, true, buf, curwin, data);
   term->refcount--;
   xfree(sequence);
 

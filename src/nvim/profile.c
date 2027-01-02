@@ -10,6 +10,7 @@
 #include "nvim/ascii_defs.h"
 #include "nvim/charset.h"
 #include "nvim/cmdexpand_defs.h"
+#include "nvim/corestate.h"
 #include "nvim/debugger.h"
 #include "nvim/errors.h"
 #include "nvim/eval/typval_defs.h"
@@ -298,13 +299,13 @@ void ex_profile(exarg_T *eap)
     profile_fname = expand_env_save_opt(e, true, NULL);
     do_profiling = PROF_YES;
     profile_set_wait(profile_zero());
-    set_vim_var_nr(VV_PROFILING, 1);
+    coreflag_set(kCoreFlagProfiling, true);
   } else if (do_profiling == PROF_NONE) {
     emsg(_("E750: First use \":profile start {fname}\""));
   } else if (strcmp(eap->arg, "stop") == 0) {
     profile_dump();
     do_profiling = PROF_NONE;
-    set_vim_var_nr(VV_PROFILING, 0);
+    coreflag_set(kCoreFlagProfiling, false);
     profile_reset();
   } else if (strcmp(eap->arg, "pause") == 0) {
     if (do_profiling == PROF_YES) {

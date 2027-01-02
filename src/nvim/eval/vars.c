@@ -346,7 +346,7 @@ void evalvars_init(void)
   vvlua_partial->pt_refcount++;
   set_vim_var_partial(VV_LUA, vvlua_partial);
 
-  set_reg_var(0);  // default for v:register is not 0 but '"'
+  corestr_set_register(0);  // default for v:register is not 0 but '"'
 
   // Set v:startreason via environment variable
   const char *startreason = os_getenv_noalloc(ENV_STARTREASON);
@@ -588,9 +588,25 @@ void restore_vimvar(int idx, typval_T *save_tv)
   }
 }
 
+/// Update the v: variables that are derived from editor state before a script reads them.
+static void vimvars_refresh(void)
+{
+  set_vim_var_nr(VV_HLSEARCH, !Search.no_hlsearch && p_hls);
+  set_vim_var_nr(VV_SEARCHFORWARD, search_forward());
+  set_vim_var_nr(VV_ECHOSPACE, sc_col - 1);
+  set_vim_var_nr(VV_DYING, v_dying);
+  if (v_exiting < 0) {
+    set_vim_var_special(VV_EXITING, kSpecialVarNull);
+  } else {
+    set_vim_var_type(VV_EXITING, VAR_NUMBER);
+    set_vim_var_nr(VV_EXITING, v_exiting);
+  }
+}
+
 /// List Vim variables.
 static void list_vim_vars(int *first)
 {
+  vimvars_refresh();
   list_hashtable_vars(&vimvarht, "v:", false, first);
 }
 
@@ -1862,8 +1878,9 @@ hashtab_T *get_globvar_ht(void)
 
 /// @return  v: variable dictionary
 dict_T *get_vimvar_dict(void)
-  FUNC_ATTR_PURE FUNC_ATTR_NONNULL_RET
+  FUNC_ATTR_NONNULL_RET
 {
+  vimvars_refresh();
   return &vimvardict;
 }
 
@@ -2085,15 +2102,6 @@ void set_vim_var_special(const VimVarIndex idx, const SpecialVarValue val)
   tv->vval.v_special = val;
 }
 
-/// Set v:char to character "c".
-void set_vim_var_char(int c)
-{
-  char buf[MB_MAXCHAR + 1];
-  int buflen = utf_char2bytes(c, buf);
-  buf[buflen] = NUL;
-  corestr_set(kCoreStrChar, buf, buflen);
-}
-
 /// Set string v: variable to the given string
 ///
 /// @param[in]  idx  Index of variable to set.
@@ -2158,23 +2166,6 @@ void set_vim_var_partial(const VimVarIndex idx, partial_T *val)
 {
   typval_T *tv = get_vim_var_tv(idx);
   tv->vval.v_partial = val;
-}
-
-/// Set v:register if needed.
-void set_reg_var(int c)
-{
-  char regname[2];
-
-  if (c == 0 || c == ' ') {
-    regname[0] = '"';
-  } else {
-    regname[0] = (char)c;
-  }
-  regname[1] = NUL;
-  // Avoid free/alloc when the value is already right.
-  if (corestr_get(kCoreStrRegister)[0] != regname[0]) {
-    corestr_set(kCoreStrRegister, regname, 1);
-  }
 }
 
 /// Get or set v:exception.  If "oldval" == NULL, return the current value.
@@ -2275,6 +2266,7 @@ static const VimVarIndex coreflag_vv[] = {
   [kCoreFlagCascading] = VV_CASCADING,
   [kCoreFlagVimDidInit] = VV_VIM_DID_INIT,
   [kCoreFlagVimDidEnter] = VV_VIM_DID_ENTER,
+  [kCoreFlagProfiling] = VV_PROFILING,
 };
 
 /// The v: variable that mirrors each number in corestate.zig.
@@ -2477,6 +2469,9 @@ dictitem_T *find_var_in_ht(hashtab_T *const ht, int htname, const char *const va
                            const size_t varname_len, int no_autoload)
   FUNC_ATTR_WARN_UNUSED_RESULT FUNC_ATTR_NONNULL_ALL
 {
+  if (ht == &vimvarht) {
+    vimvars_refresh();
+  }
   if (varname_len == 0) {
     // Must be something like "s:", otherwise "ht" would be NULL.
     switch (htname) {

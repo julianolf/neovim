@@ -1297,7 +1297,7 @@ static void deferred_event(void **argv)
   buf_T *buf = find_buffer_by_handle(e->buf, &err);
   if (buf) {
     save_v_event_T save_v_event;
-    dict_T *v_event = set_v_event(data && data->type == kObjectTypeDict
+    dict_T *v_event = set_v_event(event, data && data->type == kObjectTypeDict
                                   ? data->data.dict : (Dict)ARRAY_DICT_INIT, &save_v_event);
     tv_dict_set_keys_readonly(v_event);
 
@@ -1368,7 +1368,7 @@ bool apply_autocmds_data(event_T event, char *fname, char *fname_io, bool force,
                          win_T *win, Dict data)
 {
   save_v_event_T save_v_event;
-  dict_T *v_event = set_v_event(data, &save_v_event);
+  dict_T *v_event = set_v_event(event, data, &save_v_event);
   tv_dict_set_keys_readonly(v_event);
   Object obj = DICT_OBJ(data);
   bool retval = apply_autocmds_group(event, fname, fname_io, force, AUGROUP_ALL, buf,
@@ -1465,7 +1465,7 @@ bool apply_autocmds_answer(event_T event, char *fname, char *fname_io, bool forc
                            Dict data, Object *answer)
 {
   save_v_event_T save_v_event;
-  dict_T *v_event = set_v_event(data, &save_v_event);
+  dict_T *v_event = set_v_event(event, data, &save_v_event);
   tv_dict_set_keys_readonly(v_event);
   AutoAnswer ans = { .event = event, .key = answer_key(event), .value = answer };
   answer_to_vim(&ans);

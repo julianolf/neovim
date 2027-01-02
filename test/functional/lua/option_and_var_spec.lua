@@ -486,6 +486,8 @@ describe('lua stdlib', function()
       eq('/x', fn.expand('#<1'))
       exec_lua([[vim.v.oldfiles = {}]])
 
+      eq(0, exec_lua('return vim.v.profiling'))
+
       -- v:char: set by core, answered through ev.data (Lua) or v:char (Vimscript).
       eq('', exec_lua('return vim.v.char'))
       matches('v:char is read%-only$', pcall_err(exec_lua, [[vim.v.char = 'x']]))

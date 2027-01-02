@@ -134,6 +134,8 @@ pub const Flag = enum(c_int) {
     vim_did_init,
     /// `v:vim_did_enter`: startup is done, just before VimEnter.
     vim_did_enter,
+    /// `v:profiling`: `:profile start` was used.
+    profiling,
 };
 
 /// Number state.
@@ -245,6 +247,8 @@ const c = struct {
     extern fn vimvars_sync_flag(f: Flag) void;
     extern fn vimvars_sync_num(n: Num) void;
     extern fn vimvars_sync_args(l: ArgList) void;
+    // mbyte.c
+    extern fn utf_char2bytes(ch: c_int, buf: [*]u8) c_int;
 
     fn cmdcount_get() callconv(.c) Count {
         return cmd_count;
@@ -285,6 +289,21 @@ const c = struct {
             null;
         strings.set(xalloc, s, v) catch unreachable; // xmalloc() doesn't fail
         vimvars_sync_str(s);
+    }
+
+    /// Set `v:register` to register "regname"; 0 and ' ' mean the unnamed register.
+    fn corestr_set_register(regname: c_int) callconv(.c) void {
+        const name: u8 = if (regname == 0 or regname == ' ') '"' else @intCast(regname);
+        const cur = strings.get(.register);
+        if (cur.len == 1 and cur[0] == name) return; // avoid free/alloc when already right
+        corestr_set(.register, @ptrCast(&name), 1);
+    }
+
+    /// Set `v:char` to character "ch".
+    fn corestr_set_char(ch: c_int) callconv(.c) void {
+        var buf: [7]u8 = undefined; // MB_MAXCHAR + NUL
+        const len = utf_char2bytes(ch, &buf);
+        corestr_set(.char, &buf, len);
     }
 
     fn coreflag_get(f: Flag) callconv(.c) bool {
@@ -336,6 +355,8 @@ comptime {
         @export(&c.exitreason_name, .{ .name = "exitreason_name" });
         @export(&c.corestr_get, .{ .name = "corestr_get" });
         @export(&c.corestr_set, .{ .name = "corestr_set" });
+        @export(&c.corestr_set_register, .{ .name = "corestr_set_register" });
+        @export(&c.corestr_set_char, .{ .name = "corestr_set_char" });
         @export(&c.coreflag_get, .{ .name = "coreflag_get" });
         @export(&c.coreflag_set, .{ .name = "coreflag_set" });
         @export(&c.corenum_get, .{ .name = "corenum_get" });
