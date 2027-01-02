@@ -316,6 +316,7 @@ void evalvars_init(void)
   set_vim_var_nr(VV_SEARCHFORWARD, 1);
   set_vim_var_nr(VV_HLSEARCH, 1);
   vimvars_sync_count();
+  vimvars_sync_args(kCoreArgsOldfiles);  // an empty list until ShaDa fills it
   corestr_set(kCoreStrStartreason, S_LEN("normal"));
   set_vim_var_special(VV_EXITING, kSpecialVarNull);
 
@@ -2297,6 +2298,7 @@ static const VimVarIndex corenum_vv[] = {
 static const VimVarIndex coreargs_vv[] = {
   [kCoreArgsStart] = VV_ARGV,
   [kCoreArgsFiles] = VV_ARGF,
+  [kCoreArgsOldfiles] = VV_OLDFILES,
 };
 
 /// Mirror a string in corestate.zig to its v: variable. Called by corestate.zig on every change.
@@ -2322,7 +2324,23 @@ void vimvars_sync_num(CoreNum n)
   set_vim_var_nr(corenum_vv[n], corenum_get(n));
 }
 
-/// Mirror an argument list in corestate.zig to its locked v: list. Called by corestate.zig on
+/// Store the file names in list "l" (NULL for none) as the oldfiles in corestate.zig.
+static void set_oldfiles(const list_T *l)
+{
+  const int n = tv_list_len(l);
+  char **names = xmalloc(sizeof(*names) * (size_t)MAX(n, 1));
+  int i = 0;
+  TV_LIST_ITER_CONST(l, li, {
+    names[i++] = xstrdup(tv_get_string(TV_LIST_ITEM_TV(li)));
+  });
+  coreargs_set(kCoreArgsOldfiles, names, n);
+  for (i = 0; i < n; i++) {
+    xfree(names[i]);
+  }
+  xfree(names);
+}
+
+/// Mirror a string list in corestate.zig to its locked v: list. Called by corestate.zig on
 /// every change.
 void vimvars_sync_args(CoreArgs a)
 {
@@ -2763,6 +2781,18 @@ static void list_one_var_a(const char *prefix, const char *name, const ptrdiff_t
 bool before_set_vvar(const char *const varname, dictitem_T *const di, typval_T *const tv,
                      const bool copy, const bool watched, bool *const type_error)
 {
+  if (tv->v_type == VAR_LIST && strcmp(varname, "oldfiles") == 0) {
+    typval_T oldtv = TV_INITIAL_VALUE;
+    if (watched) {
+      tv_copy(&di->di_tv, &oldtv);
+    }
+    set_oldfiles(tv->vval.v_list);  // corestate.zig owns it; v:oldfiles is a locked copy
+    if (watched) {
+      tv_dict_watcher_notify(&vimvardict, varname, &di->di_tv, &oldtv);
+      tv_clear(&oldtv);
+    }
+    return false;
+  }
   if (di->di_tv.v_type == VAR_STRING) {
     typval_T oldtv = TV_INITIAL_VALUE;
     if (watched) {

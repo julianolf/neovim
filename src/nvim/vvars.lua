@@ -591,9 +591,8 @@ M.vars = {
       'shada' option (default is 100).
       When the |shada| file is not used the List is empty.
       Also see |:oldfiles| and |c_#<|.
-      The List can be modified, but this has no effect on what is
-      stored in the |shada| file later.  If you use values other
-      than String this will cause trouble.
+      The List is locked: assign a new List to change it, which
+      has no effect on what is stored in the |shada| file later.
     ]=],
   },
   operator = {

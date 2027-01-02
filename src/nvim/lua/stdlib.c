@@ -474,25 +474,6 @@ int nlua_getvar(lua_State *lstate)
   return 1;
 }
 
-/// v: variables that vim.v still reads and writes through the interpreter, until it goes.
-static const struct {
-  const char *name;
-  VimVarIndex idx;
-} vvar_bridge[] = {
-  { "oldfiles", VV_OLDFILES },  // scripts edit the list in place
-};
-
-/// Index of "name" in vvar_bridge, or -1.
-static int vvar_bridge_find(const char *name)
-{
-  for (size_t i = 0; i < ARRAY_SIZE(vvar_bridge); i++) {
-    if (strequal(name, vvar_bridge[i].name)) {
-      return (int)i;
-    }
-  }
-  return -1;
-}
-
 /// Push v:{name} from editor state. Returns false if vim.v doesn't serve "name".
 static bool push_vvar(lua_State *lstate, const char *name, size_t len)
 {
@@ -561,11 +542,7 @@ static bool push_vvar(lua_State *lstate, const char *name, size_t len)
   } else if (strequal(name, "versionlong")) {
     lua_pushinteger(lstate, min_vim_version() * 10000 + highest_patch());
   } else {
-    int i = vvar_bridge_find(name);
-    if (i < 0) {
-      return false;
-    }
-    nlua_push_typval(lstate, get_vim_var_tv(vvar_bridge[i].idx), 0);
+    return false;
   }
   return true;
 }
@@ -608,15 +585,22 @@ static int nlua_setvvar(lua_State *lstate)
   } else if (strequal(name, "searchforward")) {
     set_search_forward(lua_vvar_number(lstate, 3) != 0);
   } else if (strequal(name, "oldfiles")) {
-    // Interpreter bridge until it goes.
-    lua_settop(lstate, 3);
-    typval_T tv;
-    if (!nlua_pop_typval(lstate, &tv) || tv.v_type != VAR_LIST) {
-      tv_clear(&tv);
+    if (!lua_istable(lstate, 3)) {
       return luaL_error(lstate, "v:oldfiles must be a list");
     }
-    set_vim_var_list(VV_OLDFILES, tv.vval.v_list);
-    tv_clear(&tv);
+    const int n = (int)lua_objlen(lstate, 3);
+    char **names = xmalloc(sizeof(*names) * (size_t)MAX(n, 1));
+    for (int i = 0; i < n; i++) {
+      lua_rawgeti(lstate, 3, i + 1);
+      const char *str = lua_tostring(lstate, -1);
+      names[i] = xstrdup(str ? str : "");
+      lua_pop(lstate, 1);
+    }
+    coreargs_set(kCoreArgsOldfiles, names, n);
+    for (int i = 0; i < n; i++) {
+      xfree(names[i]);
+    }
+    xfree(names);
   } else {
     lua_settop(lstate, 2);
     if (!push_vvar(lstate, name, len)) {

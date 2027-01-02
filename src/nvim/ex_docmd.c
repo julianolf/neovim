@@ -7725,7 +7725,9 @@ char *eval_vars(char *src, const char *srcstart, size_t *usedlen, linenr_T *lnum
           *usedlen = 1;
           return NULL;
         }
-        result = (char *)tv_list_find_str(get_vim_var_list(VV_OLDFILES), i - 1);
+        int count;
+        char *const *oldfiles = coreargs_get(kCoreArgsOldfiles, &count);
+        result = i <= count ? oldfiles[i - 1] : NULL;
         if (result == NULL) {
           *errormsg = "";
           return NULL;

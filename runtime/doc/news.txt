@@ -70,7 +70,8 @@ UI
 
 VIMSCRIPT
 
-• todo
+• |v:oldfiles| is a locked List: assign a new List instead of changing it in
+  place.
 
 ==============================================================================
 NEW FEATURES                                                    *news-features*

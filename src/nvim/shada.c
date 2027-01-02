@@ -18,6 +18,7 @@
 #include "nvim/buffer.h"
 #include "nvim/buffer_defs.h"
 #include "nvim/cmdhist.h"
+#include "nvim/corestate.h"
 #include "nvim/eval.h"
 #include "nvim/eval/decode.h"
 #include "nvim/eval/encode.h"
@@ -28,6 +29,8 @@
 #include "nvim/ex_cmds_defs.h"
 #include "nvim/ex_docmd.h"
 #include "nvim/fileio.h"
+#include "nvim/garray.h"
+#include "nvim/garray_defs.h"
 #include "nvim/gettext_defs.h"
 #include "nvim/globals.h"
 #include "nvim/hashtab.h"
@@ -900,10 +903,10 @@ static int marklist_insert(void *jumps_arr, size_t jump_size, int jl_len, int i)
 static void shada_read(FileDescriptor *const sd_reader, const int flags)
   FUNC_ATTR_NONNULL_ALL
 {
-  list_T *oldfiles_list = get_vim_var_list(VV_OLDFILES);
+  int oldfiles_count;
+  coreargs_get(kCoreArgsOldfiles, &oldfiles_count);
   const bool force = flags & kShaDaForceit;
-  const bool get_old_files = (flags & kShaDaGetOldfiles)
-                             && (force || tv_list_len(oldfiles_list) == 0);
+  const bool get_old_files = (flags & kShaDaGetOldfiles) && (force || oldfiles_count == 0);
   const bool want_marks = flags & kShaDaWantMarks;
   const bool no_opt = flags & kShaDaNoOpt;
   const unsigned srni_flags =
@@ -941,10 +944,7 @@ static void shada_read(FileDescriptor *const sd_reader, const int flags)
   Set(ptr_t) cl_bufs = SET_INIT;
   PMap(cstr_t) fname_bufs = MAP_INIT;
   Set(path_t) oldfiles_set = SET_INIT;
-  if (get_old_files && (oldfiles_list == NULL || force)) {
-    oldfiles_list = tv_list_alloc(kListLenUnknown);
-    set_vim_var_list(VV_OLDFILES, oldfiles_list);
-  }
+  garray_T oldfiles = GA_INIT(sizeof(char *), 32);  // owned names, in file order
   ShaDaReadResult srni_ret;
   while ((srni_ret = shada_read_next_item(sd_reader, &cur_entry, srni_flags, 0))
          != kSDReadStatusFinished) {
@@ -1162,7 +1162,7 @@ static void shada_read(FileDescriptor *const sd_reader, const int flags)
           fname = xstrdup(fname);
         }
         set_put(path_t, &oldfiles_set, fname);
-        tv_list_append_allocated_string(oldfiles_list, fname);
+        GA_APPEND(char *, &oldfiles, fname);
         if (!want_marks) {
           // Avoid free because this string was already used.
           cur_entry.data.filemark.fname = NULL;
@@ -1255,6 +1255,10 @@ shada_read_main_cycle_end:
   })
   map_destroy(cstr_t, &fname_bufs);
   set_destroy(path_t, &oldfiles_set);
+  if (get_old_files) {
+    coreargs_set(kCoreArgsOldfiles, (char **)oldfiles.ga_data, oldfiles.ga_len);
+  }
+  GA_DEEP_CLEAR_PTR(&oldfiles);
 }
 
 /// Default shada file location: cached path

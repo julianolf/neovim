@@ -478,6 +478,13 @@ describe('lua stdlib', function()
       eq({}, eval('v:oldfiles'))
       matches('v:oldfiles must be a list$', pcall_err(exec_lua, [[vim.v.oldfiles = 'a']]))
       eq({}, eval('v:oldfiles'))
+      command([=[let v:oldfiles = ['/a', '/b']]=])
+      eq({ '/a', '/b' }, exec_lua('return vim.v.oldfiles'))
+      matches('E742: Cannot change value', pcall_err(command, [[call add(v:oldfiles, '/c')]]))
+      exec_lua([[vim.v.oldfiles = { '/x', 42 }]])
+      eq({ '/x', '42' }, eval('v:oldfiles'))
+      eq('/x', fn.expand('#<1'))
+      exec_lua([[vim.v.oldfiles = {}]])
 
       -- v:char: set by core, answered through ev.data (Lua) or v:char (Vimscript).
       eq('', exec_lua('return vim.v.char'))

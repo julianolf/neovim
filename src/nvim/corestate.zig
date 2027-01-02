@@ -166,12 +166,14 @@ pub const Num = enum(c_int) {
     mouse_col,
 };
 
-/// Argument lists, copied and owned here.
+/// String lists (argument lists and the like), copied and owned here.
 pub const ArgList = enum(c_int) {
     /// `v:argv`: the command line nvim was started with.
     start,
     /// `v:argf`: the full paths of the file arguments.
     files,
+    /// `v:oldfiles`: the files with marks in the ShaDa file, most recent first.
+    oldfiles,
 };
 
 /// What a `v:` variable name refers to here: which state, and which item of it.
@@ -192,6 +194,7 @@ pub const Var = extern struct {
     const others: std.StaticStringMap(Var) = .initComptime(.{
         .{ "argv", Var{ .kind = .args, .index = @backingInt(ArgList.start) } },
         .{ "argf", Var{ .kind = .args, .index = @backingInt(ArgList.files) } },
+        .{ "oldfiles", Var{ .kind = .args, .index = @backingInt(ArgList.oldfiles) } },
         .{ "count", Var{ .kind = .count } },
         .{ "count1", Var{ .kind = .count1 } },
         .{ "prevcount", Var{ .kind = .prevcount } },
@@ -302,9 +305,11 @@ const c = struct {
         vimvars_sync_num(n);
     }
 
-    fn coreargs_set(l: ArgList, argv: [*]const [*:0]const u8, argc: c_int) callconv(.c) void {
+    /// `argv` may be NULL when `argc` is 0.
+    fn coreargs_set(l: ArgList, argv: ?[*]const [*:0]const u8, argc: c_int) callconv(.c) void {
+        const items: []const [*:0]const u8 = if (argv) |a| a[0..@intCast(argc)] else &.{};
         // xmalloc() doesn't fail
-        arg_lists.getPtr(l).set(xalloc, argv[0..@intCast(argc)]) catch unreachable;
+        arg_lists.getPtr(l).set(xalloc, items) catch unreachable;
         vimvars_sync_args(l);
     }
 
@@ -401,6 +406,7 @@ test "Var.lookup" {
     try std.testing.expectEqual(Var{ .kind = .num, .index = @backingInt(Num.lnum) }, Var.lookup("lnum").?);
     try std.testing.expectEqual(Var{ .kind = .flag, .index = @backingInt(Flag.testing) }, Var.lookup("testing").?);
     try std.testing.expectEqual(Var{ .kind = .args, .index = @backingInt(ArgList.files) }, Var.lookup("argf").?);
+    try std.testing.expectEqual(Var{ .kind = .args, .index = @backingInt(ArgList.oldfiles) }, Var.lookup("oldfiles").?);
     try std.testing.expectEqual(Var{ .kind = .count1 }, Var.lookup("count1").?);
     try std.testing.expectEqual(null, Var.lookup("event"));
     try std.testing.expectEqual(null, Var.lookup("start")); // ArgList tags are not v: names

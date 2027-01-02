@@ -96,13 +96,14 @@ typedef enum {
 int64_t corenum_get(CoreNum n);
 void corenum_set(CoreNum n, int64_t value);
 
-/// Argument lists.
+/// String lists.
 typedef enum {
-  kCoreArgsStart,  ///< v:argv: the command line nvim was started with.
-  kCoreArgsFiles,  ///< v:argf: the full paths of the file arguments.
+  kCoreArgsStart,     ///< v:argv: the command line nvim was started with.
+  kCoreArgsFiles,     ///< v:argf: the full paths of the file arguments.
+  kCoreArgsOldfiles,  ///< v:oldfiles: the files with marks in the ShaDa file, most recent first.
 } CoreArgs;
 
-/// Store a copy of "argc" arguments.
+/// Store a copy of "argc" strings ("argv" may be NULL when "argc" is 0).
 void coreargs_set(CoreArgs l, char **argv, int argc);
 /// Returns the stored arguments, and their count in "argc".
 char *const *coreargs_get(CoreArgs l, int *argc);
